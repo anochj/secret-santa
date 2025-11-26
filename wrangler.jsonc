@@ -1,0 +1,44 @@
+{
+	"$schema": "./node_modules/wrangler/config-schema.json",
+	"name": "secret-santa",
+	"main": "src/index.ts",
+	"compatibility_date": "2025-09-11",
+	"compatibility_flags": [
+		"nodejs_compat"
+	],
+	"dev": {
+		"port": 3000
+	},
+	"observability": {
+		"logs": {
+			"enabled": true,
+			"head_sampling_rate": 1,
+			"invocation_logs": true,
+			"persist": true
+		}
+	},
+	"d1_databases": [
+		{
+			"binding": "prod_secret_santa",
+			"database_name": "prod-secret-santa",
+			"database_id": "4a860e83-2664-4cda-a7c4-9309e4e9a740"
+		}
+	],
+	"rules": [
+		{
+			"type": "Text",
+			"globs": ["**/*.md"],
+			"fallthrough": true
+		}
+	],
+	"vars": {
+		"NODE_ENV": "development"
+	},
+	"env": {
+		"production": {
+			"vars": {
+				"NODE_ENV": "production"
+			}
+		}
+	}
+}
