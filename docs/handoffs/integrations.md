@@ -12,20 +12,11 @@ Every remaining P0 feature talks to Twilio, ElevenLabs or an LLM: SMS login, the
 - **Not built:** any route besides health, admin auth, Start, the scheduler, and anything that sends or receives.
 - `createApp()` takes no arguments yet. Its comment says dependencies will be passed in, and this branch is where that starts.
 
-## Decided in the planning session (record these)
+## Already decided
 
-**LLM provider (closes open question 1).** Anoch chose OpenAI and doesn't want frontier models:
-
-- **SMS agent: `gpt-6.1-terra`.** It talks to people and must resist prompt injection.
-- **Post-call extraction: `gpt-6-luna` to start.** Revisit with the extraction test set (see below), and move to Terra if Luna gets cases wrong.
-- **One env var per job**, so swapping models is config: for example `LLM_MODEL_SMS` and `LLM_MODEL_EXTRACTION`.
-- **No `gpt-6.1-sol`.** Anoch considers it overkill for this project.
-
-Pricing checked on 2026-11-10 (per 1M tokens, input / cached input / output): Terra $1.00 / $0.05 / $5.00, Luna $0.10 / $0.01 / $0.50. The season estimate is about $5 for all LLM use.
-
-**Gemini is dropped** (Anoch, 2026-11-10). The PRD said the provider was configurable (OpenAI or Gemini). Build only OpenAI, with no provider switch in env. Reasons: Gemini's free tier uses your content to improve Google's products, which rules it out for family transcripts, and its paid tier offers nothing OpenAI doesn't. Keep the `Llm` interface free of OpenAI types anyway, so callers and fakes don't depend on the SDK.
-
-Write one decision record for both (next number: 0017). Remove question 1 from `open-questions.md`, and remove Gemini from the PRD's LLM row in the tech stack table and from the `status.md` row "Integration interfaces: Twilio, ElevenLabs, LLM (OpenAI/Gemini)". Those are the only two mentions.
+- **OpenAI only** ([decision 0017](../decisions/0017-openai-only.md)): `gpt-6.1-terra` for the SMS agent, `gpt-6-luna` for extraction, one env var per job (`LLM_MODEL_SMS`, `LLM_MODEL_EXTRACTION`), no provider switch, and an `Llm` interface free of OpenAI types.
+- **Hosting** ([decision 0019](../decisions/0019-cloudflare-tunnel-single-origin.md)): a Cloudflare Tunnel, so `PUBLIC_BASE_URL` is the tunnel's URL.
+- **Limits** ([decision 0020](../decisions/0020-welcome-and-contact-rules.md)) live in env, but add each one with the feature that enforces it, not here.
 
 ## Scope
 
@@ -56,8 +47,8 @@ Routes, webhook handlers, the SMS agent, prompts, extraction logic and the sched
 
 - **ElevenLabs dynamic variables.** I believe the agent requires every variable used in its prompt on every call. If so, the voice interface should take a complete set and the caller sends explicit "not decided" values for empty event details ([decision 0012](../decisions/0012-event-lifecycle.md)). Check the docs and note the answer in `implementation/`.
 - **ElevenLabs outbound calls and voicemail.** Check how their Twilio integration starts outbound calls, which IDs come back, and whether their voicemail detection is a separate system tool or part of end call.
-- **Twilio signatures behind a proxy.** The signature is computed over the exact public URL. Behind the homelab reverse proxy (open question 3), verify against the configured public base URL, not the request's own URL.
-- **SMS opt-out.** Twilio rejects messages to numbers that texted STOP. Find the error code it returns and surface it as a distinct error from the SMS interface, so open question 5 can be answered either way later.
+- **Twilio signatures behind a proxy.** The signature is computed over the exact public URL. Behind the Cloudflare Tunnel, verify against `PUBLIC_BASE_URL`, not the request's own URL.
+- **Call length.** Set the ElevenLabs agent's maximum call duration to 15 minutes, and note where that setting lives.
 
 ## Tests
 
@@ -73,6 +64,5 @@ Don't call real APIs in tests.
 
 - `src/integrations/` with interfaces, OpenAI, Twilio and ElevenLabs implementations, and fakes.
 - `createApp({ db, integrations })` wired through `index.ts`.
-- Decision 0017 recorded, open question 1 removed, PRD and `status.md` updated.
 - `implementation/integrations.md` holding what the verification turned up.
 - One commit per working step. Run `bun run typecheck`, `bunx biome check .` and `bun test` before each.
