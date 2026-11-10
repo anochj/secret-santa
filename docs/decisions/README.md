@@ -9,7 +9,7 @@ Records 0001–0007 capture decisions already made in the PRD (2026-11-09), so t
 | # | Decision | Status |
 | --- | --- | --- |
 | [0001](0001-secrecy-by-architecture.md) | Secrecy enforced by architecture, not prompting | Accepted |
-| [0002](0002-no-tools-during-voice-calls.md) | No tool calls during voice calls | Accepted |
+| [0002](0002-no-tools-during-voice-calls.md) | No tool calls during voice calls | Superseded by 0015 |
 | [0003](0003-people-vs-participants.md) | Split people (across years) from participants (per event) | Accepted |
 | [0004](0004-persist-webhooks-before-processing.md) | Persist raw webhooks before processing; dedupe by external ID | Accepted |
 | [0005](0005-layered-feature-folders.md) | Feature folders, three layers, injected dependencies | Accepted |
@@ -21,6 +21,8 @@ Records 0001–0007 capture decisions already made in the PRD (2026-11-09), so t
 | [0011](0011-no-event-links.md) | Events don't link to each other: no repeat rule, no clone | Accepted |
 | [0012](0012-event-lifecycle.md) | Event lifecycle: draft → paired → active → archived | Accepted |
 | [0013](0013-participant-language.md) | Per-person language: English or informal Eelam Tamil | Accepted |
+| [0014](0014-smart-scheduler-in-p0.md) | A smart scheduler is part of P0 | Accepted |
+| [0015](0015-call-control-tools.md) | No data tools during calls; built-in call control allowed | Accepted |
 
 ## Template
 

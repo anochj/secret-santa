@@ -30,16 +30,18 @@ Legend: ⬜ not started · 🟨 in progress · ✅ done · ✂️ cut
 | Admin | Dashboard: people (+language), events, participants, exclusions, pairing, Start | ⬜ | Never shows pairings |
 | Auth | SMS one-time code login | ⬜ | |
 | Reliability | Raw webhooks saved first; dedupe by external ID | ⬜ | |
+| Scheduler | Minute loop over per-person topics | ⬜ | [0014](decisions/0014-smart-scheduler-in-p0.md) |
+| Scheduler | Smart retry (`nextContact`), missed-welcome SMS | ⬜ | |
+| Scheduler | Callback requests from calls | ⬜ | |
+| Calls | Voicemail: hang up silently (ElevenLabs end call) | ⬜ | [0015](decisions/0015-call-control-tools.md) |
 
 ## P1 (proactive Santa)
 
 | Area | Requirement | Status | Notes |
 | --- | --- | --- | --- |
 | Calls | Confirmation SMS after extraction | ⬜ | |
-| Scheduler | Minute loop over contact queue, dedupe keys, retries | ⬜ | |
-| Scheduler | Channel router (preference, priority, quiet hours; missed call → SMS) | ⬜ | |
-| Scheduler | Answering machine detection | ⬜ | |
-| Reminders | Wishlist nudges, gift deadline reminders | ⬜ | |
+| Scheduler | Channel router for every topic | ⬜ | |
+| Reminders | Topics: wishlist nudges, recipient updates, deadline reminders, changed details | ⬜ | |
 | Voice | Per-person pronunciation alias | ⬜ | |
 | Admin | Conversation logs, replay failed webhooks | ⬜ | |
 | Relay | Anonymous giver ↔ receiver messages | ⬜ | |

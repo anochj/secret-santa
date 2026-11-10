@@ -31,8 +31,9 @@ The goal is to run the 2026 family Secret Santa end to end by phone, without eve
 - Public sign-up or a hosted product for other groups.
 - A participant-facing dashboard (possible later).
 - Time zones. Everyone is in Toronto.
+- Tamil by SMS. Tamil speakers (informal Eelam Tamil) talk to Santa by call; SMS is always English.
 - Learning pronunciation automatically from audio, or IPA phonemes. Aliases only.
-- Tool calls during voice calls. Reads are injected at call start and writes happen after the call.
+- Data tools during voice calls. Reads are injected at call start and writes happen after the call. Only ElevenLabs' built-in call control (such as end call) is used.
 - Turborepo or other build orchestration.
 
 ## Users and roles
@@ -79,11 +80,13 @@ P0 is the usable MVP, P1 completes the proactive Santa, and P2 is stretch. Build
 | Admin | Dashboard for people (including language), events, participants, exclusions, triggering pairing, and Start | P0 |
 | Auth | SMS one-time code login: enter a phone number, receive a 6-digit code by SMS, exchange it for a session cookie. Only people flagged admin can sign in | P0 |
 | Reliability | Save raw webhooks before processing; dedupe retries by external ID | P0 |
+| Scheduler | Loop every minute over a queue of topics per person; one contact covers every pending topic ([decision 0014](decisions/0014-smart-scheduler-in-p0.md)) | P0 |
+| Scheduler | Smart retry: urgency, backoff after misses, quiet hours, daily caps; a welcome is done only once the person is onboarded; after the third missed welcome, an SMS asks them to call Santa | P0 |
+| Scheduler | Callback requests from calls ("call me at 7", "between 5 and 8", "in a couple of days") override backoff and quiet hours | P0 |
+| Calls | Voicemail: Santa recognises the greeting and hangs up silently, using ElevenLabs' built-in end-call tool ([decision 0015](decisions/0015-call-control-tools.md)) | P0 |
 | Calls | Confirmation SMS after extraction, listing what changed | P1 |
-| Scheduler | Loop every minute over the contact queue, with dedupe keys and retries | P1 |
-| Scheduler | Channel router: preference, priority and quiet hours decide call or SMS; a missed call falls back to SMS | P1 |
-| Scheduler | Answering machine detection on outbound calls | P1 |
-| Reminders | Wishlist nudges and gift deadline reminders | P1 |
+| Scheduler | Channel router for every topic: preference and urgency decide call or SMS | P1 |
+| Reminders | Topics: empty-wishlist nudges, new items from your recipient, gift deadline reminders, changed event details | P1 |
 | Voice | Per-person pronunciation alias applied to Santa's voice | P1 |
 | Admin | View conversation logs and replay failed webhooks | P1 |
 | Relay | Anonymous messages between giver and receiver, relayed by Santa | P1 |
@@ -120,9 +123,9 @@ Twilio carries call audio to the ElevenLabs agent and posts texts to the API. Th
 
 **Proactive contact**
 
-1. Services queue contacts (onboarding, reveal, nudges, reminders) with dedupe keys.
-2. Every minute, the scheduler picks due rows. The channel router chooses call or SMS from preference, priority and quiet hours.
-3. Outbound calls use answering machine detection. A missed call is retried, then falls back to SMS.
+1. Services add topics for a person (welcome, empty wishlist, recipient updates, reminders, changed details).
+2. Every minute, the scheduler finds people who are due. A pure `nextContact` decides from urgency, past misses, quiet hours, caps and callback requests. One call or SMS covers every pending topic, like a manager's check-in.
+3. On voicemail, Santa hangs up silently. A welcome stays pending until the person is onboarded; after the third miss, an SMS asks them to call Santa.
 
 **Shared context between channels**
 
@@ -248,7 +251,7 @@ Test services and pure functions where a bug would hurt, not routes, and don't c
 | --- | --- |
 | Pairing | One loop through everyone, so each person gives exactly once and receives exactly once; no self; exclusions respected in both directions; only this event's participants; fewer than 3 people rejected; a clear error when no valid pairing exists (for example 3 people with one excluded couple) |
 | Event lifecycle | No call context or SMS tool returns a recipient before Start; re-pairing replaces pairings; changing participants or exclusions while paired clears them; pairing is locked after Start |
-| Channel router and quiet hours | Preference and priority pick the right channel; quiet hours that wrap midnight (21:00 to 09:00) block contact correctly; a missed call falls back to SMS |
+| Scheduler and quiet hours | `nextContact` respects quiet hours that wrap midnight (21:00 to 09:00), daily caps and backoff floors; callback windows are honoured; a welcome stays pending until onboarded; the third missed welcome sends the SMS |
 | Secrecy | A giver can read only their own recipient's wishlist; no service returns who has a given person |
 | Webhook dedupe | A retried Twilio or ElevenLabs webhook doesn't double-insert messages or re-run extraction |
 | Extraction | Writes land only on the participant whose call it was |
@@ -264,6 +267,6 @@ The biggest risk is P0 not working by the time the event needs it; everything pa
 | Voice prompt tuning takes far longer than expected | Plan for many real-phone test rounds; keep prompts in files for fast iteration |
 | Post-call extraction misses or invents items | Confirmation SMS after each call; raw webhooks saved for replay |
 | Participants extract secrets through prompt injection | Santa never holds secret data; identity resolved server-side |
-| Calls to voicemail or at bad times | Answering machine detection, quiet hours, SMS fallback |
-| SMS delivery blocked by carrier registration rules | Check requirements for the chosen Twilio number type early |
+| Calls to voicemail or at bad times | Santa hangs up on voicemail and reveals only after onboarding answers; quiet hours, backoff and callback requests; SMS after repeated misses |
+| SMS delivery blocked by carrier registration rules | Done: the Twilio number is registered |
 | Testing burns paid call and voice minutes | Fake integrations and a simulator path for SMS |

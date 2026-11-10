@@ -1,7 +1,7 @@
 # 0002. No tool calls during voice calls
 
 - Date: 2026-11-09
-- Status: Accepted
+- Status: Superseded by [0015](0015-call-control-tools.md)
 
 ## Context
 ElevenLabs agents can call tools mid-conversation, but that adds latency, an attack surface for injection, and a lot of webhook plumbing to build and test.
