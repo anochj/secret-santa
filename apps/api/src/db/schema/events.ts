@@ -1,6 +1,5 @@
 import { sql } from "drizzle-orm";
 import {
-  type AnySQLiteColumn,
   check,
   foreignKey,
   index,
@@ -12,13 +11,11 @@ import {
 import { createdAt, enumCheck, hhmmCheck, id } from "./columns";
 import { people } from "./people";
 
-export const eventStatuses = [
-  "draft",
-  "onboarding",
-  "paired",
-  "active",
-  "archived",
-] as const;
+/**
+ * draft → paired → active → archived (decision 0012). Pairings exist from
+ * `paired` but stay hidden from every channel until `active`.
+ */
+export const eventStatuses = ["draft", "paired", "active", "archived"] as const;
 
 export const events = sqliteTable(
   "events",
@@ -26,24 +23,20 @@ export const events = sqliteTable(
     id: id(),
     name: text().notNull(),
     status: text({ enum: eventStatuses }).notNull().default("draft"),
-    /** UTC ISO. Nullable while the event is a draft. */
+    /** UTC ISO. Optional at every status; Santa says "not decided yet". */
     eventDate: text(),
     giftDeadline: text(),
     location: text(),
     budgetCents: integer(),
+    /** Santa mentions it explicitly when set. */
+    theme: text(),
     /** Free text fed into Santa's prompt. */
     notes: text(),
-    /** The event whose pairings must not repeat. Set by clone or the organizer. */
-    previousEventId: integer().references((): AnySQLiteColumn => events.id),
     createdAt: createdAt(),
   },
   (t) => [
     enumCheck("events_status", t.status, eventStatuses),
     check("events_budget_non_negative", sql`${t.budgetCents} >= 0`),
-    check(
-      "events_previous_not_self",
-      sql`${t.previousEventId} IS NULL OR ${t.previousEventId} <> ${t.id}`,
-    ),
   ],
 );
 

@@ -12,9 +12,11 @@ The tables live in `apps/api/src/db/schema/` (one file per feature) and are the 
 ## Choices beyond the PRD table
 
 - **Pairs stay inside one event.** `participants` has a unique `(event_id, id)`, and `exclusions` and `pairings` use composite foreign keys onto it, so a pair can't mix participants from two events.
-- **`events.previous_event_id`** says which event's pairings must not repeat. It's set explicitly (by clone or the organizer) rather than guessed from dates, so test events and skipped years don't confuse pairing.
-- **Event dates are UTC ISO timestamps** (convention), nullable while an event is a draft.
-- **`participants.contact_preference` is null until the welcome flow asks**, and `onboarded_at` marks a finished welcome. Pairing waits on `onboarded_at`.
+- **Events don't link to each other** ([decision 0011](../decisions/0011-no-event-links.md)). `previous_event_id` was dropped in `0001`.
+- **Event status is `draft → paired → active → archived`** ([decision 0012](../decisions/0012-event-lifecycle.md)). There's no `onboarding` status: pairing doesn't wait for onboarding, and pairings stay hidden until `active`.
+- **Event details are all optional** (date, deadline, location, budget, `theme`, notes), at every status. Dates are UTC ISO timestamps (convention).
+- **`people.language`** is `en` or `ta` (informal Eelam Tamil, calls only), default `en` ([decision 0013](../decisions/0013-participant-language.md)).
+- **`participants.contact_preference` is null until the welcome flow asks**, and `onboarded_at` marks a finished welcome.
 - **`pairings.gift_status`** starts at `not_bought`, then `bought`, `delivered`.
 - **`calls.participant_id` is required.** A call from an unknown number gets no `calls` row, so it can never resolve to anyone's identity. Its raw webhook is still saved.
 - **`messages`** require `call_id` exactly when `channel = 'call'`, and allow `sms_sid` only on SMS rows.
@@ -26,4 +28,11 @@ The tables live in `apps/api/src/db/schema/` (one file per feature) and are the 
 
 ## Changing the schema
 
-Edit the table file, then run `bun run --filter @secret-santa/api db:generate --name <change>`, read the generated SQL, and commit it with the schema change. SQLite can't alter constraints in place, so drizzle-kit rebuilds the table for constraint changes. Check those migrations carefully.
+Edit the table file, then run `bun run --filter @secret-santa/api db:generate --name <change>`, read the generated SQL, and commit it with the schema change. SQLite can't alter constraints in place, so drizzle-kit rebuilds the table for constraint changes. Check those migrations carefully. Known problems, all hit in `0001`:
+
+- **The rename prompt needs a TTY.** If one change both drops and adds a column, drizzle-kit asks whether it's a rename and fails in a non-interactive shell. Generate in two steps: the drop first, then the add.
+- **Rebuilds copy columns that don't exist yet.** Adding a column with a `CHECK` made drizzle-kit rebuild the table and `SELECT` the new column from the old one. Use `ALTER TABLE … ADD … CONSTRAINT "name" CHECK(…)` instead.
+- **Rebuilt `CHECK`s name the temporary table** (`"__new_events"."status"`), which SQLite can't resolve after the rename. Remove the qualifier.
+- **The `PRAGMA foreign_keys` lines do nothing.** Drizzle's migrator runs inside a transaction, where SQLite ignores that pragma. A rebuild then fails if other tables have rows pointing at the rebuilt one. That's fine while the database is empty. Once there's real data, a rebuild migration needs another approach, and should be tested against a copy of the real database.
+
+After hand-editing, test the upgrade on a database that has rows: apply `0000`, insert data, then apply the rest.

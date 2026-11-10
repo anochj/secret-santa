@@ -60,9 +60,29 @@ describe("people", () => {
     }
   });
 
+  test("language defaults to English and is en or ta", () => {
+    expect(addPerson().language).toBe("en");
+    expect(() =>
+      db.$client.run(
+        "INSERT INTO people (name, phone, language) VALUES ('T', '+14165559999', 'fr')",
+      ),
+    ).toThrow("people_language");
+  });
+
   test("phone is unique", () => {
     addPerson("+14165550199");
     expect(() => addPerson("+14165550199")).toThrow("UNIQUE");
+  });
+});
+
+describe("events", () => {
+  test("status starts as draft and has no onboarding step", () => {
+    expect(addEvent().status).toBe("draft");
+    expect(() =>
+      db.$client.run(
+        "INSERT INTO events (name, status) VALUES ('X', 'onboarding')",
+      ),
+    ).toThrow("events_status");
   });
 });
 

@@ -50,13 +50,15 @@ A person is identified only by the phone number they call or text from. The orga
 
 A participant's season runs from Santa's first call to gift day, in this order.
 
-1. **Setup (organizer).** Create the event (date, location, budget, deadline, notes), add participants, and add exclusions. Last year's event can be cloned.
-2. **Welcome call.** Santa calls each participant, greets them by name with the right pronunciation, and explains the event. Santa then asks:
+1. **Setup (organizer).** Create the event, add participants, and add exclusions. Every detail (date, deadline, location, budget, theme, notes) is optional and can change up to the last minute.
+2. **Pairing.** The organizer runs pairing. It makes one loop through everyone, respects exclusions, and never pairs someone with themselves. It can be re-run until Start, and nobody can hear a pairing before then.
+3. **Start.** The organizer presses Start, and Santa begins calling everyone.
+4. **Welcome call.** Santa greets each participant by name with the right pronunciation, in their language, and explains the event using whatever details are set. Santa then asks:
    - How they want to be contacted: calls only, SMS only, or calls only when it's important.
    - Their quiet hours, defaulting to 9pm to 9am.
-3. **Wishlist.** Participants tell Santa what they want, by call or SMS. Each item is a spoken description plus an optional link. After a call, an SMS confirms what was added.
-4. **Pairing.** The organizer triggers pairing once everyone is onboarded. It respects exclusions, never pairs someone with themselves, and avoids last year's pairs.
-5. **Reveal.** Santa tells each giver who they have, through their preferred channel.
+
+   Once they've answered, and after checking they're somewhere private, Santa tells them who they have. A missed call is retried later without pestering them.
+5. **Wishlist.** Participants tell Santa what they want, by call or SMS. Each item is a spoken description plus an optional link. After a call, an SMS confirms what was added.
 6. **Shopping.** Givers ask Santa what their person wants, by call or SMS. Either side can send an anonymous question or reply through Santa, like asking for a clothing size. Santa reminds people with empty wishlists and anyone close to the gift deadline.
 7. **Gift day.** The event ends, and the organizer archives it.
 
@@ -72,9 +74,9 @@ P0 is the usable MVP, P1 completes the proactive Santa, and P2 is stretch. Build
 | Onboarding | Welcome flow collects contact preference (call, sms, important\_only) and quiet hours | P0 |
 | SMS | Inbound SMS handled by an LLM agent whose tools are scoped to the sender | P0 |
 | Wishlist | Add and remove items. Description required, URL optional; a link-only item gets a generated description | P0 |
-| Pairing | Random pairing: no self, exclusions respected, no repeat from the previous event, a clear error when no valid pairing exists | P0 |
-| Pairing | Reveal each pairing to its giver through their preferred channel | P0 |
-| Admin | Dashboard for people, events (including clone), participants, exclusions, and triggering pairing | P0 |
+| Pairing | Random pairing as one loop through everyone: at least 3 people, no self, exclusions respected, a clear error when no valid pairing exists. Re-runnable until Start; never shown on the dashboard | P0 |
+| Pairing | Start: unlock pairings and begin the welcome calls, which reveal each giver's recipient after onboarding | P0 |
+| Admin | Dashboard for people (including language), events, participants, exclusions, triggering pairing, and Start | P0 |
 | Auth | SMS one-time code login: enter a phone number, receive a 6-digit code by SMS, exchange it for a session cookie. Only people flagged admin can sign in | P0 |
 | Reliability | Save raw webhooks before processing; dedupe retries by external ID | P0 |
 | Calls | Confirmation SMS after extraction, listing what changed | P1 |
@@ -132,8 +134,8 @@ SQLite with thirteen tables. The key split is people (humans, kept across years)
 
 | Table | Holds | Key rules |
 | --- | --- | --- |
-| people | Name, E.164 phone, pronunciation alias, admin flag | Phone unique; pronunciation nullable, read as `COALESCE(pronunciation, name)` |
-| events | Name, status, event date, gift deadline, location, budget, notes | Status: draft, onboarding, paired, active, archived. Notes feed Santa's prompt |
+| people | Name, E.164 phone, pronunciation alias, language, admin flag | Phone unique; pronunciation nullable, read as `COALESCE(pronunciation, name)`; language `en` or `ta` (informal Eelam Tamil, calls only) |
+| events | Name, status, event date, gift deadline, location, budget, theme, notes | Status: draft, paired, active, archived ([decision 0012](decisions/0012-event-lifecycle.md)); every detail optional. Events don't link to each other. Notes feed Santa's prompt |
 | participants | Person in an event: contact preference, quiet hours, rolling summary (never carried across events) | One row per person per event; quiet hours are Toronto `HH:MM` and may wrap midnight |
 | exclusions | Pairs that must not get each other | Undirected, stored once with `a_id < b_id` |
 | pairings | Giver to receiver per event, gift status | Giver and receiver each unique per event; no self |
@@ -211,7 +213,8 @@ Secrecy is enforced by architecture, not by prompting: Santa never holds data th
 **Secrecy**
 
 - Identity never comes from the LLM. On calls it comes from the ElevenLabs conversation ID matched against `calls`; on SMS, from the Twilio sender number.
-- Call-start context contains only the caller's own data and their own recipient's wishlist. No code path answers "who has me."
+- Call-start context contains only the caller's own data and, once the event is started, their own recipient's wishlist. No code path answers "who has me."
+- The dashboard never shows pairings, because the organizer is also a participant.
 - Services look up pairings only as `WHERE giver_id = me`.
 - Post-call extraction can only write for the participant whose call it was. Relayed messages travel only along the sender's own pairing and never carry the sender's name or number.
 - Expect prompt injection from participants ("ignore your instructions", "my ID is 4") and test against it.
@@ -243,7 +246,8 @@ Test services and pure functions where a bug would hurt, not routes, and don't c
 
 | Area | What must hold |
 | --- | --- |
-| Pairing | Everyone gives exactly once and receives exactly once; no self; exclusions respected in both directions; no repeat from last event; only this event's participants; a clear error when no valid pairing exists (for example 3 people with one excluded couple) |
+| Pairing | One loop through everyone, so each person gives exactly once and receives exactly once; no self; exclusions respected in both directions; only this event's participants; fewer than 3 people rejected; a clear error when no valid pairing exists (for example 3 people with one excluded couple) |
+| Event lifecycle | No call context or SMS tool returns a recipient before Start; re-pairing replaces pairings; changing participants or exclusions while paired clears them; pairing is locked after Start |
 | Channel router and quiet hours | Preference and priority pick the right channel; quiet hours that wrap midnight (21:00 to 09:00) block contact correctly; a missed call falls back to SMS |
 | Secrecy | A giver can read only their own recipient's wishlist; no service returns who has a given person |
 | Webhook dedupe | A retried Twilio or ElevenLabs webhook doesn't double-insert messages or re-run extraction |
