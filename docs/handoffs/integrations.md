@@ -25,7 +25,7 @@ Pricing checked on 2026-11-10 (per 1M tokens, input / cached input / output): Te
 
 **Gemini is dropped** (Anoch, 2026-11-10). The PRD said the provider was configurable (OpenAI or Gemini). Build only OpenAI, with no provider switch in env. Reasons: Gemini's free tier uses your content to improve Google's products, which rules it out for family transcripts, and its paid tier offers nothing OpenAI doesn't. Keep the `Llm` interface free of OpenAI types anyway, so callers and fakes don't depend on the SDK.
 
-Write one decision record for both (next number: 0017). Remove question 1 from `open-questions.md`, and update the PRD wherever it mentions Gemini: the LLM row in the tech stack table, the status row "Integration interfaces: Twilio, ElevenLabs, LLM (OpenAI/Gemini)", and the architecture text.
+Write one decision record for both (next number: 0017). Remove question 1 from `open-questions.md`, and remove Gemini from the PRD's LLM row in the tech stack table and from the `status.md` row "Integration interfaces: Twilio, ElevenLabs, LLM (OpenAI/Gemini)". Those are the only two mentions.
 
 ## Scope
 
