@@ -164,7 +164,7 @@ A Bun monorepo with two apps: a Hono API that owns all logic and the database, a
 | Voice agent | ElevenLabs Agents | Native Twilio integration, call-start and post-call webhooks |
 | LLM | Provider SDK called directly | SMS agent and post-call extraction; provider is configurable (OpenAI or Google Gemini), chosen by env var behind one LLM interface |
 | Scheduler | `setInterval` in the API process | No library |
-| Admin dashboard | Frontend app (for example Vite + React) | Calls admin routes only |
+| Admin dashboard | Vite + React, run under Bun | Calls admin routes only through the typed `hc` client ([decision 0008](decisions/0008-vite-react-admin.md)) |
 | Tests | `bun test` | In-memory SQLite, fake integrations |
 | Hosting | Homelab first, VPS-compatible | One Bun process and a SQLite file, configured only through env vars, so it moves to a VPS unchanged. Webhooks need public HTTPS through a reverse proxy or tunnel |
 

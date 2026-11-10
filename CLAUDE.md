@@ -6,7 +6,7 @@ Phone-based Secret Santa: participants talk to a voice Santa by call (Twilio + E
 
 ## Commands
 
-Use Bun for everything, never Node, npm, npx, Vite or Jest. Bun loads `.env` itself, so don't add dotenv.
+Use Bun for everything, never Node, npm, npx or Jest. The one exception is Vite for `apps/admin` ([decision 0008](docs/decisions/0008-vite-react-admin.md)), always run under Bun with `bunx --bun vite`. Bun loads `.env` from the working directory itself, so don't add dotenv; under `bun run` that's the app's folder, so the API's file is `apps/api/.env`.
 
 ```bash
 bun install                  # all workspaces, one root lockfile

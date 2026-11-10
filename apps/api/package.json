@@ -2,6 +2,9 @@
   "name": "@secret-santa/api",
   "type": "module",
   "private": true,
+  "exports": {
+    ".": "./src/app.ts"
+  },
   "scripts": {
     "dev": "bun --watch src/index.ts",
     "build": "bun build src/index.ts --target=bun --outdir=dist",

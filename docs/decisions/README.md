@@ -15,6 +15,7 @@ Records 0001–0007 capture decisions already made in the PRD (2026-11-09), so t
 | [0005](0005-layered-feature-folders.md) | Feature folders, three layers, injected dependencies | Accepted |
 | [0006](0006-single-process-sqlite.md) | One Bun process + SQLite, configured only by env | Accepted |
 | [0007](0007-sms-otp-admin-auth.md) | Admin login by SMS one-time code | Accepted |
+| [0008](0008-vite-react-admin.md) | Admin dashboard on Vite + React, run under Bun | Accepted |
 
 ## Template
 
