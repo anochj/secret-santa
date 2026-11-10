@@ -9,6 +9,7 @@ Persistent project memory. Code says *what*; these files say *why*, *how it actu
 | [decisions/](decisions/) | Numbered decision records | Whenever you choose between real alternatives or deviate from the PRD |
 | [implementation/](implementation/) | Per-feature notes: how it works, gotchas, payload shapes | When a feature lands or you learn something non-obvious |
 | [open-questions.md](open-questions.md) | Unresolved questions for Anoch | When a question comes up; move it to a decision once answered |
+| [handoffs/](handoffs/) | Briefs for the next feature: scope, what was decided, what to verify | Written before a feature starts; deleted, or folded into `implementation/`, once it lands |
 
 Rules of thumb:
 
