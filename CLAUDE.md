@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Phone-based Secret Santa: participants talk to a voice Santa by call (Twilio + ElevenLabs Agents) and SMS; the organizer uses an admin dashboard. Requirements live in [docs/prd.md](docs/prd.md). Build P0, then P1, then P2. Claude implements and Anoch reviews, so keep changes small and easy to review.
+Phone-based Secret Santa: participants talk to a voice Santa by call (Twilio + ElevenLabs Agents) and SMS; organizers, participants and the superadmin use one web dashboard. One instance hosts several groups' events ([decision 0018](docs/decisions/0018-shared-instance-roles.md)). Requirements live in [docs/prd.md](docs/prd.md). Build P0, then P1, then P2. Claude implements and Anoch reviews, so keep changes small and easy to review.
 
 ## Commands
 
@@ -21,14 +21,16 @@ bun test -t "<name>"         # tests matching a name
 
 ## Architecture
 
-- **The API (`apps/api`, Hono) owns every rule and all data.** Twilio, ElevenLabs and the admin app (`apps/admin`, typed `hc` client) reach it only over HTTP; only the API touches SQLite (Drizzle on `bun:sqlite`, file in `data/`).
+- **The API (`apps/api`, Hono) owns every rule and all data.** Twilio, ElevenLabs and the web dashboard (`apps/admin`, typed `hc` client, served by the API) reach it only over HTTP; only the API touches SQLite (Drizzle on `bun:sqlite`, file in `data/`).
 - **Calls:** a call-start webhook injects context (the caller's own data, plus their recipient's wishlist once paired). Santa has no tools during the call. A post-call webhook stores the transcript, and an LLM extracts writes from it afterwards.
 - **SMS:** an LLM agent whose tools are scoped to the sender.
 - **Shared memory:** calls and SMS share one `messages` log and a rolling summary per participant.
 - **Proactive contact:** a queue (`scheduled_contacts`), polled every minute by `setInterval`, with a pure channel router that picks call or SMS.
 - **Webhooks:** raw payloads are saved before processing, and retries are deduped by external ID.
 
-**Secrecy is enforced in code, not prompts** ([decision 0001](docs/decisions/0001-secrecy-by-architecture.md)). Identity comes only from the ElevenLabs conversation ID or the Twilio sender number, never from the LLM. Pairings are queried only as `WHERE giver_id = me`; nothing answers "who has me". Context and tool payloads hold only the caller's own data and never internal IDs. Any change near these rules needs tests, including prompt-injection attempts.
+**Secrecy is enforced in code, not prompts** ([decision 0001](docs/decisions/0001-secrecy-by-architecture.md)). Identity comes only from the ElevenLabs conversation ID or the Twilio sender number, never from the LLM. Pairings are queried only as `WHERE giver_id = me`; nothing answers "who has me". The one exception is `sendToMySanta` in the relay service, which returns nothing about the giver ([decision 0021](docs/decisions/0021-relays-in-mvp.md)). No dashboard role sees pairings or message contents, and organizers see only their own events. Context and tool payloads hold only the caller's own data and never internal IDs. Any change near these rules needs tests, including prompt-injection attempts.
+
+**Keep it simple (KISS, YAGNI).** Build the smallest thing that meets the PRD; don't add options, layers or tables for needs nobody has stated.
 
 **Conventions:**
 

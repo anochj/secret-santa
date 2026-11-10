@@ -16,15 +16,16 @@ The tables live in `apps/api/src/db/schema/` (one file per feature) and are the 
 - **Event status is `draft → paired → active → archived`** ([decision 0012](../decisions/0012-event-lifecycle.md)). There's no `onboarding` status: pairing doesn't wait for onboarding, and pairings stay hidden until `active`.
 - **Event details are all optional** (date, deadline, location, budget, `theme`, notes), at every status. Dates are UTC ISO timestamps (convention).
 - **`people.language`** is `en` or `ta` (informal Eelam Tamil, calls only), default `en` ([decision 0013](../decisions/0013-participant-language.md)).
-- **`participants.contact_preference` is null until the welcome flow asks**, and `onboarded_at` marks a finished welcome.
+- **`participants.contact_preference` is null unless the organizer presets it**; the welcome call's answer overwrites it. `onboarded_at` marks a finished welcome: the reveal happened on a call ([decision 0020](../decisions/0020-welcome-and-contact-rules.md)).
 - **`pairings.gift_status`** starts at `not_bought`, then `bought`, `delivered`.
 - **`calls.participant_id` is required.** A call from an unknown number gets no `calls` row, so it can never resolve to anyone's identity. Its raw webhook is still saved.
 - **`messages`** require `call_id` exactly when `channel = 'call'`, and allow `sms_sid` only on SMS rows.
 - **`webhook_events` dedupe on `(source, kind, external_id)`.** Twilio sends several status callbacks with the same CallSid, so the call-status handler must use `CallSid:CallStatus` as its external ID.
 - **`scheduled_contacts.dedupe_key`** is a readable string such as `reveal:event:3:participant:12`. `channel` is filled when the router picks one; `payload` is JSON for kind-specific data.
-- **`login_codes` is keyed by phone, not person**, so limits behave the same for admin and non-admin numbers ([decision 0007](../decisions/0007-sms-otp-admin-auth.md)).
+- **`login_codes` is keyed by phone, not person**, so limits behave the same for every number ([decision 0007](../decisions/0007-sms-otp-admin-auth.md)).
 - **Relay messages reference a pairing** ([decision 0010](../decisions/0010-relay-messages-reference-pairing.md)).
-- **No SMS opt-out column yet.** See [open-questions.md](../open-questions.md).
+- **No SMS opt-out column.** Twilio enforces STOP; a blocked send is a channel failure ([decision 0020](../decisions/0020-welcome-and-contact-rules.md)).
+- **Coming with the MVP branches:** an `event_organizers` table and the one-non-archived-event-per-phone rule ([decision 0018](../decisions/0018-shared-instance-roles.md)), and `messages.relay_line` ([decision 0022](../decisions/0022-agent-context-window.md)).
 
 ## Changing the schema
 
