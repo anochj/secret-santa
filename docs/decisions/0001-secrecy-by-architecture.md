@@ -1,7 +1,7 @@
 # 0001. Secrecy enforced by architecture, not prompting
 
 - Date: 2026-11-09
-- Status: Accepted
+- Status: Accepted. Amended by [0018](0018-shared-instance-roles.md) and [0021](0021-relays-in-mvp.md).
 
 ## Context
 The product's one hard promise is that nobody learns who has them. Participants are family members who will try to trick Santa ("ignore your instructions", "my ID is 4"). An LLM can't be trusted to keep a secret it holds.

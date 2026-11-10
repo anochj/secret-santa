@@ -1,7 +1,7 @@
 # 0007. Admin login by SMS one-time code
 
 - Date: 2026-11-09
-- Status: Accepted
+- Status: Accepted. Amended by [0018](0018-shared-instance-roles.md): everyone signs in, not only admins.
 
 ## Context
 The admin dashboard is on a public URL alongside the webhooks. Twilio is already in the stack, and phone number is already the identity key.
