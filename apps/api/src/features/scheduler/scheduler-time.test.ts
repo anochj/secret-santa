@@ -1,0 +1,137 @@
+import { describe, expect, test } from "bun:test";
+import { isQuiet, nextAllowed } from "./quiet-hours";
+import {
+  formatTorontoLocal,
+  fromToronto,
+  parseTorontoLocal,
+  torontoParts,
+} from "./toronto-time";
+import { WELCOME_PLAN, welcomeDueAt, welcomeStep } from "./welcome-plan";
+
+const RUNS = 1000;
+const HOUR = 3_600_000;
+const DEFAULT_QUIET = { start: "21:00", end: "09:00" };
+
+function randomHhmm(): string {
+  const m = Math.floor(Math.random() * 1440);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
+}
+/** Any instant in 2026 and 2027, covering both DST changes. */
+function randomDate(): Date {
+  const start = Date.UTC(2026, 0, 1);
+  return new Date(start + Math.random() * 730 * 24 * HOUR);
+}
+
+describe("Toronto time", () => {
+  test("converts known winter and summer times", () => {
+    // EST is UTC-5 in December, EDT is UTC-4 in July.
+    expect(fromToronto(2026, 12, 1, 18 * 60).toISOString()).toBe(
+      "2026-12-01T23:00:00.000Z",
+    );
+    expect(fromToronto(2026, 7, 1, 18 * 60).toISOString()).toBe(
+      "2026-07-01T22:00:00.000Z",
+    );
+    expect(torontoParts(new Date("2026-12-02T03:30:00Z"))).toEqual({
+      year: 2026,
+      month: 12,
+      day: 1,
+      minutes: 22 * 60 + 30,
+    });
+  });
+
+  test("round-trips local strings", () => {
+    for (let i = 0; i < RUNS; i++) {
+      const date = new Date(Math.floor(randomDate().getTime() / 60000) * 60000);
+      const local = formatTorontoLocal(date);
+      const back = parseTorontoLocal(local);
+      // Only the repeated hour in November may come back an hour early.
+      expect(
+        Math.abs((back?.getTime() ?? 0) - date.getTime()),
+      ).toBeLessThanOrEqual(HOUR);
+      expect(back && formatTorontoLocal(back)).toBe(local);
+    }
+    expect(parseTorontoLocal("2026-13-01T10:00")).toBeUndefined();
+    expect(parseTorontoLocal("tomorrow at 7")).toBeUndefined();
+  });
+});
+
+describe("quiet hours", () => {
+  test("wrap midnight", () => {
+    const at = (h: number, m = 0) => fromToronto(2026, 12, 1, h * 60 + m);
+    expect(isQuiet(at(20, 59), DEFAULT_QUIET)).toBe(false);
+    expect(isQuiet(at(21), DEFAULT_QUIET)).toBe(true);
+    expect(isQuiet(at(2), DEFAULT_QUIET)).toBe(true);
+    expect(isQuiet(at(9), DEFAULT_QUIET)).toBe(false);
+    expect(isQuiet(at(13), { start: "12:00", end: "14:00" })).toBe(true);
+    expect(isQuiet(at(13), { start: "10:00", end: "10:00" })).toBe(false);
+  });
+
+  test("nextAllowed is never quiet, never earlier, and at most a day later", () => {
+    for (let i = 0; i < RUNS; i++) {
+      const quiet = { start: randomHhmm(), end: randomHhmm() };
+      const date = randomDate();
+      const next = nextAllowed(date, quiet);
+      expect(isQuiet(next, quiet)).toBe(false);
+      expect(next.getTime()).toBeGreaterThanOrEqual(date.getTime());
+      expect(next.getTime() - date.getTime()).toBeLessThanOrEqual(25 * HOUR);
+      if (!isQuiet(date, quiet)) expect(next).toEqual(date);
+    }
+  });
+
+  test("evening at 22:30 moves to 09:00 the next morning", () => {
+    const next = nextAllowed(
+      fromToronto(2026, 12, 1, 22 * 60 + 30),
+      DEFAULT_QUIET,
+    );
+    expect(formatTorontoLocal(next)).toBe("2026-12-02T09:00");
+  });
+});
+
+describe("welcome plan", () => {
+  test("has six calls, with the missed SMS after the third and a final SMS", () => {
+    const actions = WELCOME_PLAN.map((_, i) => welcomeStep(i));
+    expect(actions.filter((a) => a?.action === "call")).toHaveLength(6);
+    expect(actions[3]).toEqual({ action: "sms", message: "missed" });
+    expect(actions.at(-1)).toEqual({ action: "sms", message: "final" });
+    expect(welcomeStep(WELCOME_PLAN.length)).toBeUndefined();
+  });
+
+  test("every due time respects quiet hours and the minimum gap", () => {
+    for (let i = 0; i < RUNS; i++) {
+      const quiet = { start: randomHhmm(), end: randomHhmm() };
+      const last = randomDate();
+      for (let index = 0; index < WELCOME_PLAN.length; index++) {
+        const due = welcomeDueAt(index, last, quiet);
+        if (!due) throw new Error("plan step without a due time");
+        expect(isQuiet(due, quiet)).toBe(false);
+        const gap = WELCOME_PLAN[index]?.gap;
+        const floor = !gap
+          ? 0
+          : "days" in gap
+            ? gap.days * 24 * HOUR - HOUR
+            : gap.hours * HOUR;
+        // An hour of slack for DST changes inside the gap.
+        expect(due.getTime() - last.getTime()).toBeGreaterThanOrEqual(floor);
+      }
+    }
+  });
+
+  test("retries move to a later time of day under default quiet hours", () => {
+    const last = fromToronto(2026, 12, 1, 18 * 60 + 30);
+    const second = welcomeDueAt(1, last, DEFAULT_QUIET);
+    expect(second && formatTorontoLocal(second)).toBe("2026-12-03T11:00");
+
+    const morning = fromToronto(2026, 12, 1, 10 * 60);
+    const fromMorning = welcomeDueAt(2, morning, DEFAULT_QUIET);
+    expect(fromMorning && formatTorontoLocal(fromMorning)).toBe(
+      "2026-12-03T15:00",
+    );
+  });
+
+  test("the plan ends after its last step", () => {
+    expect(
+      welcomeDueAt(WELCOME_PLAN.length, new Date(), DEFAULT_QUIET),
+    ).toBeUndefined();
+  });
+});
