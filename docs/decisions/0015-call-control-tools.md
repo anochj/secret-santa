@@ -9,7 +9,7 @@
 ## Decision
 Santa has no tools that reach our data. Reads are injected by the call-start webhook, and writes (wishlist items, preferences, callback requests) come from LLM extraction after the post-call webhook. A confirmation SMS (P1) lists what changed.
 
-ElevenLabs' built-in call-control tools are allowed, named one by one in the agent config: end call, and voicemail detection if needed. On voicemail Santa hangs up silently and leaves no message.
+ElevenLabs' built-in call-control tools are allowed, named one by one in the agent config: `end_call` and `voicemail_detection` (its own system tool, with an empty voicemail message). On voicemail Santa hangs up silently and leaves no message.
 
 ## Alternatives considered
 - Live data tools for wishlist add/remove and lookups. Still deferred: latency, injection surface and webhook plumbing.
