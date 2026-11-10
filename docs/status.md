@@ -11,9 +11,9 @@ Legend: ⬜ not started · 🟨 in progress · ✅ done · ✂️ cut
 | Bun workspaces monorepo, Biome, strict tsconfig | ✅ | Root `tsconfig.base.json`; Biome's Markdown formatter is off so table edits stay small |
 | `apps/api/src` layout, Hono app, Zod env | ✅ | `createApp()`, `parseEnv()`, `GET /health` |
 | Drizzle schema + migrations, `bun:sqlite` client with `foreign_keys = ON` | ✅ | All 13 tables in `0000_init`; `0001`–`0002` apply decisions [0011](decisions/0011-no-event-links.md)–[0013](decisions/0013-participant-language.md) (hand-edited, see [data-model.md](implementation/data-model.md)); constraints tested |
-| Test utils: in-memory DB with migrations, integration fakes | 🟨 | `createTestDb()` done; fakes come with the integration interfaces |
+| Test utils: in-memory DB with migrations, integration fakes | ✅ | `createTestDb()`, `createFakeIntegrations()` |
 | `apps/admin` scaffold (web dashboard for all roles) | ✅ | Vite + React, typed `hc` client ([0008](decisions/0008-vite-react-admin.md)) |
-| Integration interfaces: Twilio, ElevenLabs, LLM (OpenAI) | ⬜ | [0017](decisions/0017-openai-only.md) |
+| Integration interfaces: Twilio, ElevenLabs, LLM (OpenAI) | ✅ | [integrations.md](implementation/integrations.md); `createApp({ db, integrations })` |
 
 ## P0 (usable MVP, due 2026-11-24)
 

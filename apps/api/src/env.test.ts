@@ -1,19 +1,47 @@
 import { describe, expect, test } from "bun:test";
 import { parseEnv } from "./env";
 
+const valid = {
+  DATABASE_PATH: "x.db",
+  PUBLIC_BASE_URL: "https://santa.example.com/",
+  TWILIO_ACCOUNT_SID: "AC123",
+  TWILIO_AUTH_TOKEN: "token",
+  TWILIO_PHONE_NUMBER: "+15555550100",
+  ELEVENLABS_API_KEY: "key",
+  ELEVENLABS_AGENT_ID: "agent",
+  ELEVENLABS_PHONE_NUMBER_ID: "phone",
+  ELEVENLABS_WEBHOOK_SECRET: "whsec",
+  ELEVENLABS_CALL_START_SECRET: "start",
+  OPENAI_API_KEY: "sk",
+};
+
 describe("parseEnv", () => {
-  test("applies defaults and coerces the port", () => {
-    expect(parseEnv({ DATABASE_PATH: "x.db" })).toEqual({
-      PORT: 3000,
-      DATABASE_PATH: "x.db",
-    });
-    expect(parseEnv({ DATABASE_PATH: "x.db", PORT: "8080" }).PORT).toBe(8080);
+  test("applies defaults, coerces the port and trims the base URL", () => {
+    const env = parseEnv(valid);
+    expect(env.PORT).toBe(3000);
+    expect(env.PUBLIC_BASE_URL).toBe("https://santa.example.com");
+    expect(env.LLM_MODEL_SMS).toBe("gpt-6.1-terra");
+    expect(env.LLM_MODEL_EXTRACTION).toBe("gpt-6-luna");
+    expect(parseEnv({ ...valid, PORT: "8080" }).PORT).toBe(8080);
   });
 
-  test("fails with the variable name when one is missing or invalid", () => {
-    expect(() => parseEnv({})).toThrow(/DATABASE_PATH/);
-    expect(() => parseEnv({ DATABASE_PATH: "x.db", PORT: "abc" })).toThrow(
-      /PORT/,
+  test("fails at startup naming each missing key", () => {
+    for (const key of Object.keys(valid)) {
+      const { [key as keyof typeof valid]: _, ...rest } = valid;
+      expect(() => parseEnv(rest)).toThrow(new RegExp(key));
+    }
+  });
+
+  test("fails on invalid values", () => {
+    expect(() => parseEnv({ ...valid, PORT: "abc" })).toThrow(/PORT/);
+    expect(() => parseEnv({ ...valid, PUBLIC_BASE_URL: "nope" })).toThrow(
+      /PUBLIC_BASE_URL/,
+    );
+    expect(() =>
+      parseEnv({ ...valid, TWILIO_PHONE_NUMBER: "4165550100" }),
+    ).toThrow(/TWILIO_PHONE_NUMBER/);
+    expect(() => parseEnv({ ...valid, TWILIO_ACCOUNT_SID: "XY1" })).toThrow(
+      /TWILIO_ACCOUNT_SID/,
     );
   });
 });
