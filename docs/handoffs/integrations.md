@@ -23,9 +23,9 @@ Every remaining P0 feature talks to Twilio, ElevenLabs or an LLM: SMS login, the
 
 Pricing checked on 2026-11-10 (per 1M tokens, input / cached input / output): Terra $1.00 / $0.05 / $5.00, Luna $0.10 / $0.01 / $0.50. The season estimate is about $5 for all LLM use.
 
-Write a decision record (next number: 0017), remove question 1 from `open-questions.md`, and update the PRD's LLM row.
+**Gemini is dropped** (Anoch, 2026-11-10). The PRD said the provider was configurable (OpenAI or Gemini). Build only OpenAI, with no provider switch in env. Reasons: Gemini's free tier uses your content to improve Google's products, which rules it out for family transcripts, and its paid tier offers nothing OpenAI doesn't. Keep the `Llm` interface free of OpenAI types anyway, so callers and fakes don't depend on the SDK.
 
-**Confirm with Anoch at the start of the branch:** the PRD says the provider is configurable (OpenAI or Gemini). I'd keep the `Llm` interface provider-neutral but build only OpenAI, and record dropping Gemini in the same decision. Gemini's free tier uses your content to improve Google's products, which rules it out for family transcripts, and its paid tier offers nothing OpenAI doesn't. Don't drop Gemini without asking.
+Write one decision record for both (next number: 0017). Remove question 1 from `open-questions.md`, and update the PRD wherever it mentions Gemini: the LLM row in the tech stack table, the status row "Integration interfaces: Twilio, ElevenLabs, LLM (OpenAI/Gemini)", and the architecture text.
 
 ## Scope
 
