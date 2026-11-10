@@ -26,8 +26,8 @@ Build order: integrations → inbound calls (English and Tamil) → SMS agent �
 | Calls | Post-call: save transcript, LLM extraction, call summary, rolling summary | ✅ | Callback requests and relays come later |
 | Calls | Voicemail: hang up silently (ElevenLabs end call) | 🟨 | In the prompt; agent config not set yet. [0015](decisions/0015-call-control-tools.md) |
 | Onboarding | Welcome call: contact method + quiet hours, then reveal | 🟨 | Prompt and extraction done; outbound welcome waits on the scheduler. [0020](decisions/0020-welcome-and-contact-rules.md) |
-| SMS | Inbound SMS LLM agent with sender-scoped tools | ⬜ | |
-| Wishlist | Add/remove; URL optional; link-only gets generated description | ⬜ | |
+| SMS | Inbound SMS LLM agent with sender-scoped tools | 🟨 | Built and tested with fakes ([sms.md](implementation/sms.md)); not tried on a real phone |
+| Wishlist | Add/remove; URL optional; link-only gets generated description | ✅ | By call (extraction) and SMS (tools); link-only described from the URL |
 | Pairing | One-loop random pairing with all constraints and clear failure | 🟨 | Algorithm and service done ([0016](decisions/0016-pairing-one-loop-backtracking.md), [pairing.md](implementation/pairing.md)); route waits on auth |
 | Pairing | Start: unlock pairings, begin welcome calls | ⬜ | [0012](decisions/0012-event-lifecycle.md) |
 | Relay | Anonymous giver ↔ receiver questions by SMS and call | ⬜ | [0021](decisions/0021-relays-in-mvp.md) |
@@ -35,8 +35,8 @@ Build order: integrations → inbound calls (English and Tamil) → SMS agent �
 | Dashboard | Superadmin: events, organizers, everything but pairings and message contents | ⬜ | Needs `event_organizers` |
 | Dashboard | Organizer: own events, participants by phone, exclusions, pairing, Start, progress | ⬜ | |
 | Dashboard | Participant: event details, own preferences and wishlist, recipient once active | ⬜ | |
-| Reliability | Raw webhooks saved first; dedupe by external ID | 🟨 | ElevenLabs done; Twilio with the SMS branch |
-| Reliability | Limits from env (calls, SMS replies, login codes, call length) | ⬜ | [0020](decisions/0020-welcome-and-contact-rules.md) |
+| Reliability | Raw webhooks saved first; dedupe by external ID | ✅ | ElevenLabs call-start and post-call, Twilio SMS; call status comes with outbound calls |
+| Reliability | Limits from env (calls, SMS replies, login codes, call length) | 🟨 | SMS replies done. [0020](decisions/0020-welcome-and-contact-rules.md) |
 | Scheduler | Minute loop over per-person topics | ⬜ | [0014](decisions/0014-smart-scheduler-in-p0.md) |
 | Scheduler | Spaced retries, quiet hours always, missed-welcome SMS, exhaustion at 6 | ⬜ | |
 | Scheduler | Callback requests from calls | ⬜ | |

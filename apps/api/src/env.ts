@@ -28,6 +28,14 @@ const envSchema = z.object({
   // One model per job, so swapping is config (decision 0017).
   LLM_MODEL_SMS: z.string().min(1).default("gpt-6.1-terra"),
   LLM_MODEL_EXTRACTION: z.string().min(1).default("gpt-6-luna"),
+
+  // SMS agent replies per rolling 24 hours (decision 0020).
+  SMS_REPLIES_PER_PERSON_PER_DAY: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(200),
+  SMS_REPLIES_PER_DAY: z.coerce.number().int().positive().default(2000),
 });
 
 export type Env = z.infer<typeof envSchema>;
