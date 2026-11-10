@@ -37,6 +37,8 @@ export const calls = sqliteTable(
     scheduledContactId: integer().references(() => scheduledContacts.id),
     startedAt: text(),
     endedAt: text(),
+    /** Short post-call summary; a call is one entry in agent context (decision 0022). */
+    summary: text(),
     createdAt: createdAt(),
   },
   (t) => [

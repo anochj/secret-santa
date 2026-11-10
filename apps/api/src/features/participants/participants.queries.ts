@@ -1,0 +1,94 @@
+import { and, desc, eq, ne, sql } from "drizzle-orm";
+import type { Queryable } from "../../db/client";
+import {
+  type contactPreferences,
+  events,
+  participants,
+  people,
+} from "../../db/schema";
+
+/** How Santa says a name (PRD: COALESCE(pronunciation, name)). */
+const spokenName = sql<string>`coalesce(${people.pronunciation}, ${people.name})`;
+
+/**
+ * The participant behind a phone number: the person's row in their one
+ * non-archived event (decision 0018). Undefined means "unknown caller".
+ * If the one-event rule were ever broken, the newest event wins.
+ */
+export function findCurrentParticipantIdByPhone(
+  db: Queryable,
+  phone: string,
+): number | undefined {
+  return db
+    .select({ id: participants.id })
+    .from(participants)
+    .innerJoin(people, eq(people.id, participants.personId))
+    .innerJoin(events, eq(events.id, participants.eventId))
+    .where(and(eq(people.phone, phone), ne(events.status, "archived")))
+    .orderBy(desc(events.id))
+    .get()?.id;
+}
+
+/** Everything about one participant that their own context may include. */
+export function findParticipantProfile(db: Queryable, participantId: number) {
+  return db
+    .select({
+      spokenName,
+      language: people.language,
+      contactPreference: participants.contactPreference,
+      quietHoursStart: participants.quietHoursStart,
+      quietHoursEnd: participants.quietHoursEnd,
+      summary: participants.summary,
+      onboardedAt: participants.onboardedAt,
+      event: {
+        name: events.name,
+        status: events.status,
+        eventDate: events.eventDate,
+        giftDeadline: events.giftDeadline,
+        location: events.location,
+        budgetCents: events.budgetCents,
+        theme: events.theme,
+        notes: events.notes,
+      },
+    })
+    .from(participants)
+    .innerJoin(people, eq(people.id, participants.personId))
+    .innerJoin(events, eq(events.id, participants.eventId))
+    .where(eq(participants.id, participantId))
+    .get();
+}
+
+export type ParticipantProfile = NonNullable<
+  ReturnType<typeof findParticipantProfile>
+>;
+
+/** Only the name, for a giver hearing about their own recipient. */
+export function findSpokenName(
+  db: Queryable,
+  participantId: number,
+): string | undefined {
+  return db
+    .select({ spokenName })
+    .from(participants)
+    .innerJoin(people, eq(people.id, participants.personId))
+    .where(eq(participants.id, participantId))
+    .get()?.spokenName;
+}
+
+export function updatePreferences(
+  db: Queryable,
+  participantId: number,
+  changes: {
+    contactPreference?: (typeof contactPreferences)[number];
+    quietHoursStart?: string;
+    quietHoursEnd?: string;
+    summary?: string;
+    onboardedAt?: string;
+  },
+): void {
+  if (Object.keys(changes).length === 0) return;
+  db.update(participants)
+    .set(changes)
+    .where(eq(participants.id, participantId))
+    .run();
+}

@@ -5,6 +5,12 @@
     // "bun" is needed because AppType pulls in the API's source types.
     "types": ["vite/client", "bun"]
   },
-  "include": ["src/**/*.ts", "src/**/*.tsx", "*.ts"],
+  // The API's `.md` prompt imports, also reached through AppType.
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "*.ts",
+    "../api/src/text-imports.d.ts"
+  ],
   "exclude": ["node_modules", "dist"]
 }

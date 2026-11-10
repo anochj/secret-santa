@@ -1,0 +1,34 @@
+# Calls
+
+Inbound calls end to end, as of 2026-11-10. Outbound calls (Start, the scheduler) reuse `buildCallContext` and the same post-call path. Payload details are in [integrations.md](integrations.md).
+
+## Flow
+
+1. **Call start** (`POST /webhooks/elevenlabs/call-start`, header `x-santa-secret`). `receiveCallStart` saves the raw payload, looks up the caller's participant from `caller_id` (their row in a non-archived event), inserts an inbound `calls` row keyed by the conversation ID, and returns the variables from `buildCallContext`. A retry returns the same context without a second row.
+2. **During the call** Santa has only those variables ([decision 0015](../decisions/0015-call-control-tools.md)).
+3. **Post-call** (`POST /webhooks/elevenlabs/post-call`, HMAC). The route answers 200 at once and `receivePostCall` runs after: save raw (kind `post_call:<type>`, deduped by conversation ID), ignore anything but `post_call_transcription`, find the call by conversation ID, then:
+   - store the transcript as `messages` rows, once (skipped if the call already has messages);
+   - run extraction, once (skipped if `calls.summary` is set), then in one transaction apply wishlist adds and removals, contact method, quiet hours, the rolling summary, `onboarded_at` on a reveal, and the call summary.
+
+   If extraction throws, the webhook row keeps its error and a null `processed_at`, and rerunning `processPostCall` picks up where it stopped.
+
+## Rules worth knowing
+
+- **Unknown callers** get `known = "no"`, the fixed `first_message`, and every other variable empty. No `calls` row is written, so their post-call webhook finds nothing and writes nothing ([decision 0018](../decisions/0018-shared-instance-roles.md)).
+- **The recipient** comes only from `findRecipientId`, which returns nothing until the event is `active` ([decision 0012](../decisions/0012-event-lifecycle.md)). `needs_welcome` is "yes" when there's a recipient and `onboarded_at` is null.
+- **Extraction can only write for the caller.** Its schema has no participant field; removals are positions in the caller's own numbered list, mapped to IDs in `planExtraction`. Its input has only the caller's own data, not their recipient's.
+- **A reveal** sets `onboarded_at` only if the event is active and the caller has a recipient ([decision 0020](../decisions/0020-welcome-and-contact-rules.md)).
+- **Memory** is the rolling summary plus the last 20 entries, where a call is one entry: its summary ([decision 0022](../decisions/0022-agent-context-window.md)). Calls not yet summarised are left out.
+- **Names** are spoken as `COALESCE(pronunciation, name)`, for the caller and their recipient.
+- **Tamil** callers get `conversation_config_override.agent.language = "ta"`. The agent's Security tab must allow the language override, or ElevenLabs rejects it. The Tamil greeting in `call-context.ts` needs checking for Eelam phrasing.
+
+## Prompts
+
+- `apps/api/src/agents/prompts/santa-voice.md`: the agent's system prompt. Paste it into the ElevenLabs agent, with first message `{{first_message}}`, tools `end_call` and `voicemail_detection` (empty message) and a 900-second limit.
+- `apps/api/src/agents/prompts/call-extraction.md`: extraction instructions, imported as text. Schemas must use `.nullable()` for OpenAI strict mode.
+- `.md` imports are declared in `apps/api/src/text-imports.d.ts`, which `apps/admin/tsconfig.json` also includes because `AppType` reaches the API source.
+
+## Not done yet
+
+- Callback requests and relays aren't extracted; they come with the scheduler and relay branches.
+- Not tried on a real phone. Before the rehearsal: paste the prompt, set the agent config above, point both webhooks at the tunnel, and run test calls in English and Tamil, including a voicemail and an injection attempt.
