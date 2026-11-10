@@ -128,7 +128,7 @@ SMS and call turns live in one `messages` log per participant. A rolling summary
 
 ## Data model
 
-SQLite with thirteen tables. The key split is people (humans, kept across years) versus participants (a person inside one event). The full spec is in `schema.sql`.
+SQLite with thirteen tables. The key split is people (humans, kept across years) versus participants (a person inside one event). The full spec is the Drizzle schema in `apps/api/src/db/schema/` ([decision 0009](decisions/0009-drizzle-schema-is-the-spec.md)).
 
 | Table | Holds | Key rules |
 | --- | --- | --- |

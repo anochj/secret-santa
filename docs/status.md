@@ -8,11 +8,11 @@ Legend: ⬜ not started · 🟨 in progress · ✅ done · ✂️ cut
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| Bun workspaces monorepo, Biome, strict tsconfig | ✅ | `apps/api` is a placeholder `index.ts` only |
-| `apps/api/src` layout, Hono app, Zod env | ⬜ | |
-| Drizzle schema + migrations, `bun:sqlite` client with `foreign_keys = ON` | ⬜ | |
-| Test utils: in-memory DB with migrations, integration fakes | ⬜ | |
-| `apps/admin` scaffold | ⬜ | Tooling choice is an open question |
+| Bun workspaces monorepo, Biome, strict tsconfig | ✅ | Root `tsconfig.base.json`; Biome's Markdown formatter is off so table edits stay small |
+| `apps/api/src` layout, Hono app, Zod env | ✅ | `createApp()`, `parseEnv()`, `GET /health` |
+| Drizzle schema + migrations, `bun:sqlite` client with `foreign_keys = ON` | 🟨 | Client, migrator and drizzle-kit config done; tables not written yet |
+| Test utils: in-memory DB with migrations, integration fakes | 🟨 | `createTestDb()` done; fakes come with the integration interfaces |
+| `apps/admin` scaffold | ✅ | Vite + React, typed `hc` client ([0008](decisions/0008-vite-react-admin.md)) |
 | Integration interfaces: Twilio, ElevenLabs, LLM (OpenAI/Gemini) | ⬜ | |
 
 ## P0 (usable MVP)
