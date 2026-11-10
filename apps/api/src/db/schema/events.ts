@@ -16,6 +16,7 @@ import { people } from "./people";
  * `paired` but stay hidden from every channel until `active`.
  */
 export const eventStatuses = ["draft", "paired", "active", "archived"] as const;
+export type EventStatus = (typeof eventStatuses)[number];
 
 export const events = sqliteTable(
   "events",
