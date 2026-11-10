@@ -1,10 +1,33 @@
 import { z } from "zod";
 
+const secret = z.string().min(1);
+
 const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(3000),
   // Relative paths resolve against the working directory, which is apps/api
   // when started through `bun run`.
   DATABASE_PATH: z.string().min(1),
+  // The tunnel's URL (decision 0019). Twilio signatures are checked against
+  // it, not the request's own URL. Trailing slash dropped so paths join cleanly.
+  PUBLIC_BASE_URL: z.url().transform((url) => url.replace(/\/+$/, "")),
+
+  TWILIO_ACCOUNT_SID: z.string().startsWith("AC"),
+  TWILIO_AUTH_TOKEN: secret,
+  TWILIO_PHONE_NUMBER: z.string().regex(/^\+[1-9]\d{6,14}$/, "E.164"),
+
+  ELEVENLABS_API_KEY: secret,
+  ELEVENLABS_AGENT_ID: secret,
+  // The Twilio number as imported into ElevenLabs, for outbound calls.
+  ELEVENLABS_PHONE_NUMBER_ID: secret,
+  // HMAC secret for post-call webhooks.
+  ELEVENLABS_WEBHOOK_SECRET: secret,
+  // Sent by ElevenLabs as a custom header on the call-start webhook.
+  ELEVENLABS_CALL_START_SECRET: secret,
+
+  OPENAI_API_KEY: secret,
+  // One model per job, so swapping is config (decision 0017).
+  LLM_MODEL_SMS: z.string().min(1).default("gpt-6.1-terra"),
+  LLM_MODEL_EXTRACTION: z.string().min(1).default("gpt-6-luna"),
 });
 
 export type Env = z.infer<typeof envSchema>;
