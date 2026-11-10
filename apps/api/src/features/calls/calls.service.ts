@@ -1,0 +1,282 @@
+import { createHash } from "node:crypto";
+import { z } from "zod";
+import extractionPrompt from "../../agents/prompts/call-extraction.md" with {
+  type: "text",
+};
+import type { Db, Queryable } from "../../db/client";
+import type { Llm } from "../../integrations";
+import { listRecentEntries } from "../conversations/conversations.queries";
+import { renderMemory } from "../conversations/memory";
+import { findRecipientId } from "../pairing/pairing.queries";
+import {
+  findCurrentParticipantIdByPhone,
+  findParticipantProfile,
+  findSpokenName,
+  updatePreferences,
+} from "../participants/participants.queries";
+import {
+  markWebhookFailed,
+  markWebhookProcessed,
+  saveWebhook,
+} from "../webhooks/webhooks.queries";
+import {
+  addWishlistItems,
+  listWishlist,
+  removeWishlistItems,
+} from "../wishlist/wishlist.queries";
+import {
+  buildCallVariables,
+  type CallVariables,
+  unknownCallerVariables,
+} from "./call-context";
+import {
+  countCallMessages,
+  findCallByConversationId,
+  insertInboundCall,
+  insertTranscript,
+  updateCall,
+} from "./calls.queries";
+import {
+  buildExtractionInput,
+  extractionSchema,
+  planExtraction,
+} from "./extraction";
+
+/**
+ * A participant's own call context: their data, and their recipient only
+ * once the event is active (decisions 0001, 0012). Used for inbound calls
+ * now and outbound calls later.
+ */
+export function buildCallContext(
+  db: Queryable,
+  participantId: number,
+): CallVariables {
+  const profile = findParticipantProfile(db, participantId);
+  if (!profile) return unknownCallerVariables();
+
+  const recipientId = findRecipientId(db, participantId);
+  const recipientName =
+    recipientId === undefined ? undefined : findSpokenName(db, recipientId);
+  const recipient =
+    recipientId !== undefined && recipientName !== undefined
+      ? {
+          spokenName: recipientName,
+          wishlist: listWishlist(db, recipientId).map(describe),
+        }
+      : null;
+
+  return buildCallVariables({
+    profile,
+    myWishlist: listWishlist(db, participantId).map(describe),
+    recipient,
+    memory: renderMemory(profile.summary, listRecentEntries(db, participantId)),
+  });
+}
+
+function describe(item: { description: string; url: string | null }) {
+  return item.url ? `${item.description} (link saved)` : item.description;
+}
+
+const callStartPayload = z.object({
+  caller_id: z.string(),
+  call_sid: z.string().nullish(),
+  conversation_id: z.string(),
+});
+
+export type CallStartResponse = {
+  type: "conversation_initiation_client_data";
+  dynamic_variables: CallVariables;
+  conversation_config_override?: { agent: { language: "ta" } };
+};
+
+/**
+ * ElevenLabs' call-start webhook for inbound calls. The caller is resolved
+ * from the phone number Twilio reports; an unknown number gets the fixed
+ * line and no `calls` row, so it can never resolve to anyone.
+ */
+export function receiveCallStart(
+  db: Db,
+  rawBody: string,
+  now: Date,
+): CallStartResponse {
+  const parsed = parseRaw(rawBody, callStartPayload);
+  const saved = saveWebhook(db, {
+    source: "elevenlabs",
+    kind: "call_start",
+    externalId: parsed.ok ? parsed.value.conversation_id : parsed.externalId,
+    payload: rawBody,
+  });
+  if (!parsed.ok) {
+    markWebhookFailed(db, saved.id, parsed.error);
+    throw parsed.error;
+  }
+  const payload = parsed.value;
+
+  const response = db.transaction((tx): CallStartResponse => {
+    const participantId = findCurrentParticipantIdByPhone(
+      tx,
+      payload.caller_id,
+    );
+    if (participantId === undefined) {
+      return {
+        type: "conversation_initiation_client_data",
+        dynamic_variables: unknownCallerVariables(),
+      };
+    }
+    insertInboundCall(tx, {
+      participantId,
+      conversationId: payload.conversation_id,
+      callSid: payload.call_sid ?? null,
+      now,
+    });
+    const variables = buildCallContext(tx, participantId);
+    return {
+      type: "conversation_initiation_client_data",
+      dynamic_variables: variables,
+      ...(variables.language === "Tamil"
+        ? { conversation_config_override: { agent: { language: "ta" } } }
+        : {}),
+    };
+  });
+  markWebhookProcessed(db, saved.id);
+  return response;
+}
+
+const postCallPayload = z.object({
+  type: z.string(),
+  data: z.object({
+    conversation_id: z.string(),
+    transcript: z
+      .array(
+        z.object({
+          role: z.string(),
+          message: z.string().nullish(),
+        }),
+      )
+      .nullish(),
+  }),
+});
+
+type PostCallPayload = z.infer<typeof postCallPayload>;
+
+/**
+ * ElevenLabs' post-call webhook. Saves the raw payload, skips retries, then
+ * processes. Failures stay replayable: `processPostCall` is safe to rerun.
+ */
+export async function receivePostCall(
+  db: Db,
+  llm: Llm,
+  rawBody: string,
+  now: Date,
+): Promise<void> {
+  const parsed = parseRaw(rawBody, postCallPayload);
+  const saved = saveWebhook(db, {
+    source: "elevenlabs",
+    // One kind per payload type, so the audio webhook can't shadow the transcript.
+    kind: parsed.ok ? `post_call:${parsed.value.type}` : "post_call",
+    externalId: parsed.ok
+      ? parsed.value.data.conversation_id
+      : parsed.externalId,
+    payload: rawBody,
+  });
+  if (saved.duplicate) return;
+  if (!parsed.ok) {
+    markWebhookFailed(db, saved.id, parsed.error);
+    return;
+  }
+  try {
+    await processPostCall(db, llm, parsed.value, now);
+    markWebhookProcessed(db, saved.id);
+  } catch (error) {
+    markWebhookFailed(db, saved.id, error);
+  }
+}
+
+/**
+ * Stores the transcript once, then runs extraction once (a call with a
+ * summary is done). Every write goes to the participant on the call row.
+ */
+export async function processPostCall(
+  db: Db,
+  llm: Llm,
+  payload: PostCallPayload,
+  now: Date,
+): Promise<void> {
+  if (payload.type !== "post_call_transcription") return;
+  const call = findCallByConversationId(db, payload.data.conversation_id);
+  if (!call) return;
+
+  const turns = (payload.data.transcript ?? []).flatMap((turn) => {
+    const body = turn.message?.trim();
+    if (!body) return [];
+    const sender = turn.role === "agent" ? "santa" : "participant";
+    return [{ sender, body } as const];
+  });
+
+  db.transaction((tx) => {
+    if (countCallMessages(tx, call.id) > 0) return;
+    insertTranscript(tx, {
+      callId: call.id,
+      participantId: call.participantId,
+      turns,
+    });
+    updateCall(tx, call.id, {
+      status: "completed",
+      endedAt: now.toISOString(),
+    });
+  });
+  if (call.summary !== null) return;
+
+  const profile = findParticipantProfile(db, call.participantId);
+  if (!profile) return;
+  const wishlist = listWishlist(db, call.participantId);
+
+  const extraction = await llm.generateObject({
+    job: "extraction",
+    name: "call_extraction",
+    instructions: extractionPrompt,
+    input: buildExtractionInput({
+      language: profile.language,
+      wishlist,
+      contactPreference: profile.contactPreference,
+      quietHours: `${profile.quietHoursStart} to ${profile.quietHoursEnd}`,
+      summary: profile.summary,
+      transcript: turns,
+    }),
+    schema: extractionSchema,
+  });
+
+  db.transaction((tx) => {
+    const plan = planExtraction({
+      extraction,
+      wishlist,
+      canReveal: findRecipientId(tx, call.participantId) !== undefined,
+      alreadyOnboarded: profile.onboardedAt !== null,
+      now,
+    });
+    addWishlistItems(tx, call.participantId, plan.add);
+    removeWishlistItems(tx, call.participantId, plan.removeIds, now);
+    updatePreferences(tx, call.participantId, plan.preferences);
+    updateCall(tx, call.id, {
+      summary: plan.callSummary || "Call with Santa.",
+    });
+  });
+}
+
+type Parsed<T> =
+  | { ok: true; value: T }
+  | { ok: false; error: Error; externalId: string };
+
+/** Unparseable payloads are still saved, keyed by their hash. */
+function parseRaw<T>(rawBody: string, schema: z.ZodType<T>): Parsed<T> {
+  try {
+    return { ok: true, value: schema.parse(JSON.parse(rawBody)) };
+  } catch (error) {
+    const hash = createHash("sha256").update(rawBody).digest("hex");
+    return {
+      ok: false,
+      error: error instanceof Error ? error : new Error(String(error)),
+      externalId: `unparsed:${hash}`,
+    };
+  }
+}
