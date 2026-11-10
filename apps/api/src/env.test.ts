@@ -22,6 +22,8 @@ describe("parseEnv", () => {
     expect(env.PUBLIC_BASE_URL).toBe("https://santa.example.com");
     expect(env.LLM_MODEL_SMS).toBe("gpt-6.1-terra");
     expect(env.LLM_MODEL_EXTRACTION).toBe("gpt-6-luna");
+    expect(env.SMS_REPLIES_PER_PERSON_PER_DAY).toBe(200);
+    expect(env.SMS_REPLIES_PER_DAY).toBe(2000);
     expect(parseEnv({ ...valid, PORT: "8080" }).PORT).toBe(8080);
   });
 

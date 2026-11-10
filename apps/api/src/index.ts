@@ -10,7 +10,16 @@ const env = parseEnv(process.env);
 const db = createDb(env.DATABASE_PATH);
 migrateDb(db, join(import.meta.dir, "../migrations"));
 
-const app = createApp({ db, integrations: createIntegrations(env) });
+const app = createApp({
+  db,
+  integrations: createIntegrations(env),
+  limits: {
+    sms: {
+      perPersonPerDay: env.SMS_REPLIES_PER_PERSON_PER_DAY,
+      perDay: env.SMS_REPLIES_PER_DAY,
+    },
+  },
+});
 
 const server = Bun.serve({ port: env.PORT, fetch: app.fetch });
 console.log(`API listening on ${server.url}`);
