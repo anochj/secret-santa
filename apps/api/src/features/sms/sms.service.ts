@@ -1,0 +1,161 @@
+import { z } from "zod";
+import smsPrompt from "../../agents/prompts/sms-agent.md" with { type: "text" };
+import { runSmsAgent } from "../../agents/sms-agent";
+import type { Db } from "../../db/client";
+import type { Llm, Sms } from "../../integrations";
+import type { CallVariables } from "../calls/call-context";
+import { buildCallContext } from "../calls/calls.service";
+import { findCurrentParticipantIdByPhone } from "../participants/participants.queries";
+import {
+  markWebhookFailed,
+  markWebhookProcessed,
+  saveWebhook,
+} from "../webhooks/webhooks.queries";
+import { countSantaSms, insertSms } from "./sms.queries";
+import { runSmsTool, smsToolDefinitions } from "./sms-tools";
+
+export const UNKNOWN_SENDER_REPLY =
+  "Ho ho ho! This is Santa. I don't have you on my list. Ask your organizer to add you!";
+export const RESTING_REPLY =
+  "Ho ho ho! Santa's resting for today. Text me again tomorrow!";
+export const FALLBACK_REPLY =
+  "Ho ho ho! My elves dropped your message. Could you send it again in a little while?";
+
+/** Twilio handles these itself (decision 0020); replying to STOP would fail. */
+const TWILIO_KEYWORDS = new Set([
+  "STOP",
+  "STOPALL",
+  "UNSUBSCRIBE",
+  "CANCEL",
+  "END",
+  "QUIT",
+  "START",
+  "UNSTOP",
+  "HELP",
+  "INFO",
+]);
+
+export type SmsLimits = { perPersonPerDay: number; perDay: number };
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const inboundSms = z.object({
+  MessageSid: z.string().min(1),
+  From: z.string().min(1),
+  Body: z.string().default(""),
+});
+
+/**
+ * Twilio's inbound SMS webhook, after the signature check. Saves the raw
+ * params, skips retries, then answers the sender. Identity is the `From`
+ * number only (decision 0001).
+ */
+export async function receiveInboundSms(
+  db: Db,
+  deps: { sms: Sms; llm: Llm; limits: SmsLimits },
+  params: Record<string, string>,
+  now: Date,
+): Promise<void> {
+  const parsed = inboundSms.safeParse(params);
+  const saved = saveWebhook(db, {
+    source: "twilio",
+    kind: "sms",
+    externalId: parsed.success
+      ? parsed.data.MessageSid
+      : `unparsed:${now.toISOString()}`,
+    payload: JSON.stringify(params),
+  });
+  if (saved.duplicate) return;
+  if (!parsed.success) {
+    markWebhookFailed(db, saved.id, parsed.error);
+    return;
+  }
+  try {
+    await answerSms(db, deps, parsed.data, now);
+    markWebhookProcessed(db, saved.id);
+  } catch (error) {
+    markWebhookFailed(db, saved.id, error);
+  }
+}
+
+async function answerSms(
+  db: Db,
+  deps: { sms: Sms; llm: Llm; limits: SmsLimits },
+  message: z.infer<typeof inboundSms>,
+  now: Date,
+): Promise<void> {
+  const body = message.Body.trim();
+  if (TWILIO_KEYWORDS.has(body.toUpperCase())) return;
+
+  const participantId = findCurrentParticipantIdByPhone(db, message.From);
+  if (participantId === undefined) {
+    // Fixed text, no LLM, nothing stored against anyone (decision 0018).
+    await deps.sms.send({ to: message.From, body: UNKNOWN_SENDER_REPLY });
+    return;
+  }
+
+  // Context first, so its recent entries don't repeat the message itself.
+  const context = renderSmsContext(buildCallContext(db, participantId));
+  const isNew = insertSms(db, {
+    participantId,
+    sender: "participant",
+    body,
+    smsSid: message.MessageSid,
+    now,
+  });
+  if (!isNew) return;
+
+  const reply = async (text: string) => {
+    const { sid } = await deps.sms.send({ to: message.From, body: text });
+    insertSms(db, {
+      participantId,
+      sender: "santa",
+      body: text,
+      smsSid: sid,
+      now,
+    });
+  };
+
+  // The resting reply is itself counted, so it goes out once, then silence.
+  const since = new Date(now.getTime() - DAY_MS);
+  const mine = countSantaSms(db, since, participantId);
+  const everyone = countSantaSms(db, since);
+  const { perPersonPerDay, perDay } = deps.limits;
+  if (mine > perPersonPerDay || everyone > perDay) return;
+  if (mine === perPersonPerDay || everyone === perDay) {
+    await reply(RESTING_REPLY);
+    return;
+  }
+
+  let text: string | null;
+  try {
+    text = await runSmsAgent({
+      llm: deps.llm,
+      instructions: `${smsPrompt}\n\n# This person\n\n${context}`,
+      message: body,
+      tools: smsToolDefinitions,
+      runTool: (call) => runSmsTool(db, participantId, call, now),
+    });
+  } catch (error) {
+    await reply(FALLBACK_REPLY);
+    throw error;
+  }
+  await reply(text ?? FALLBACK_REPLY);
+}
+
+/** The same scoped context Santa gets on calls, as text for the SMS agent. */
+export function renderSmsContext(vars: CallVariables): string {
+  const recipient =
+    vars.pairing_status === "revealed"
+      ? `They're buying for ${vars.recipient_name}. That person's wishlist:\n${vars.recipient_wishlist}`
+      : "Pairings aren't out yet, so they don't have a recipient yet.";
+  return [
+    `Name: ${vars.name}`,
+    `Event: ${vars.event_name}. Date: ${vars.event_date}. Gift deadline: ${vars.gift_deadline}. Location: ${vars.location}. Budget: ${vars.budget}. Theme: ${vars.theme}.`,
+    `Organizer's notes: ${vars.event_notes}`,
+    `Their wishlist:\n${vars.my_wishlist}`,
+    `Contact method: ${vars.contact_method}. Quiet hours: ${vars.quiet_hours}.`,
+    recipient,
+    vars.memory,
+  ].join("\n\n");
+}
