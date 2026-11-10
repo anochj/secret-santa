@@ -1,10 +1,61 @@
+# CLAUDE.md
 
-Default to using Bun instead of Node.js.
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-- Use `bun <file>` instead of `node <file>` or `ts-node <file>`
-- Use `bun test` instead of `jest` or `vitest`
-- Use `bun build <file.html|file.ts|file.css>` instead of `webpack` or `esbuild`
-- Use `bun install` instead of `npm install` or `yarn install` or `pnpm install`
-- Use `bun run <script>` instead of `npm run <script>` or `yarn run <script>` or `pnpm run <script>`
-- Use `bunx <package> <command>` instead of `npx <package> <command>`
-- Bun automatically loads .env, so don't use dotenv.
+Phone-based Secret Santa: participants talk to a voice Santa by call (Twilio + ElevenLabs Agents) and SMS; the organizer uses an admin dashboard. Requirements live in [docs/prd.md](docs/prd.md). Build P0, then P1, then P2. Claude implements and Anoch reviews, so keep changes small and easy to review.
+
+## Commands
+
+Use Bun for everything, never Node, npm, npx, Vite or Jest. Bun loads `.env` itself, so don't add dotenv.
+
+```bash
+bun install                  # all workspaces, one root lockfile
+bun run dev                  # dev mode for every app
+bun run typecheck            # tsc in every app
+bun run build                # build every app
+bunx biome check --write .   # lint + format
+bun test                     # all tests
+bun test <path>              # one file or folder
+bun test -t "<name>"         # tests matching a name
+```
+
+## Architecture
+
+- **The API (`apps/api`, Hono) owns every rule and all data.** Twilio, ElevenLabs and the admin app (`apps/admin`, typed `hc` client) reach it only over HTTP; only the API touches SQLite (Drizzle on `bun:sqlite`, file in `data/`).
+- **Calls:** a call-start webhook injects context (the caller's own data, plus their recipient's wishlist once paired). Santa has no tools during the call. A post-call webhook stores the transcript, and an LLM extracts writes from it afterwards.
+- **SMS:** an LLM agent whose tools are scoped to the sender.
+- **Shared memory:** calls and SMS share one `messages` log and a rolling summary per participant.
+- **Proactive contact:** a queue (`scheduled_contacts`), polled every minute by `setInterval`, with a pure channel router that picks call or SMS.
+- **Webhooks:** raw payloads are saved before processing, and retries are deduped by external ID.
+
+**Secrecy is enforced in code, not prompts** ([decision 0001](docs/decisions/0001-secrecy-by-architecture.md)). Identity comes only from the ElevenLabs conversation ID or the Twilio sender number, never from the LLM. Pairings are queried only as `WHERE giver_id = me`; nothing answers "who has me". Context and tool payloads hold only the caller's own data and never internal IDs. Any change near these rules needs tests, including prompt-injection attempts.
+
+**Conventions:**
+
+- Feature folders with layer suffixes: `*.routes.ts` (HTTP) → `*.service.ts` (rules) → `*.queries.ts` (SQLite).
+- Services take `db` and integrations as parameters, never globals.
+- Only `src/integrations/` imports the Twilio, ElevenLabs or LLM SDKs.
+- Pure logic gets its own file.
+- Env is validated with Zod at startup.
+- Times are UTC ISO strings, money is in cents, and quiet hours are Toronto `HH:MM` that may wrap midnight.
+
+## Testing
+
+Colocated `*.test.ts` files cover services and pure logic, not routes. Use a real in-memory SQLite with migrations applied, fakes for the external services, and 1,000-run property tests for random logic such as pairing. The must-test list is in the PRD's testing section.
+
+## Git
+
+- **Never commit to `master` directly.** Branch per task: `feat/<name>`, `fix/<name>`, `chore/<name>`, `docs/<name>`. One branch covers one PRD requirement or one fix.
+- **Commit often.** Make one commit per working, self-contained step, so each diff can be reviewed alone. Run `bun run typecheck`, `bunx biome check .` and the related tests before each commit.
+- **Commit messages:** short and imperative, scoped by feature, e.g. `pairing: reject repeats from last event`. Explain *why* in the body when it isn't obvious.
+- **Include docs in the same commit as the code they describe** (see below).
+- **Stop and ask Anoch before** merging into `master`, pushing, rewriting history, or force-pushing. Never commit `.env` or `data/`.
+
+## Project memory (`docs/`)
+
+Read the relevant docs before starting, and update them in the same change as the code:
+
+- [status.md](docs/status.md): what's built.
+- [decisions/](docs/decisions/): one record per real choice or PRD deviation.
+- [implementation/](docs/implementation/): per-feature notes, gotchas and payload quirks.
+- [open-questions.md](docs/open-questions.md): ask Anoch about these; don't pick an answer silently.

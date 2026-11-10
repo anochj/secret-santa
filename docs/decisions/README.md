@@ -1,0 +1,38 @@
+# Decision records
+
+One file per significant decision: `NNNN-short-slug.md`, numbered in order and never renumbered. If a decision is reversed, write a new record that supersedes it and set the old one's status to `Superseded by NNNN`.
+
+Records 0001–0007 capture decisions already made in the PRD (2026-11-09), so the reasoning survives when the PRD changes.
+
+## Index
+
+| # | Decision | Status |
+| --- | --- | --- |
+| [0001](0001-secrecy-by-architecture.md) | Secrecy enforced by architecture, not prompting | Accepted |
+| [0002](0002-no-tools-during-voice-calls.md) | No tool calls during voice calls | Accepted |
+| [0003](0003-people-vs-participants.md) | Split people (across years) from participants (per event) | Accepted |
+| [0004](0004-persist-webhooks-before-processing.md) | Persist raw webhooks before processing; dedupe by external ID | Accepted |
+| [0005](0005-layered-feature-folders.md) | Feature folders, three layers, injected dependencies | Accepted |
+| [0006](0006-single-process-sqlite.md) | One Bun process + SQLite, configured only by env | Accepted |
+| [0007](0007-sms-otp-admin-auth.md) | Admin login by SMS one-time code | Accepted |
+
+## Template
+
+```markdown
+# NNNN. Title
+
+- Date: YYYY-MM-DD
+- Status: Proposed | Accepted | Superseded by NNNN
+
+## Context
+What forced the decision, and the constraints.
+
+## Decision
+What we're doing.
+
+## Alternatives considered
+What else was on the table and why it lost.
+
+## Consequences
+What becomes easier or harder; what future changes must respect.
+```
