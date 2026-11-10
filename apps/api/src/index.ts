@@ -1,7 +1,14 @@
+import { join } from "node:path";
 import { createApp } from "./app";
+import { createDb, migrateDb } from "./db/client";
 import { parseEnv } from "./env";
 
 const env = parseEnv(process.env);
+
+// src/ and dist/ both sit one level below apps/api.
+const db = createDb(env.DATABASE_PATH);
+migrateDb(db, join(import.meta.dir, "../migrations"));
+
 const app = createApp();
 
 const server = Bun.serve({ port: env.PORT, fetch: app.fetch });
