@@ -144,7 +144,7 @@ SQLite with thirteen tables. The key split is people (humans, kept across years)
 | webhook\_events | Raw payloads from Twilio and ElevenLabs | Saved before processing; replay rows with no `processed_at` |
 | login\_codes | Phone, hashed code, expiry, attempts, used at | Hashed at rest; single use; expires after 5 minutes; locked after 5 wrong attempts |
 | sessions | Hashed session token, person, expiry | Token sent only as an httpOnly, secure cookie; deleted on logout |
-| relay\_messages | Event, sender, recipient, body, delivered at | Only along a pairing, either direction; delivered as from "your Secret Santa" or "your giftee", never with a name or number |
+| relay\_messages | Pairing, direction, body, delivered at | Only along a pairing, either direction, enforced by referencing the pairing ([decision 0010](decisions/0010-relay-messages-reference-pairing.md)); delivered as from "your Secret Santa" or "your giftee", never with a name or number |
 
 Conventions: times in UTC ISO strings, money in cents, enum columns enforced with `CHECK`, and `PRAGMA foreign_keys = ON` on every connection.
 

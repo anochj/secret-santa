@@ -13,7 +13,8 @@ export function createDb(path: string): Db {
   const sqlite = new Database(path, { create: true, strict: true });
   sqlite.run("PRAGMA foreign_keys = ON");
   if (path !== ":memory:") sqlite.run("PRAGMA journal_mode = WAL");
-  return drizzle({ client: sqlite, schema });
+  // Must match `casing` in drizzle.config.ts.
+  return drizzle({ client: sqlite, schema, casing: "snake_case" });
 }
 
 /**

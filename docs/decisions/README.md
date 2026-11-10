@@ -17,6 +17,7 @@ Records 0001–0007 capture decisions already made in the PRD (2026-11-09), so t
 | [0007](0007-sms-otp-admin-auth.md) | Admin login by SMS one-time code | Accepted |
 | [0008](0008-vite-react-admin.md) | Admin dashboard on Vite + React, run under Bun | Accepted |
 | [0009](0009-drizzle-schema-is-the-spec.md) | The Drizzle schema is the data spec; no `schema.sql` | Accepted |
+| [0010](0010-relay-messages-reference-pairing.md) | Relay messages reference a pairing, not a sender and recipient | Accepted |
 
 ## Template
 

@@ -10,7 +10,7 @@ Legend: ⬜ not started · 🟨 in progress · ✅ done · ✂️ cut
 | --- | --- | --- |
 | Bun workspaces monorepo, Biome, strict tsconfig | ✅ | Root `tsconfig.base.json`; Biome's Markdown formatter is off so table edits stay small |
 | `apps/api/src` layout, Hono app, Zod env | ✅ | `createApp()`, `parseEnv()`, `GET /health` |
-| Drizzle schema + migrations, `bun:sqlite` client with `foreign_keys = ON` | 🟨 | Client, migrator and drizzle-kit config done; tables not written yet |
+| Drizzle schema + migrations, `bun:sqlite` client with `foreign_keys = ON` | ✅ | All 13 tables in `0000_init`; constraints tested. See [implementation/data-model.md](implementation/data-model.md) |
 | Test utils: in-memory DB with migrations, integration fakes | 🟨 | `createTestDb()` done; fakes come with the integration interfaces |
 | `apps/admin` scaffold | ✅ | Vite + React, typed `hc` client ([0008](decisions/0008-vite-react-admin.md)) |
 | Integration interfaces: Twilio, ElevenLabs, LLM (OpenAI/Gemini) | ⬜ | |
