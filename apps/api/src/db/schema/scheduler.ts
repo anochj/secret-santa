@@ -9,25 +9,24 @@ import {
 import { createdAt, enumCheck, id } from "./columns";
 import { participants } from "./events";
 
-export const contactKinds = [
-  "onboarding",
-  "reveal",
-  "wishlist_nudge",
-  "deadline_reminder",
-  "call_confirmation",
-  "relay",
-] as const;
-export const contactPriorities = ["normal", "important"] as const;
-export const contactChannels = ["call", "sms"] as const;
-export const contactStatuses = [
+/**
+ * What Santa has to bring up with someone (decision 0014). One contact
+ * covers every pending topic for that person.
+ */
+export const topicKinds = ["welcome", "callback", "relay"] as const;
+export type TopicKind = (typeof topicKinds)[number];
+
+export const urgencies = ["low", "medium", "high"] as const;
+
+/** `exhausted` is a welcome that ran out of attempts (decision 0020). */
+export const topicStatuses = [
   "pending",
-  "in_progress",
   "done",
-  "failed",
   "canceled",
+  "exhausted",
 ] as const;
 
-/** Proactive contacts, polled every minute. State must survive restarts. */
+/** Per-person topics, polled every minute. State must survive restarts. */
 export const scheduledContacts = sqliteTable(
   "scheduled_contacts",
   {
@@ -35,26 +34,27 @@ export const scheduledContacts = sqliteTable(
     participantId: integer()
       .notNull()
       .references(() => participants.id),
-    kind: text({ enum: contactKinds }).notNull(),
-    priority: text({ enum: contactPriorities }).notNull().default("normal"),
-    /** e.g. `reveal:event:3:participant:12`. Queuing the same key twice is a no-op. */
+    kind: text({ enum: topicKinds }).notNull(),
+    urgency: text({ enum: urgencies }).notNull().default("medium"),
+    /** e.g. `welcome:participant:12`. Queuing the same key twice is a no-op. */
     dedupeKey: text().notNull().unique(),
     /** Kind-specific JSON, e.g. the relay message to deliver. */
     payload: text({ mode: "json" }),
+    /** When the scheduler should next act on it (UTC ISO). */
     dueAt: text().notNull(),
-    status: text({ enum: contactStatuses }).notNull().default("pending"),
-    /** Picked by the channel router when the contact is attempted. */
-    channel: text({ enum: contactChannels }),
+    status: text({ enum: topicStatuses }).notNull().default("pending"),
+    /** Steps taken so far; for a welcome, the index into its plan. */
     attempts: integer().notNull().default(0),
+    lastAttemptAt: text(),
     lastError: text(),
     createdAt: createdAt(),
   },
   (t) => [
     index("scheduled_contacts_due").on(t.status, t.dueAt),
-    enumCheck("scheduled_contacts_kind", t.kind, contactKinds),
-    enumCheck("scheduled_contacts_priority", t.priority, contactPriorities),
-    enumCheck("scheduled_contacts_channel", t.channel, contactChannels),
-    enumCheck("scheduled_contacts_status", t.status, contactStatuses),
+    index("scheduled_contacts_participant").on(t.participantId, t.status),
+    enumCheck("scheduled_contacts_kind", t.kind, topicKinds),
+    enumCheck("scheduled_contacts_urgency", t.urgency, urgencies),
+    enumCheck("scheduled_contacts_status", t.status, topicStatuses),
     check("scheduled_contacts_attempts", sql`${t.attempts} >= 0`),
   ],
 );

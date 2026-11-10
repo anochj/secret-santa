@@ -288,8 +288,8 @@ test("scheduled contacts dedupe by key", () => {
   const p = addParticipant(event.id);
   const row = {
     participantId: p.id,
-    kind: "reveal" as const,
-    dedupeKey: `reveal:event:${event.id}:participant:${p.id}`,
+    kind: "welcome" as const,
+    dedupeKey: `welcome:participant:${p.id}`,
     dueAt: new Date().toISOString(),
   };
   db.insert(scheduledContacts).values(row).run();
