@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { createApp } from "./app";
 import { createDb, migrateDb } from "./db/client";
 import { parseEnv } from "./env";
+import { createIntegrations } from "./integrations";
 
 const env = parseEnv(process.env);
 
@@ -9,7 +10,7 @@ const env = parseEnv(process.env);
 const db = createDb(env.DATABASE_PATH);
 migrateDb(db, join(import.meta.dir, "../migrations"));
 
-const app = createApp();
+const app = createApp({ db, integrations: createIntegrations(env) });
 
 const server = Bun.serve({ port: env.PORT, fetch: app.fetch });
 console.log(`API listening on ${server.url}`);
