@@ -23,6 +23,7 @@ Records 0001–0007 capture decisions already made in the PRD (2026-11-09), so t
 | [0013](0013-participant-language.md) | Per-person language: English or informal Eelam Tamil | Accepted |
 | [0014](0014-smart-scheduler-in-p0.md) | A smart scheduler is part of P0 | Accepted |
 | [0015](0015-call-control-tools.md) | No data tools during calls; built-in call control allowed | Accepted |
+| [0016](0016-pairing-one-loop-backtracking.md) | Pairing is one random loop, found by backtracking | Accepted |
 
 ## Template
 

@@ -25,7 +25,7 @@ Legend: ⬜ not started · 🟨 in progress · ✅ done · ✂️ cut
 | Onboarding | Welcome flow: contact preference + quiet hours | ⬜ | |
 | SMS | Inbound SMS LLM agent with sender-scoped tools | ⬜ | |
 | Wishlist | Add/remove; URL optional; link-only gets generated description | ⬜ | |
-| Pairing | One-loop random pairing with all constraints and clear failure | ⬜ | |
+| Pairing | One-loop random pairing with all constraints and clear failure | 🟨 | Pure algorithm done ([0016](decisions/0016-pairing-one-loop-backtracking.md)); service next |
 | Pairing | Start: unlock pairings; welcome calls reveal after onboarding | ⬜ | [0012](decisions/0012-event-lifecycle.md) |
 | Admin | Dashboard: people (+language), events, participants, exclusions, pairing, Start | ⬜ | Never shows pairings |
 | Auth | SMS one-time code login | ⬜ | |
