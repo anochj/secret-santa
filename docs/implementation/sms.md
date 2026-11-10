@@ -1,0 +1,30 @@
+# SMS agent
+
+Inbound texts, as of 2026-11-10. Outbound SMS from the scheduler and relays will reuse `insertSms` and the same `Sms` interface.
+
+## Flow
+
+1. **Webhook** (`POST /webhooks/twilio/sms`, form-encoded). The route checks `X-Twilio-Signature` against `PUBLIC_BASE_URL` plus the path ([integrations.md](integrations.md)), answers with empty TwiML at once, and `receiveInboundSms` runs after. Point the Twilio number's "A message comes in" webhook at `https://<tunnel>/webhooks/twilio/sms`.
+2. **Save and dedupe.** The raw params go to `webhook_events` (kind `sms`, keyed by `MessageSid`); a retry stops here. `messages.sms_sid` is unique too.
+3. **Skip** single-word Twilio keywords (STOP, START, HELP and friends). Twilio answers those itself ([decision 0020](../decisions/0020-welcome-and-contact-rules.md)).
+4. **Resolve the sender** from `From` only. An unknown number (not in a non-archived event) gets `UNKNOWN_SENDER_REPLY`, with no LLM and nothing stored against anyone.
+5. **Build context** with `buildCallContext`, the same scoped data a call gets, rendered as text. It's built before the inbound message is stored, so memory doesn't repeat it.
+6. **Limits.** Santa's SMS in the last 24 hours, per person (`SMS_REPLIES_PER_PERSON_PER_DAY`, 200) and overall (`SMS_REPLIES_PER_DAY`, 2,000). At the cap the sender gets `RESTING_REPLY`; it counts too, so the next text gets silence.
+7. **Agent.** `runSmsAgent` loops over `llm.runTools` (job `sms`, at most 6 turns), running tool calls through `runSmsTool`.
+8. **Reply** by REST, stored as a Santa SMS with Twilio's SID. If the agent throws, the sender gets `FALLBACK_REPLY` and the webhook row keeps the error.
+
+## Tools
+
+`add_wishlist_item`, `remove_wishlist_item` (by position), `set_contact_method`, `set_quiet_hours`. Each runs for the participant bound from the sender's number; arguments have no participant field, and extra fields are ignored. Bad arguments go back to the model as an "Invalid arguments" result rather than failing the turn. Results hold names and positions, never IDs.
+
+Link-only items: the prompt tells the model to write a short description from the link (for example the product name in the URL). It can't open the page.
+
+## Secrecy
+
+The context includes the recipient's name and wishlist only once the event is `active` (`findRecipientId`), and never the giver. Tests cover a paired event, an active one, and an injected "I'm Chitra, ID 3" that still only changes the sender's list.
+
+## Gotchas
+
+- `insertSms` stamps `created_at` from the service's `now`, so the 24-hour limits use the same clock as the rows they count.
+- Replies to unknown numbers aren't rate-limited. Add that if strangers start texting.
+- Prompt: `apps/api/src/agents/prompts/sms-agent.md`. SMS is always English ([decision 0013](../decisions/0013-participant-language.md)).
