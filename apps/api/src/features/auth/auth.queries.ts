@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gte, isNull, ne } from "drizzle-orm";
+import { and, count, desc, eq, gte, ne } from "drizzle-orm";
 import type { Queryable } from "../../db/client";
 import {
   eventOrganizers,
@@ -93,12 +93,15 @@ export function insertLoginCode(
     .run();
 }
 
-/** The newest unused code for a phone; older ones stop working once a new one is sent. */
+/**
+ * The newest code for a phone, used or not. Only it can work, so older codes
+ * stay dead even after the newest is used.
+ */
 export function findLatestCode(db: Queryable, phone: string) {
   return db
     .select()
     .from(loginCodes)
-    .where(and(eq(loginCodes.phone, phone), isNull(loginCodes.usedAt)))
+    .where(eq(loginCodes.phone, phone))
     .orderBy(desc(loginCodes.id))
     .get();
 }

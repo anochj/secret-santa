@@ -49,10 +49,12 @@ export async function requestLoginCode(
   const lastDay = countCodesSince(db, phone, new Date(now.getTime() - DAY_MS));
   if (lastHour >= deps.limits.perHour || lastDay >= deps.limits.perDay) return;
 
+  // Everything up to the insert is synchronous, so simultaneous requests
+  // can't all pass the limit check before any row exists.
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
   insertLoginCode(db, {
     phone,
-    codeHash: await Bun.password.hash(code),
+    codeHash: Bun.password.hashSync(code),
     expiresAt: new Date(now.getTime() + CODE_TTL_MS),
     now,
   });
@@ -65,23 +67,27 @@ export async function requestLoginCode(
 export type VerifyResult = { ok: true; token: string } | { ok: false };
 
 /**
- * Exchanges a code for a session token. Wrong, expired, reused and locked
- * codes all fail the same way, and a number whose roles have gone gets no
- * session.
+ * Exchanges a code for a session token. Wrong, expired, reused, superseded
+ * and locked codes all fail the same way, and a number whose roles have gone
+ * gets no session. It's synchronous on purpose: with one process and
+ * synchronous SQLite, nothing can run between reading the code and recording
+ * the attempt, so simultaneous guesses can't dodge the lockout or reuse a code.
  */
-export async function verifyLoginCode(
+export function verifyLoginCode(
   db: Db,
   rawPhone: string,
   code: string,
   now: Date,
-): Promise<VerifyResult> {
+): VerifyResult {
   const phone = normalizePhone(rawPhone);
   if (!phone || !/^\d{6}$/.test(code.trim())) return { ok: false };
   const row = findLatestCode(db, phone);
-  if (!row || row.attempts >= MAX_ATTEMPTS) return { ok: false };
+  if (!row || row.usedAt !== null || row.attempts >= MAX_ATTEMPTS) {
+    return { ok: false };
+  }
   if (row.expiresAt <= now.toISOString()) return { ok: false };
 
-  if (!(await Bun.password.verify(code.trim(), row.codeHash))) {
+  if (!Bun.password.verifySync(code.trim(), row.codeHash)) {
     updateLoginCode(db, row.id, { attempts: row.attempts + 1 });
     return { ok: false };
   }
