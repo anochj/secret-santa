@@ -1,0 +1,257 @@
+import { beforeEach, describe, expect, test } from "bun:test";
+import { eq } from "drizzle-orm";
+import type { Db } from "../../db/client";
+import {
+  type EventStatus,
+  events,
+  messages,
+  pairings,
+  participants,
+  people,
+  wishlistItems,
+} from "../../db/schema";
+import { createTestDb } from "../../test-utils/db";
+import { runPairing } from "../pairing/pairing.service";
+import { eventAccess } from "./access";
+import { eventsForViewer, eventView } from "./dashboard.service";
+import {
+  addExclusion,
+  addOrganizer,
+  addParticipant,
+  createEvent,
+  editEventDetails,
+  editParticipant,
+  removeParticipant,
+} from "./setup.service";
+
+let db: Db;
+beforeEach(() => {
+  db = createTestDb();
+});
+
+const noRoles = {
+  superadmin: false,
+  organizerEventIds: [],
+  participantId: null,
+};
+function newEvent(status: EventStatus = "draft") {
+  const { id } = createEvent(db, "Family Christmas");
+  if (status !== "draft") {
+    db.update(events).set({ status }).where(eq(events.id, id)).run();
+  }
+  return id;
+}
+function add(eventId: number, phone: string, name?: string) {
+  const result = addParticipant(db, eventId, { phone, name });
+  if (!result.ok) throw new Error(result.message);
+  return result.participantId;
+}
+function status(eventId: number) {
+  return db.select().from(events).where(eq(events.id, eventId)).get()?.status;
+}
+
+describe("eventAccess", () => {
+  test("organizers manage only their own events; the superadmin any", () => {
+    expect(eventAccess({ ...noRoles, organizerEventIds: [1] }, 1)).toBe(
+      "organizer",
+    );
+    expect(eventAccess({ ...noRoles, organizerEventIds: [1] }, 2)).toBe("none");
+    expect(eventAccess({ ...noRoles, superadmin: true }, 2)).toBe("superadmin");
+    expect(eventAccess({ ...noRoles, participantId: 5 }, 1)).toBe("none");
+  });
+});
+
+describe("adding participants", () => {
+  test("a new number needs a name; a known one is reused as is", () => {
+    const first = newEvent();
+    expect(addParticipant(db, first, { phone: "4165550100" })).toEqual({
+      ok: false,
+      status: 400,
+      message: "New number: add their name.",
+    });
+    add(first, "4165550100", "Priya");
+    db.update(events).set({ status: "archived" }).run();
+
+    const second = newEvent();
+    add(second, "(416) 555-0100");
+    expect(db.select().from(people).all()).toHaveLength(1);
+    expect(db.select().from(people).get()?.name).toBe("Priya");
+  });
+
+  test("a number in another live event is refused without naming it", () => {
+    const mine = newEvent();
+    add(mine, "4165550100", "Priya");
+    const theirs = newEvent();
+    const result = addParticipant(db, theirs, { phone: "4165550100" });
+    expect(result).toEqual({
+      ok: false,
+      status: 409,
+      message: "This number is already in another active Secret Santa.",
+    });
+    expect(JSON.stringify(result)).not.toContain("Family Christmas");
+  });
+
+  test("adding to a paired event clears pairings; after Start it's locked", () => {
+    const eventId = newEvent();
+    for (const [i, name] of ["A", "B", "C"].entries()) {
+      add(eventId, `416555010${i}`, name);
+    }
+    expect(runPairing(db, eventId).ok).toBe(true);
+    expect(status(eventId)).toBe("paired");
+
+    add(eventId, "4165550109", "D");
+    expect(status(eventId)).toBe("draft");
+    expect(db.select().from(pairings).all()).toHaveLength(0);
+
+    const started = newEvent("active");
+    expect(
+      addParticipant(db, started, { phone: "4165550200", name: "E" }),
+    ).toMatchObject({
+      ok: false,
+      status: 409,
+    });
+  });
+
+  test("the same person can't be added twice", () => {
+    const eventId = newEvent();
+    add(eventId, "4165550100", "Priya");
+    expect(addParticipant(db, eventId, { phone: "4165550100" })).toMatchObject({
+      ok: false,
+      message: "This person is already in this event.",
+    });
+  });
+});
+
+describe("editing and removing", () => {
+  test("edits update the person and the participant's contact method", () => {
+    const eventId = newEvent();
+    const id = add(eventId, "4165550100", "Priya");
+    editParticipant(db, eventId, id, {
+      name: " Priya K ",
+      pronunciation: "Pree-ya",
+      language: "ta",
+      contactPreference: "call",
+    });
+    expect(db.select().from(people).get()).toMatchObject({
+      name: "Priya K",
+      pronunciation: "Pree-ya",
+      language: "ta",
+    });
+    expect(db.select().from(participants).get()?.contactPreference).toBe(
+      "call",
+    );
+    expect(editParticipant(db, newEvent(), id, { name: "X" }).ok).toBe(false);
+  });
+
+  test("removing someone deletes their rows and exclusions", () => {
+    const eventId = newEvent();
+    const a = add(eventId, "4165550100", "A");
+    const b = add(eventId, "4165550101", "B");
+    addExclusion(db, eventId, a, b);
+    db.insert(wishlistItems)
+      .values({ participantId: a, description: "Socks" })
+      .run();
+    db.insert(messages)
+      .values({
+        participantId: a,
+        channel: "sms",
+        sender: "participant",
+        body: "hi",
+      })
+      .run();
+
+    expect(removeParticipant(db, eventId, a)).toEqual({ ok: true });
+    expect(
+      db
+        .select()
+        .from(participants)
+        .all()
+        .map((p) => p.id),
+    ).toEqual([b]);
+    expect(eventView(db, eventId, "organizer")?.exclusions).toEqual([]);
+  });
+
+  test("exclusions are stored once, in order, and never with yourself", () => {
+    const eventId = newEvent();
+    const a = add(eventId, "4165550100", "A");
+    const b = add(eventId, "4165550101", "B");
+    addExclusion(db, eventId, b, a);
+    addExclusion(db, eventId, a, b);
+    expect(eventView(db, eventId, "organizer")?.exclusions).toMatchObject([
+      { aId: a, bId: b },
+    ]);
+    expect(addExclusion(db, eventId, a, a)).toMatchObject({
+      ok: false,
+      status: 400,
+    });
+  });
+
+  test("details can't change once archived", () => {
+    const eventId = newEvent("archived");
+    expect(editEventDetails(db, eventId, { name: "New" })).toMatchObject({
+      ok: false,
+      status: 409,
+    });
+  });
+});
+
+describe("what each role sees", () => {
+  function pairedEvent() {
+    const eventId = newEvent();
+    const ids = ["Asha", "Bala", "Chitra"].map((name, i) =>
+      add(eventId, `416555010${i}`, name),
+    );
+    db.insert(wishlistItems)
+      .values({ participantId: ids[0] as number, description: "Hiking socks" })
+      .run();
+    runPairing(db, eventId);
+    return eventId;
+  }
+
+  test("organizers get counts but no wishlist contents or pairs", () => {
+    const eventId = pairedEvent();
+    const view = eventView(db, eventId, "organizer");
+    expect(view?.pairedCount).toBe(3);
+    expect(view?.participants.map((p) => p.wishlist)).toEqual([
+      null,
+      null,
+      null,
+    ]);
+    expect(
+      view?.participants.find((p) => p.name === "Asha")?.wishlistCount,
+    ).toBe(1);
+    const json = JSON.stringify(view);
+    expect(json).not.toContain("Hiking socks");
+    expect(json).not.toMatch(/giver|receiver|recipient/i);
+  });
+
+  test("the superadmin also sees wishlists, still without pairs", () => {
+    const eventId = pairedEvent();
+    const view = eventView(db, eventId, "superadmin");
+    expect(view?.participants.find((p) => p.name === "Asha")?.wishlist).toEqual(
+      [{ description: "Hiking socks", url: null }],
+    );
+    expect(JSON.stringify(view)).not.toMatch(/giver|receiver|recipient/i);
+    expect(eventView(db, eventId, "none")).toBeUndefined();
+  });
+
+  test("the events list is scoped, and failed webhooks are superadmin-only", () => {
+    const mine = newEvent();
+    newEvent();
+    addOrganizer(db, mine, { phone: "4165550900", name: "Organizer" });
+
+    const organizer = eventsForViewer(db, {
+      ...noRoles,
+      organizerEventIds: [mine],
+    });
+    expect(organizer.events.map((e) => e.id)).toEqual([mine]);
+    expect(organizer.events[0]?.organizers).toEqual([
+      { name: "Organizer", phone: "+14165550900" },
+    ]);
+    expect(organizer.failedWebhooks).toBeNull();
+
+    const admin = eventsForViewer(db, { ...noRoles, superadmin: true });
+    expect(admin.events).toHaveLength(2);
+    expect(admin.failedWebhooks).toBe(0);
+  });
+});
