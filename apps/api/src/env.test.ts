@@ -28,6 +28,9 @@ describe("parseEnv", () => {
     expect(env.CALLS_PER_DAY).toBe(300);
     expect(env.LOGIN_CODES_PER_HOUR).toBe(5);
     expect(env.LOGIN_CODES_PER_DAY).toBe(20);
+    expect(env.SIM_MODE).toBe(false);
+    expect(env.SIM_PORT).toBe(3001);
+    expect(parseEnv({ ...valid, SIM_MODE: "1" }).SIM_MODE).toBe(true);
     expect(parseEnv({ ...valid, PORT: "8080" }).PORT).toBe(8080);
   });
 

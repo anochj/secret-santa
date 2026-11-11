@@ -5,6 +5,7 @@ import { createDb, migrateDb } from "./db/client";
 import { parseEnv } from "./env";
 import { runSchedulerTick } from "./features/scheduler/scheduler.service";
 import { createIntegrations } from "./integrations";
+import { SimState, withSim } from "./integrations/sim";
 
 const env = parseEnv(process.env);
 
@@ -12,7 +13,10 @@ const env = parseEnv(process.env);
 const db = createDb(env.DATABASE_PATH);
 migrateDb(db, join(import.meta.dir, "../migrations"));
 
-const integrations = createIntegrations(env);
+const real = createIntegrations(env);
+// Sim mode keeps texts and calls to fake numbers in memory (decision 0025).
+const sim = env.SIM_MODE ? new SimState() : undefined;
+const integrations = sim ? { ...real, ...withSim(real, sim) } : real;
 const app = createApp({
   db,
   integrations,

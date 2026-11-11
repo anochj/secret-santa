@@ -32,6 +32,7 @@ Records 0001–0007 capture decisions already made in the PRD (2026-11-09), so t
 | [0022](0022-agent-context-window.md) | Agent context: rolling summary plus the last 20 entries | Accepted |
 | [0023](0023-prompt-override-and-screening.md) | Send Santa's prompt on every call; answer call screeners formally | Accepted; amended by 0024 |
 | [0024](0024-prompt-sections-and-tone.md) | Santa's prompt is built from sections in code; lighter tone | Accepted |
+| [0025](0025-sim-mode.md) | Sim mode: one real phone plus fake participants | Accepted |
 
 ## Template
 
