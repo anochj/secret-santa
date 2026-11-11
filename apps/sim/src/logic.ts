@@ -62,6 +62,18 @@ export function parseInput(input: string, call?: OpenCall): Action | null {
   }
 }
 
+/** The phone `step` places from `current` in the list, wrapping around. */
+export function stepPhone(
+  phones: string[],
+  current: string | undefined,
+  step: number,
+): string | undefined {
+  if (phones.length === 0) return undefined;
+  const at = current === undefined ? -1 : phones.indexOf(current);
+  if (at === -1) return phones[0];
+  return phones[(at + step + phones.length) % phones.length];
+}
+
 /** Entries Santa sent to `phone` that came after the first `seen` of them. */
 export function unread(log: SimEntry[], phone: string, seen: number): number {
   return Math.max(0, fromSanta(log, phone).length - seen);

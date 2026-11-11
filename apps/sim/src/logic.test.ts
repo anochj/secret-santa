@@ -5,6 +5,7 @@ import {
   heightOf,
   type Line,
   parseInput,
+  stepPhone,
   toLine,
   unread,
 } from "./logic";
@@ -153,5 +154,27 @@ describe("fitLines", () => {
     expect(text.endsWith("…")).toBe(true);
     expect(text.startsWith("1. item\n2. item")).toBe(true);
     expect(heightOf(13, text, 76)).toBeLessThanOrEqual(15);
+  });
+});
+
+describe("stepPhone", () => {
+  const phones = ["+14165550101", "+14165550102", "+14165550103"];
+
+  test("moves by phone and wraps around", () => {
+    expect(stepPhone(phones, "+14165550101", 1)).toBe("+14165550102");
+    expect(stepPhone(phones, "+14165550103", 1)).toBe("+14165550101");
+    expect(stepPhone(phones, "+14165550101", -1)).toBe("+14165550103");
+    expect(stepPhone(phones, "+14165550102", 0)).toBe("+14165550102");
+  });
+
+  test("follows the same person when the list re-sorts", () => {
+    const resorted = ["+14165550104", ...phones];
+    expect(stepPhone(resorted, "+14165550101", 1)).toBe("+14165550102");
+  });
+
+  test("falls back to the first person, or none", () => {
+    expect(stepPhone(phones, "+14165550199", 1)).toBe("+14165550101");
+    expect(stepPhone(phones, undefined, 1)).toBe("+14165550101");
+    expect(stepPhone([], "+14165550101", 1)).toBeUndefined();
   });
 });

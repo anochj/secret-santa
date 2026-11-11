@@ -8,6 +8,7 @@ import {
   fitLines,
   fromSanta,
   parseInput,
+  stepPhone,
   toLine,
   unread,
 } from "./logic";
@@ -91,7 +92,8 @@ function App() {
   const { columns, rows } = useWindowSize();
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [offline, setOffline] = useState(false);
-  const [selected, setSelected] = useState(0);
+  // By phone, not position: the list re-sorts when the dashboard changes it.
+  const [selectedPhone, setSelectedPhone] = useState<string | null>(null);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -122,20 +124,31 @@ function App() {
   }, []);
 
   const people = snapshot?.participants ?? [];
-  const index = Math.min(selected, Math.max(0, people.length - 1));
-  const person: Participant | undefined = people[index];
+  const person: Participant | undefined =
+    people.find((p) => p.phone === selectedPhone) ?? people[0];
   const log = snapshot?.log ?? [];
   const call = snapshot?.calls.find((c) => c.phone === person?.phone);
 
   if (person)
     seen.current.set(person.phone, fromSanta(log, person.phone).length);
 
+  // If the selected person left the list, the half-typed line was theirs.
+  useEffect(() => {
+    if (!person || person.phone === selectedPhone) return;
+    if (selectedPhone !== null) setInput("");
+    setSelectedPhone(person.phone);
+  }, [person, selectedPhone]);
+
   useInput((_, key) => {
-    if (people.length === 0) return;
     const step =
       key.tab || key.downArrow ? (key.shift ? -1 : 1) : key.upArrow ? -1 : 0;
-    if (step === 0) return;
-    setSelected((index + step + people.length) % people.length);
+    const next = stepPhone(
+      people.map((p) => p.phone),
+      person?.phone,
+      step,
+    );
+    if (!next || next === person?.phone) return;
+    setSelectedPhone(next);
     // A half-typed line was meant for the person you were on.
     setInput("");
     setNotice(null);
@@ -192,11 +205,11 @@ function App() {
                 : "None yet. In the dashboard, add people with 555-0100 to 555-0199 numbers."}
             </Text>
           )}
-          {people.map((p, i) => (
+          {people.map((p) => (
             <PersonRow
               key={p.phone}
               person={p}
-              active={i === index}
+              active={p.phone === person?.phone}
               unread={unread(log, p.phone, seen.current.get(p.phone) ?? 0)}
               ringing={snapshot?.calls.some(
                 (c) => c.phone === p.phone && c.state === "ringing",
