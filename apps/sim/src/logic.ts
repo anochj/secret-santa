@@ -119,10 +119,59 @@ export function toLine(entry: SimEntry, name: string): Line {
   }
 }
 
+function rowsFor(length: number, columns: number): number {
+  return Math.max(1, Math.ceil(length / columns));
+}
+
+/**
+ * Terminal rows a thread line takes: each of its own lines (a wishlist sent
+ * one item per line, say) wraps on its own, and the first one also carries
+ * the time and name in front.
+ */
+export function heightOf(
+  prefix: number,
+  text: string,
+  columns: number,
+): number {
+  return text
+    .split("\n")
+    .reduce(
+      (sum, part, i) =>
+        sum + rowsFor((i === 0 ? prefix : 0) + part.length, columns),
+      0,
+    );
+}
+
+/** The start of `text` that fits in `rows`, ending in "…". */
+function clip(
+  prefix: number,
+  text: string,
+  rows: number,
+  columns: number,
+): string {
+  const kept: string[] = [];
+  let used = 0;
+  for (const [i, part] of text.split("\n").entries()) {
+    const lead = i === 0 ? prefix : 0;
+    const left = rows - used;
+    if (left <= 0) break;
+    // One extra character, so the "…" fits after whichever part comes last.
+    const height = rowsFor(lead + part.length + 1, columns);
+    if (height <= left) {
+      kept.push(part);
+      used += height;
+      continue;
+    }
+    kept.push(part.slice(0, Math.max(0, left * columns - lead - 1)));
+    break;
+  }
+  return `${kept.join("\n")}…`;
+}
+
 /**
  * The newest lines that fit in `rows` terminal rows at `width` columns,
- * counting each line's wrapping roughly. If even the newest is too tall,
- * its start is shown, cut short, rather than nothing.
+ * counting wrapping roughly. If even the newest is too tall, its start is
+ * shown, cut short, rather than nothing.
  */
 export function fitLines(lines: Line[], rows: number, width: number): Line[] {
   const columns = Math.max(10, width);
@@ -131,14 +180,10 @@ export function fitLines(lines: Line[], rows: number, width: number): Line[] {
   for (let i = lines.length - 1; i >= 0; i--) {
     const line = lines[i] as Line;
     const prefix = line.time.length + line.who.length + 3;
-    const height = Math.max(
-      1,
-      Math.ceil((prefix + line.text.length) / columns),
-    );
+    const height = heightOf(prefix, line.text, columns);
     if (used + height > rows) {
       if (fitted.length === 0 && rows > 0) {
-        const room = Math.max(0, rows * columns - prefix - 1);
-        fitted.push({ ...line, text: `${line.text.slice(0, room)}…` });
+        fitted.push({ ...line, text: clip(prefix, line.text, rows, columns) });
       }
       break;
     }

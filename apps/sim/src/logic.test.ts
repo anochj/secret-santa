@@ -1,6 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import type { SimEntry } from "@secret-santa/api/sim";
-import { fitLines, type Line, parseInput, toLine, unread } from "./logic";
+import {
+  fitLines,
+  heightOf,
+  type Line,
+  parseInput,
+  toLine,
+  unread,
+} from "./logic";
 
 const ringing = { conversationId: "sim_1", state: "ringing" as const };
 const live = { conversationId: "sim_1", state: "live" as const };
@@ -125,5 +132,26 @@ describe("fitLines", () => {
     expect(
       "18:00".length + "Santa".length + 3 + text.length,
     ).toBeLessThanOrEqual(3 * 40);
+  });
+
+  test("counts each line break as its own row", () => {
+    const list = "Your list:\n1. Socks\n2. Mug";
+    expect(heightOf(13, list, 40)).toBe(3);
+    expect(fitLines([line("old"), line(list)], 3, 40).map((l) => l.id)).toEqual(
+      [list],
+    );
+    expect(fitLines([line("old"), line(list)], 4, 40)).toHaveLength(2);
+  });
+
+  test("a message with more lines than the thread is cut to fit it", () => {
+    const long = Array.from({ length: 25 }, (_, i) => `${i + 1}. item`).join(
+      "\n",
+    );
+    const [only, ...rest] = fitLines([line(long)], 15, 76);
+    expect(rest).toEqual([]);
+    const text = only?.text ?? "";
+    expect(text.endsWith("…")).toBe(true);
+    expect(text.startsWith("1. item\n2. item")).toBe(true);
+    expect(heightOf(13, text, 76)).toBeLessThanOrEqual(15);
   });
 });
