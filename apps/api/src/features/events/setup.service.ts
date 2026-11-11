@@ -128,19 +128,20 @@ export function editParticipant(
     contactPreference?: (typeof contactPreferences)[number] | null;
   },
 ): SetupResult {
-  const row = findParticipantInEvent(db, eventId, participantId);
-  if (!row) return fail(404, "Participant not found.");
-  const { contactPreference, ...person } = changes;
-  updatePerson(db, row.personId, {
-    ...person,
-    ...(person.name !== undefined ? { name: person.name.trim() } : {}),
-  });
-  if (contactPreference !== undefined) {
-    updatePreferences(db, participantId, {
-      contactPreference: contactPreference ?? undefined,
+  return db.transaction((tx): SetupResult => {
+    const row = findParticipantInEvent(tx, eventId, participantId);
+    if (!row) return fail(404, "Participant not found.");
+    const { contactPreference, ...person } = changes;
+    updatePerson(tx, row.personId, {
+      ...person,
+      ...(person.name !== undefined ? { name: person.name.trim() } : {}),
     });
-  }
-  return { ok: true };
+    // Null is a real value here: "let them choose" on the welcome call.
+    if (contactPreference !== undefined) {
+      updatePreferences(tx, participantId, { contactPreference });
+    }
+    return { ok: true };
+  });
 }
 
 /** Before Start only; deletes their wishlist, messages and calls too. */
