@@ -72,6 +72,9 @@ if (sim) {
   const simServer = Bun.serve({
     hostname: "127.0.0.1",
     port: env.SIM_PORT,
+    // Sim routes wait for the model and post-call extraction, which can take
+    // longer than Bun's 10-second default. 255 is Bun's maximum.
+    idleTimeout: 255,
     fetch: simRoutes({
       db,
       integrations,
