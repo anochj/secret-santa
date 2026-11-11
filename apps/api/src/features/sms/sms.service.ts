@@ -12,7 +12,11 @@ import {
   saveWebhook,
 } from "../webhooks/webhooks.queries";
 import { listWishlist, type WishlistItem } from "../wishlist/wishlist.queries";
-import { countIncomingSms, insertSms } from "./sms.queries";
+import {
+  countIncomingSms,
+  countIncomingSmsCapped,
+  insertSms,
+} from "./sms.queries";
 import { runSmsTool, smsToolDefinitions } from "./sms-tools";
 
 export const UNKNOWN_SENDER_REPLY =
@@ -122,9 +126,10 @@ async function answerSms(
   // can't all slip under the cap. One past the cap gets the resting reply,
   // then silence.
   const since = new Date(now.getTime() - DAY_MS);
-  const mine = countIncomingSms(db, since, participantId);
-  const everyone = countIncomingSms(db, since);
   const { perPersonPerDay, perDay } = deps.limits;
+  const mine = countIncomingSms(db, since, participantId);
+  // Each person counts only up to what their own cap lets through.
+  const everyone = countIncomingSmsCapped(db, since, perPersonPerDay + 1);
   if (mine > perPersonPerDay + 1 || everyone > perDay + 1) return;
   if (mine === perPersonPerDay + 1 || everyone === perDay + 1) {
     await reply(RESTING_REPLY);

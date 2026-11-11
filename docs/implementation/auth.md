@@ -19,6 +19,7 @@ SMS one-time code login for every role, as of 2026-11-10 ([decisions 0007](../de
 - **Phones** are normalised with `normalizePhone`: ten digits get `+1`, and `+` forms are kept.
 - **Codes**: 6 digits from `crypto.randomInt`, hashed with `Bun.password` (argon2), 5-minute expiry, single use. Only the newest code issued for a phone works, even after it's used, so older codes stay dead. 5 wrong tries lock it. Codes are never written to `messages`.
 - **No races**: hashing and verifying use `Bun.password`'s sync versions, so each request's check-and-write (limit check and insert; read, verify and record the attempt or use) runs without a break. With one process on synchronous SQLite, simultaneous requests can't share a count or a code. Found by the Codex review on 2026-11-10.
+- **Equal timing**: `/request-code` starts its work on a later turn of the event loop, so the hash never runs before the response, and verify always runs one argon2 check (against a dummy hash when there's no usable code). Known and unknown numbers take the same time on both endpoints.
 - **Limits**: `LOGIN_CODES_PER_HOUR` (5) and `LOGIN_CODES_PER_DAY` (20) per phone, counted from `login_codes`.
 - **Sessions**: 32 random bytes in the cookie, SHA-256 at rest (a random token needs no slow hash), 30 days. The cookie is `HttpOnly`, `Secure` and `SameSite=Strict`, which also covers CSRF since the dashboard is same-origin ([decision 0019](../decisions/0019-cloudflare-tunnel-single-origin.md)). Browsers accept `Secure` cookies on `http://localhost`, so local dev works.
 

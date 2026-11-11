@@ -1,4 +1,4 @@
-import { and, count, eq, gte } from "drizzle-orm";
+import { and, count, eq, gte, sql } from "drizzle-orm";
 import type { Queryable } from "../../db/client";
 import { messages, type RelayLine } from "../../db/schema";
 
@@ -46,5 +46,37 @@ export function countIncomingSms(
         ),
       )
       .get()?.n ?? 0
+  );
+}
+
+/**
+ * Texts received from everyone since `since`, counting each person only up
+ * to `perPerson`, so one sender past their own cap can't use up the budget
+ * every other group shares.
+ */
+export function countIncomingSmsCapped(
+  db: Queryable,
+  since: Date,
+  perPerson: number,
+): number {
+  const perSender = db
+    .select({ n: count().as("n") })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.channel, "sms"),
+        eq(messages.sender, "participant"),
+        gte(messages.createdAt, since.toISOString()),
+      ),
+    )
+    .groupBy(messages.participantId)
+    .as("per_sender");
+  return (
+    db
+      .select({
+        total: sql<number>`coalesce(sum(min(${perSender.n}, ${perPerson})), 0)`,
+      })
+      .from(perSender)
+      .get()?.total ?? 0
   );
 }

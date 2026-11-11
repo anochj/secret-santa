@@ -289,6 +289,21 @@ describe("receiveInboundSms", () => {
     );
   });
 
+  test("one sender past their own cap can't use up the shared budget", async () => {
+    limits = { perPersonPerDay: 1, perDay: 3 };
+    const eventId = addEvent();
+    const spammer = addParticipant(eventId, "Spammer");
+    const other = addParticipant(eventId, "Other");
+    fakes.llm.turns.push(replyTurn("Hi!"), replyTurn("Hello Other!"));
+
+    for (let i = 0; i < 5; i++) await text(spammer.phone, `spam ${i}`);
+    await text(other.phone, "Hi Santa");
+
+    expect(
+      fakes.sms.sent.filter((m) => m.to === other.phone).map((m) => m.body),
+    ).toEqual(["Hello Other!"]);
+  });
+
   test("an LLM failure sends the fallback and leaves the webhook replayable", async () => {
     const me = addParticipant(addEvent(), "Priya");
     await text(me.phone, "Hi");
