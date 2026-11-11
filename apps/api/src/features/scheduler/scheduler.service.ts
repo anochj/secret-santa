@@ -118,7 +118,10 @@ async function contactParticipant(
       return;
     }
 
-    const variables = buildCallContext(db, participantId);
+    const variables = buildCallContext(db, participantId, {
+      direction: "outbound",
+      callbackRequested: due.some((t) => t.kind === "callback"),
+    });
     let started: { conversationId: string; callSid: string };
     try {
       started = await deps.voice.startCall({

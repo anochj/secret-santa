@@ -22,7 +22,7 @@ Records 0001–0007 capture decisions already made in the PRD (2026-11-09), so t
 | [0012](0012-event-lifecycle.md) | Event lifecycle: draft → paired → active → archived | Accepted |
 | [0013](0013-participant-language.md) | Per-person language: English or informal Eelam Tamil | Accepted |
 | [0014](0014-smart-scheduler-in-p0.md) | A smart scheduler is part of P0 | Accepted; amended by 0020 |
-| [0015](0015-call-control-tools.md) | No data tools during calls; built-in call control allowed | Accepted |
+| [0015](0015-call-control-tools.md) | No data tools during calls; built-in call control allowed | Accepted; amended by 0024 |
 | [0016](0016-pairing-one-loop-backtracking.md) | Pairing is one random loop, found by backtracking | Accepted |
 | [0017](0017-openai-only.md) | OpenAI is the only LLM provider | Accepted |
 | [0018](0018-shared-instance-roles.md) | One shared instance with per-event organizers | Accepted |
@@ -30,7 +30,8 @@ Records 0001–0007 capture decisions already made in the PRD (2026-11-09), so t
 | [0020](0020-welcome-and-contact-rules.md) | Welcome calls, contact method and contact limits | Accepted |
 | [0021](0021-relays-in-mvp.md) | Relays are part of the MVP | Accepted |
 | [0022](0022-agent-context-window.md) | Agent context: rolling summary plus the last 20 entries | Accepted |
-| [0023](0023-prompt-override-and-screening.md) | Send Santa's prompt on every call; answer call screeners formally | Accepted |
+| [0023](0023-prompt-override-and-screening.md) | Send Santa's prompt on every call; answer call screeners formally | Accepted; amended by 0024 |
+| [0024](0024-prompt-sections-and-tone.md) | Santa's prompt is built from sections in code; lighter tone | Accepted |
 
 ## Template
 

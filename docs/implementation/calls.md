@@ -20,14 +20,16 @@ Calls end to end, as of 2026-11-10. Outbound calls from the scheduler ([schedule
 - **A reveal** sets `onboarded_at` only if the event is active and the caller has a recipient ([decision 0020](../decisions/0020-welcome-and-contact-rules.md)).
 - **Memory** is the rolling summary plus the last 20 entries, where a call is one entry: its summary ([decision 0022](../decisions/0022-agent-context-window.md)). Calls not yet summarised are left out.
 - **Names** are spoken as `COALESCE(pronunciation, name)`, for the caller and their recipient.
-- **The prompt** goes out on every call as `conversation_config_override.agent.prompt.prompt`, rendered by `renderSantaPrompt` (`santa-prompt.ts`) with the call's variables filled in and the reviewer comment stripped ([decision 0023](../decisions/0023-prompt-override-and-screening.md)). Outbound calls send the same override through `voice.startCall`. The Security tab must allow the System prompt override, or ElevenLabs rejects the call.
-- **Call screening** (iPhone, Pixel) only hits Santa's outbound calls. The prompt tells Santa a screener isn't voicemail and to answer it formally in English with no secrets, since its transcript shows on the screen.
-- **Tamil** callers also get `conversation_config_override.agent.language = "ta"`. The agent's Security tab must allow the language override, or ElevenLabs rejects it. The Tamil greeting in `call-context.ts` needs checking for Eelam phrasing.
+- **The prompt** goes out on every call as `conversation_config_override.agent.prompt.prompt`, rendered by `renderSantaPrompt` (`santa-prompt.ts`) ([decision 0023](../decisions/0023-prompt-override-and-screening.md)). It picks the sections from the call's state (`call_direction`, `needs_welcome`, `pairing_status`, `relay_news`), then fills the variables in one pass ([decision 0024](../decisions/0024-prompt-sections-and-tone.md)). Outbound calls send the same override through `voice.startCall`. The Security tab must allow the System prompt override, or ElevenLabs rejects the call.
+- **Who called** is `call_direction`. Outbound calls also get `call_reasons`: the welcome, a callback they asked for, or a waiting message. `first_message` is picked in `call-context.ts` from the direction and whether the welcome is due.
+- **Call screening** (iPhone, Pixel) only hits Santa's outbound calls, so only they get the screening section. It tells Santa a screener isn't voicemail and to answer it formally in English with no secrets, since its transcript shows on the screen.
+- **Tamil** callers also get `conversation_config_override.agent.language = "ta"`. The agent's Security tab must allow the language override, or ElevenLabs rejects it. The Tamil instructions are in every prompt, so with `language_detection` on Santa can switch mid-call. The Tamil opening in `call-context.ts`, and the two scripted welcome lines, need Eelam versions from Anoch.
 
 ## Prompts
 
-- `apps/api/src/agents/prompts/santa-voice.md`: the agent's system prompt, sent on every call. Also paste it into the ElevenLabs agent for dashboard previews, with first message `{{first_message}}`, tools `end_call` and `voicemail_detection` (empty message) and a 900-second limit.
-- `apps/api/src/agents/prompts/call-extraction.md`: extraction instructions, imported as text. Schemas must use `.nullable()` for OpenAI strict mode.
+- `apps/api/src/agents/prompts/santa-voice.md` and `santa-voice/`: the base prompt and its sections, sent on every call. For dashboard previews, paste the base into the ElevenLabs agent with the `{{…_section}}` lines deleted. Agent config: first message `{{first_message}}`; tools `end_call`, `voicemail_detection` (empty message) and `language_detection`; a 900-second limit.
+- Voice tags: the agent's voice model must support them (expressive mode), since the reveal line uses `[whispers]`. If it doesn't, Santa says the tag out loud.
+- `apps/api/src/agents/prompts/call-extraction.md`: extraction instructions, imported as text. Per-field rules are `.describe()` on `extractionSchema`, which `zodTextFormat` sends as JSON Schema descriptions. Schemas must use `.nullable()` for OpenAI strict mode.
 - `.md` imports are declared in `apps/api/src/text-imports.d.ts`, which `apps/admin/tsconfig.json` also includes because `AppType` reaches the API source.
 
 ## Not done yet

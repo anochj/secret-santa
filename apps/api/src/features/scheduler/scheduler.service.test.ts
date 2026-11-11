@@ -132,7 +132,14 @@ describe("runSchedulerTick", () => {
     const toBala = fakes.voice.calls.find((c) => c.to === bala.phone);
     expect(toBala?.dynamicVariables.recipient_name).toBe("Chitra");
     expect(toBala?.dynamicVariables.needs_welcome).toBe("yes");
-    expect(toBala?.prompt).toContain("they're buying for: Chitra");
+    expect(toBala?.prompt).toContain("You're buying for Chitra.");
+    expect(toBala?.prompt).toContain("You called Bala");
+    expect(toBala?.dynamicVariables.call_reasons).toBe(
+      "- To welcome them and tell them who they're buying for.",
+    );
+    expect(toBala?.dynamicVariables.first_message).toBe(
+      "Hi, it's Santa, calling for Bala about the Family Christmas Secret Santa. Is that you?",
+    );
     expect(JSON.stringify(toBala)).not.toContain("Asha");
     expect(fakes.voice.calls.find((c) => c.to === chitra.phone)?.language).toBe(
       "ta",
@@ -249,6 +256,12 @@ describe("runSchedulerTick", () => {
     await tick(afternoon);
 
     expect(fakes.voice.calls).toHaveLength(1);
+    expect(fakes.voice.calls[0]?.dynamicVariables.call_reasons).toBe(
+      [
+        "- To welcome them and tell them who they're buying for.",
+        "- They asked Santa to call back around now. What you remember may say why.",
+      ].join("\n"),
+    );
     const rows = db
       .select()
       .from(scheduledContacts)
