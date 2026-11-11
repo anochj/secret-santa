@@ -11,7 +11,15 @@ import {
 } from "../features/auth/auth.service";
 import { requireSession, SESSION_COOKIE } from "../middleware/session-auth";
 
+/**
+ * Each verification is one argon2 check (~50 ms of CPU, off the event loop).
+ * Past this many at once, answer 429 at once instead of queueing more work,
+ * so a flood can't starve webhooks and the scheduler.
+ */
+const MAX_CONCURRENT_VERIFIES = 8;
+
 export function authRoutes({ db, integrations, limits }: AppDeps) {
+  let verifying = 0;
   return new Hono()
     .post(
       "/request-code",
@@ -41,8 +49,19 @@ export function authRoutes({ db, integrations, limits }: AppDeps) {
         z.object({ phone: z.string().max(32), code: z.string().max(12) }),
       ),
       async (c) => {
+        if (verifying >= MAX_CONCURRENT_VERIFIES) {
+          return c.json({ ok: false as const }, 429);
+        }
         const { phone, code } = c.req.valid("json");
-        const result = await verifyLoginCode(db, phone, code, new Date());
+        verifying++;
+        const result = await verifyLoginCode(
+          db,
+          phone,
+          code,
+          new Date(),
+        ).finally(() => {
+          verifying--;
+        });
         if (!result.ok) return c.json({ ok: false as const }, 401);
         setCookie(c, SESSION_COOKIE, result.token, {
           httpOnly: true,

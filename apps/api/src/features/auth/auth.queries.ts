@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gte, ne } from "drizzle-orm";
+import { and, count, desc, eq, gte, isNull, lt, ne, sql } from "drizzle-orm";
 import type { Queryable } from "../../db/client";
 import {
   eventOrganizers,
@@ -79,18 +79,28 @@ export function countCodesSince(
   );
 }
 
+/**
+ * Reserves a code row before its hash exists (empty `code_hash`), so the
+ * send limit counts it straight away. `setCodeHash` fills it in.
+ */
 export function insertLoginCode(
   db: Queryable,
-  input: { phone: string; codeHash: string; expiresAt: Date; now: Date },
-): void {
-  db.insert(loginCodes)
+  input: { phone: string; expiresAt: Date; now: Date },
+): number {
+  return db
+    .insert(loginCodes)
     .values({
       phone: input.phone,
-      codeHash: input.codeHash,
+      codeHash: "",
       expiresAt: input.expiresAt.toISOString(),
       createdAt: input.now.toISOString(),
     })
-    .run();
+    .returning({ id: loginCodes.id })
+    .get().id;
+}
+
+export function setCodeHash(db: Queryable, id: number, codeHash: string): void {
+  db.update(loginCodes).set({ codeHash }).where(eq(loginCodes.id, id)).run();
 }
 
 /**
@@ -106,12 +116,42 @@ export function findLatestCode(db: Queryable, phone: string) {
     .get();
 }
 
-export function updateLoginCode(
+/**
+ * Takes one attempt in a single statement, so simultaneous guesses each use
+ * one up. False when the code is used, locked or not hashed yet.
+ */
+export function reserveAttempt(
   db: Queryable,
   id: number,
-  changes: { attempts?: number; usedAt?: string },
-): void {
-  db.update(loginCodes).set(changes).where(eq(loginCodes.id, id)).run();
+  maxAttempts: number,
+): boolean {
+  return (
+    db
+      .update(loginCodes)
+      .set({ attempts: sql`${loginCodes.attempts} + 1` })
+      .where(
+        and(
+          eq(loginCodes.id, id),
+          lt(loginCodes.attempts, maxAttempts),
+          isNull(loginCodes.usedAt),
+          ne(loginCodes.codeHash, ""),
+        ),
+      )
+      .returning({ id: loginCodes.id })
+      .get() !== undefined
+  );
+}
+
+/** Uses a code up in a single statement; only one caller can win. */
+export function consumeCode(db: Queryable, id: number, now: Date): boolean {
+  return (
+    db
+      .update(loginCodes)
+      .set({ usedAt: now.toISOString() })
+      .where(and(eq(loginCodes.id, id), isNull(loginCodes.usedAt)))
+      .returning({ id: loginCodes.id })
+      .get() !== undefined
+  );
 }
 
 export function insertSession(

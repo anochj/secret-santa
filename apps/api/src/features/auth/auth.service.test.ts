@@ -182,7 +182,7 @@ describe("races and superseded codes", () => {
         verifyLoginCode(db, me.phone, wrong, now),
       ),
     );
-    expect(verifyLoginCode(db, me.phone, code, now).ok).toBe(false);
+    expect((await verifyLoginCode(db, me.phone, code, now)).ok).toBe(false);
   });
 
   test("one code gives one session, even when used twice at once", async () => {
@@ -208,11 +208,13 @@ describe("races and superseded codes", () => {
     const older = lastCode();
     await request(me.phone, later(60_000));
     const newest = lastCode();
-    expect(verifyLoginCode(db, me.phone, newest, later(120_000)).ok).toBe(true);
+    expect(
+      (await verifyLoginCode(db, me.phone, newest, later(120_000))).ok,
+    ).toBe(true);
     if (older !== newest) {
-      expect(verifyLoginCode(db, me.phone, older, later(120_000)).ok).toBe(
-        false,
-      );
+      expect(
+        (await verifyLoginCode(db, me.phone, older, later(120_000))).ok,
+      ).toBe(false);
     }
   });
 });

@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomInt } from "node:crypto";
 import type { Db } from "../../db/client";
 import type { Sms } from "../../integrations";
 import {
+  consumeCode,
   countCodesSince,
   deleteSessionByHash,
   findLatestCode,
@@ -12,7 +13,8 @@ import {
   insertLoginCode,
   insertSession,
   type Roles,
-  updateLoginCode,
+  reserveAttempt,
+  setCodeHash,
 } from "./auth.queries";
 import { normalizePhone } from "./phone";
 
@@ -49,15 +51,15 @@ export async function requestLoginCode(
   const lastDay = countCodesSince(db, phone, new Date(now.getTime() - DAY_MS));
   if (lastHour >= deps.limits.perHour || lastDay >= deps.limits.perDay) return;
 
-  // Everything up to the insert is synchronous, so simultaneous requests
-  // can't all pass the limit check before any row exists.
+  // The row is reserved before the first await, so simultaneous requests
+  // can't all pass the limit check. Hashing then runs off the event loop.
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
-  insertLoginCode(db, {
+  const id = insertLoginCode(db, {
     phone,
-    codeHash: Bun.password.hashSync(code),
     expiresAt: new Date(now.getTime() + CODE_TTL_MS),
     now,
   });
+  setCodeHash(db, id, await Bun.password.hash(code));
   await deps.sms.send({
     to: phone,
     body: `Your Secret Santa sign-in code is ${code}. It expires in 5 minutes.`,
@@ -69,35 +71,34 @@ export type VerifyResult = { ok: true; token: string } | { ok: false };
 /**
  * Exchanges a code for a session token. Wrong, expired, reused, superseded
  * and locked codes all fail the same way, and a number whose roles have gone
- * gets no session. It's synchronous on purpose: with one process and
- * synchronous SQLite, nothing can run between reading the code and recording
- * the attempt, so simultaneous guesses can't dodge the lockout or reuse a code.
+ * gets no session. Argon2 runs off the event loop; the attempt is taken
+ * before it and the code used up after it, each in one SQL statement, so
+ * simultaneous guesses can't dodge the lockout or reuse a code.
  */
-export function verifyLoginCode(
+export async function verifyLoginCode(
   db: Db,
   rawPhone: string,
   code: string,
   now: Date,
-): VerifyResult {
-  const phone = normalizePhone(rawPhone) ?? "";
+): Promise<VerifyResult> {
+  const phone = normalizePhone(rawPhone);
+  const guess = code.trim();
   const row = phone ? findLatestCode(db, phone) : undefined;
   const usable =
     row !== undefined &&
-    row.usedAt === null &&
-    row.attempts < MAX_ATTEMPTS &&
-    row.expiresAt > now.toISOString();
+    /^\d{6}$/.test(guess) &&
+    row.expiresAt > now.toISOString() &&
+    reserveAttempt(db, row.id, MAX_ATTEMPTS);
   // Always one hash check, against a dummy when there's no usable code, so
   // the time taken doesn't reveal whether a number has a code on file.
-  const matches = Bun.password.verifySync(
-    code.trim(),
-    usable ? row.codeHash : dummyHash(),
+  const matches = await Bun.password.verify(
+    guess || "-",
+    usable ? row.codeHash : await dummyHash(),
   );
-  if (!usable || !/^\d{6}$/.test(code.trim())) return { ok: false };
-  if (!matches) {
-    updateLoginCode(db, row.id, { attempts: row.attempts + 1 });
-    return { ok: false };
-  }
-  updateLoginCode(db, row.id, { usedAt: now.toISOString() });
+  if (!usable || !matches || !phone) return { ok: false };
+  // Only the newest code works, and only once.
+  if (findLatestCode(db, phone)?.id !== row.id) return { ok: false };
+  if (!consumeCode(db, row.id, now)) return { ok: false };
 
   const person = findPersonByPhone(db, phone);
   if (!person || !hasAnyRole(findRoles(db, person.id))) return { ok: false };
@@ -132,11 +133,11 @@ export function logout(db: Db, token: string | undefined): void {
   if (token) deleteSessionByHash(db, hashToken(token));
 }
 
-let cachedDummyHash: string | undefined;
+let dummy: Promise<string> | undefined;
 /** A real argon2 hash of no real code, for equal-time failures. */
-function dummyHash(): string {
-  cachedDummyHash ??= Bun.password.hashSync("not-a-code");
-  return cachedDummyHash;
+function dummyHash(): Promise<string> {
+  dummy ??= Bun.password.hash("not-a-code");
+  return dummy;
 }
 
 /** Session tokens are random, so a fast hash is enough for lookup at rest. */
