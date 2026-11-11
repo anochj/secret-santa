@@ -6,6 +6,7 @@ import { parseEnv } from "./env";
 import { runSchedulerTick } from "./features/scheduler/scheduler.service";
 import { createIntegrations } from "./integrations";
 import { SimState, withSim } from "./integrations/sim";
+import { simRoutes } from "./routes/sim.routes";
 
 const env = parseEnv(process.env);
 
@@ -17,14 +18,15 @@ const real = createIntegrations(env);
 // Sim mode keeps texts and calls to fake numbers in memory (decision 0025).
 const sim = env.SIM_MODE ? new SimState() : undefined;
 const integrations = sim ? { ...real, ...withSim(real, sim) } : real;
+const smsLimits = {
+  perPersonPerDay: env.SMS_REPLIES_PER_PERSON_PER_DAY,
+  perDay: env.SMS_REPLIES_PER_DAY,
+};
 const app = createApp({
   db,
   integrations,
   limits: {
-    sms: {
-      perPersonPerDay: env.SMS_REPLIES_PER_PERSON_PER_DAY,
-      perDay: env.SMS_REPLIES_PER_DAY,
-    },
+    sms: smsLimits,
     login: {
       perHour: env.LOGIN_CODES_PER_HOUR,
       perDay: env.LOGIN_CODES_PER_DAY,
@@ -63,3 +65,20 @@ async function tick() {
 }
 setInterval(tick, 60_000);
 void tick();
+
+// The sim CLI's server (decision 0025): localhost only, so the tunnel, which
+// points at PORT, can't reach it.
+if (sim) {
+  const simServer = Bun.serve({
+    hostname: "127.0.0.1",
+    port: env.SIM_PORT,
+    fetch: simRoutes({
+      db,
+      integrations,
+      limits: { sms: smsLimits },
+      state: sim,
+      tick,
+    }).fetch,
+  });
+  console.log(`Sim mode on: the sim CLI connects to ${simServer.url}`);
+}
