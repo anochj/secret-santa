@@ -11,7 +11,7 @@ import {
   markWebhookProcessed,
   saveWebhook,
 } from "../webhooks/webhooks.queries";
-import { countSantaSms, insertSms } from "./sms.queries";
+import { countIncomingSms, insertSms } from "./sms.queries";
 import { runSmsTool, smsToolDefinitions } from "./sms-tools";
 
 export const UNKNOWN_SENDER_REPLY =
@@ -116,13 +116,16 @@ async function answerSms(
     });
   };
 
-  // The resting reply is itself counted, so it goes out once, then silence.
+  // Count incoming texts, this one included: each gets at most one reply,
+  // and they're stored before anything awaits, so texts arriving at once
+  // can't all slip under the cap. One past the cap gets the resting reply,
+  // then silence.
   const since = new Date(now.getTime() - DAY_MS);
-  const mine = countSantaSms(db, since, participantId);
-  const everyone = countSantaSms(db, since);
+  const mine = countIncomingSms(db, since, participantId);
+  const everyone = countIncomingSms(db, since);
   const { perPersonPerDay, perDay } = deps.limits;
-  if (mine > perPersonPerDay || everyone > perDay) return;
-  if (mine === perPersonPerDay || everyone === perDay) {
+  if (mine > perPersonPerDay + 1 || everyone > perDay + 1) return;
+  if (mine === perPersonPerDay + 1 || everyone === perDay + 1) {
     await reply(RESTING_REPLY);
     return;
   }

@@ -249,6 +249,21 @@ describe("receiveInboundSms", () => {
     expect(fakes.llm.turnRequests).toHaveLength(1);
   });
 
+  test("texts arriving at once can't get past the cap", async () => {
+    limits = { perPersonPerDay: 1, perDay: 2000 };
+    const me = addParticipant(addEvent(), "Priya");
+    fakes.llm.turns.push(...Array.from({ length: 8 }, () => replyTurn("Hi!")));
+
+    await Promise.all(
+      Array.from({ length: 8 }, (_, i) => text(me.phone, `message ${i}`)),
+    );
+
+    expect(fakes.llm.turnRequests).toHaveLength(1);
+    expect(fakes.sms.sent.map((m) => m.body).sort()).toEqual(
+      ["Hi!", RESTING_REPLY].sort(),
+    );
+  });
+
   test("an LLM failure sends the fallback and leaves the webhook replayable", async () => {
     const me = addParticipant(addEvent(), "Priya");
     await text(me.phone, "Hi");

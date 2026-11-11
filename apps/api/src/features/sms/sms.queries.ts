@@ -25,8 +25,8 @@ export function insertSms(
   return row !== undefined;
 }
 
-/** Santa's SMS replies since `since`, for one participant or everyone. */
-export function countSantaSms(
+/** Texts received from participants since `since`, for one or for everyone. */
+export function countIncomingSms(
   db: Queryable,
   since: Date,
   participantId?: number,
@@ -38,7 +38,7 @@ export function countSantaSms(
       .where(
         and(
           eq(messages.channel, "sms"),
-          eq(messages.sender, "santa"),
+          eq(messages.sender, "participant"),
           gte(messages.createdAt, since.toISOString()),
           participantId === undefined
             ? undefined
