@@ -18,6 +18,8 @@ export interface Voice {
   startCall(input: {
     to: string;
     dynamicVariables: DynamicVariables;
+    /** Overrides the agent's language, e.g. "ta" (needs the Security tab setting). */
+    language?: string;
   }): Promise<{ conversationId: string; callSid: string }>;
 }
 

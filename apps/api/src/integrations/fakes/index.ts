@@ -34,12 +34,17 @@ export class FakeVoice implements Voice {
   calls: {
     to: string;
     dynamicVariables: DynamicVariables;
+    language?: string;
     conversationId: string;
     callSid: string;
   }[] = [];
   failNext: Error | null = null;
 
-  async startCall(input: { to: string; dynamicVariables: DynamicVariables }) {
+  async startCall(input: {
+    to: string;
+    dynamicVariables: DynamicVariables;
+    language?: string;
+  }) {
     if (this.failNext) {
       const error = this.failNext;
       this.failNext = null;

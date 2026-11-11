@@ -1,0 +1,305 @@
+import { beforeEach, describe, expect, test } from "bun:test";
+import { eq } from "drizzle-orm";
+import type { Db } from "../../db/client";
+import {
+  calls,
+  type EventStatus,
+  events,
+  pairings,
+  participants,
+  people,
+  scheduledContacts,
+} from "../../db/schema";
+import {
+  createFakeIntegrations,
+  type FakeIntegrations,
+} from "../../integrations/fakes";
+import { createTestDb } from "../../test-utils/db";
+import { startEvent } from "../events/events.service";
+import { isQuiet } from "./quiet-hours";
+import { insertTopic } from "./scheduler.queries";
+import {
+  type CallLimits,
+  FINAL_WELCOME_SMS,
+  runSchedulerTick,
+} from "./scheduler.service";
+import { fromToronto } from "./toronto-time";
+
+let db: Db;
+let fakes: FakeIntegrations;
+let limits: CallLimits;
+// Tuesday 1 December 2026, 14:00 in Toronto.
+const afternoon = fromToronto(2026, 12, 1, 14 * 60);
+
+beforeEach(() => {
+  db = createTestDb();
+  fakes = createFakeIntegrations();
+  limits = { perPersonPerDay: 5, perDay: 300 };
+});
+
+let phoneCounter = 0;
+function addParticipant(
+  eventId: number,
+  name: string,
+  language: "en" | "ta" = "en",
+) {
+  const phone = `+1416555${String(phoneCounter++).padStart(4, "0")}`;
+  const person = db
+    .insert(people)
+    .values({ name, phone, language })
+    .returning()
+    .get();
+  const id = db
+    .insert(participants)
+    .values({ eventId, personId: person.id })
+    .returning()
+    .get().id;
+  return { id, phone };
+}
+/** Asha gives to Bala, Bala to Chitra (Tamil), Chitra to Asha. */
+function pairedEvent(status: EventStatus = "paired") {
+  const eventId = db
+    .insert(events)
+    .values({ name: "Family Christmas", status })
+    .returning()
+    .get().id;
+  const asha = addParticipant(eventId, "Asha");
+  const bala = addParticipant(eventId, "Bala");
+  const chitra = addParticipant(eventId, "Chitra", "ta");
+  db.insert(pairings)
+    .values([
+      { eventId, giverId: asha.id, receiverId: bala.id },
+      { eventId, giverId: bala.id, receiverId: chitra.id },
+      { eventId, giverId: chitra.id, receiverId: asha.id },
+    ])
+    .run();
+  return { eventId, asha, bala, chitra };
+}
+function tick(now: Date) {
+  return runSchedulerTick(
+    db,
+    { voice: fakes.voice, sms: fakes.sms, limits },
+    now,
+  );
+}
+function topic(participantId: number) {
+  return db
+    .select()
+    .from(scheduledContacts)
+    .where(eq(scheduledContacts.participantId, participantId))
+    .get();
+}
+
+describe("startEvent", () => {
+  test("only works from paired, makes the event active and queues welcomes", () => {
+    const { eventId, asha } = pairedEvent();
+    expect(startEvent(db, eventId, afternoon)).toEqual({ ok: true, queued: 3 });
+    expect(
+      db.select().from(events).where(eq(events.id, eventId)).get()?.status,
+    ).toBe("active");
+    expect(topic(asha.id)).toMatchObject({
+      kind: "welcome",
+      status: "pending",
+      attempts: 0,
+      dueAt: afternoon.toISOString(),
+    });
+    expect(startEvent(db, eventId, afternoon)).toEqual({
+      ok: false,
+      error: "not_paired",
+    });
+    expect(startEvent(db, 999, afternoon)).toEqual({
+      ok: false,
+      error: "event_not_found",
+    });
+  });
+
+  test("a draft event can't start", () => {
+    const { eventId } = pairedEvent("draft");
+    expect(startEvent(db, eventId, afternoon)).toEqual({
+      ok: false,
+      error: "not_paired",
+    });
+  });
+});
+
+describe("runSchedulerTick", () => {
+  test("calls everyone after Start with their own context", async () => {
+    const { eventId, bala, chitra } = pairedEvent();
+    startEvent(db, eventId, afternoon);
+    await tick(afternoon);
+
+    expect(fakes.voice.calls).toHaveLength(3);
+    const toBala = fakes.voice.calls.find((c) => c.to === bala.phone);
+    expect(toBala?.dynamicVariables.recipient_name).toBe("Chitra");
+    expect(toBala?.dynamicVariables.needs_welcome).toBe("yes");
+    expect(JSON.stringify(toBala)).not.toContain("Asha");
+    expect(fakes.voice.calls.find((c) => c.to === chitra.phone)?.language).toBe(
+      "ta",
+    );
+
+    const call = db.select().from(calls).get();
+    expect(call?.direction).toBe("outbound");
+    expect(topic(bala.id)?.attempts).toBe(1);
+    expect(topic(bala.id)?.dueAt).toBe(
+      fromToronto(2026, 12, 2, 18 * 60 + 30).toISOString(),
+    );
+
+    // Nothing else is due, so the next minute does nothing.
+    await tick(new Date(afternoon.getTime() + 60_000));
+    expect(fakes.voice.calls).toHaveLength(3);
+  });
+
+  test("never calls in quiet hours; waits until they end", async () => {
+    const { eventId, asha } = pairedEvent();
+    const lateEvening = fromToronto(2026, 12, 1, 22 * 60);
+    startEvent(db, eventId, lateEvening);
+    await tick(lateEvening);
+
+    expect(fakes.voice.calls).toHaveLength(0);
+    expect(topic(asha.id)?.dueAt).toBe(
+      fromToronto(2026, 12, 2, 9 * 60).toISOString(),
+    );
+  });
+
+  test("a welcome is done once they're onboarded, without another call", async () => {
+    const { eventId, asha } = pairedEvent();
+    startEvent(db, eventId, afternoon);
+    db.update(participants)
+      .set({ onboardedAt: afternoon.toISOString() })
+      .where(eq(participants.id, asha.id))
+      .run();
+    await tick(afternoon);
+
+    expect(fakes.voice.calls.map((c) => c.to)).not.toContain(asha.phone);
+    expect(topic(asha.id)?.status).toBe("done");
+  });
+
+  test("six spaced calls, the missed SMS after the third, then a final SMS", async () => {
+    const { eventId, bala } = pairedEvent();
+    startEvent(db, eventId, afternoon);
+    // Only Bala, so the others' topics don't get in the way.
+    db.update(scheduledContacts)
+      .set({ status: "canceled" })
+      .where(eq(scheduledContacts.kind, "welcome"))
+      .run();
+    db.update(scheduledContacts)
+      .set({ status: "pending" })
+      .where(eq(scheduledContacts.participantId, bala.id))
+      .run();
+
+    const contacts: { kind: string; at: Date }[] = [];
+    for (let i = 0; i < 20; i++) {
+      const row = topic(bala.id);
+      if (row?.status !== "pending") break;
+      const at = new Date(row.dueAt);
+      const callsBefore = fakes.voice.calls.length;
+      const smsBefore = fakes.sms.sent.length;
+      await tick(at);
+      if (fakes.voice.calls.length > callsBefore)
+        contacts.push({ kind: "call", at });
+      if (fakes.sms.sent.length > smsBefore) contacts.push({ kind: "sms", at });
+    }
+
+    expect(contacts.map((c) => c.kind)).toEqual([
+      "call",
+      "call",
+      "call",
+      "sms",
+      "call",
+      "call",
+      "call",
+      "sms",
+    ]);
+    expect(topic(bala.id)?.status).toBe("exhausted");
+    for (const c of contacts) {
+      expect(isQuiet(c.at, { start: "21:00", end: "09:00" })).toBe(false);
+    }
+    for (let i = 1; i < 3; i++) {
+      const gap =
+        (contacts[i]?.at.getTime() ?? 0) - (contacts[i - 1]?.at.getTime() ?? 0);
+      expect(gap).toBeGreaterThanOrEqual(i * 24 * 3_600_000);
+    }
+    expect(fakes.sms.sent.map((s) => s.body)).toEqual([
+      expect.stringContaining("Santa tried calling you about Family Christmas"),
+      FINAL_WELCOME_SMS,
+    ]);
+    // Neither SMS gives away the pairing.
+    expect(fakes.sms.sent.some((s) => s.body.includes("Chitra"))).toBe(false);
+
+    await tick(new Date(afternoon.getTime() + 30 * 24 * 3_600_000));
+    expect(fakes.voice.calls).toHaveLength(6);
+  });
+
+  test("a due callback triggers one call that also counts as a welcome attempt", async () => {
+    const { asha } = pairedEvent("active");
+    insertTopic(db, {
+      participantId: asha.id,
+      kind: "welcome",
+      dedupeKey: "welcome:a",
+      dueAt: new Date(afternoon.getTime() + 3 * 24 * 3_600_000),
+    });
+    insertTopic(db, {
+      participantId: asha.id,
+      kind: "callback",
+      dedupeKey: "callback:a",
+      dueAt: afternoon,
+    });
+    await tick(afternoon);
+
+    expect(fakes.voice.calls).toHaveLength(1);
+    const rows = db
+      .select()
+      .from(scheduledContacts)
+      .where(eq(scheduledContacts.participantId, asha.id))
+      .all();
+    expect(rows.find((r) => r.kind === "callback")?.status).toBe("done");
+    expect(rows.find((r) => r.kind === "welcome")?.attempts).toBe(1);
+  });
+
+  test("the per-person cap postpones an hour; the instance cap stops the tick", async () => {
+    const { eventId, asha } = pairedEvent();
+    startEvent(db, eventId, afternoon);
+
+    limits = { perPersonPerDay: 0, perDay: 300 };
+    await tick(afternoon);
+    expect(fakes.voice.calls).toHaveLength(0);
+    expect(topic(asha.id)?.dueAt).toBe(
+      new Date(afternoon.getTime() + 3_600_000).toISOString(),
+    );
+
+    limits = { perPersonPerDay: 5, perDay: 1 };
+    const later = new Date(afternoon.getTime() + 3_600_000);
+    await tick(later);
+    // One call fits under the instance cap; the other two wait for the next tick.
+    expect(fakes.voice.calls).toHaveLength(1);
+    const attempts = db
+      .select({ n: scheduledContacts.attempts })
+      .from(scheduledContacts)
+      .all()
+      .map((r) => r.n);
+    expect(attempts.sort()).toEqual([0, 0, 1]);
+  });
+
+  test("a failed call start retries in 30 minutes without using a step", async () => {
+    const { eventId, asha } = pairedEvent();
+    startEvent(db, eventId, afternoon);
+    fakes.voice.failNext = new Error("ElevenLabs down");
+    await tick(afternoon);
+
+    const row = topic(asha.id);
+    expect(row?.attempts).toBe(0);
+    expect(row?.lastError).toBe("ElevenLabs down");
+    expect(row?.dueAt).toBe(
+      new Date(afternoon.getTime() + 30 * 60_000).toISOString(),
+    );
+  });
+
+  test("topics of an archived event are canceled", async () => {
+    const { eventId, asha } = pairedEvent();
+    startEvent(db, eventId, afternoon);
+    db.update(events).set({ status: "archived" }).run();
+    await tick(afternoon);
+    expect(fakes.voice.calls).toHaveLength(0);
+    expect(topic(asha.id)?.status).toBe("canceled");
+  });
+});
