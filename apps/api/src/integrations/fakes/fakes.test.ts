@@ -18,8 +18,16 @@ describe("fakes", () => {
 
   test("FakeVoice records calls and returns distinct IDs", async () => {
     const { voice } = createFakeIntegrations();
-    const first = await voice.startCall({ to: "+1", dynamicVariables: {} });
-    const second = await voice.startCall({ to: "+2", dynamicVariables: {} });
+    const first = await voice.startCall({
+      to: "+1",
+      dynamicVariables: {},
+      prompt: "p",
+    });
+    const second = await voice.startCall({
+      to: "+2",
+      dynamicVariables: {},
+      prompt: "p",
+    });
     expect(first.conversationId).not.toBe(second.conversationId);
     expect(voice.calls.map((c) => c.to)).toEqual(["+1", "+2"]);
   });

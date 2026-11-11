@@ -17,7 +17,7 @@ function voiceReturning(status: number, body: unknown) {
 }
 
 describe("createElevenLabsVoice", () => {
-  test("sends the agent, number and dynamic variables, and returns both IDs", async () => {
+  test("sends the agent, number, variables and prompt, and returns both IDs", async () => {
     const { voice, requests } = voiceReturning(200, {
       success: true,
       message: "ok",
@@ -28,6 +28,7 @@ describe("createElevenLabsVoice", () => {
     const ids = await voice.startCall({
       to: "+15555550101",
       dynamicVariables: { name: "Priya", revealed: false },
+      prompt: "You are Santa.",
     });
 
     expect(ids).toEqual({ conversationId: "conv_1", callSid: "CA1" });
@@ -42,6 +43,9 @@ describe("createElevenLabsVoice", () => {
       to_number: "+15555550101",
       conversation_initiation_client_data: {
         dynamic_variables: { name: "Priya", revealed: false },
+        conversation_config_override: {
+          agent: { prompt: { prompt: "You are Santa." } },
+        },
       },
     });
   });
@@ -53,16 +57,23 @@ describe("createElevenLabsVoice", () => {
       conversation_id: "conv_1",
       callSid: "CA1",
     });
-    await voice.startCall({ to: "+1", dynamicVariables: {}, language: "ta" });
+    await voice.startCall({
+      to: "+1",
+      dynamicVariables: {},
+      prompt: "p",
+      language: "ta",
+    });
     const body = JSON.parse(String(requests[0]?.init.body));
     expect(body.conversation_initiation_client_data).toEqual({
       dynamic_variables: {},
-      conversation_config_override: { agent: { language: "ta" } },
+      conversation_config_override: {
+        agent: { prompt: { prompt: "p" }, language: "ta" },
+      },
     });
   });
 
   test("throws on an HTTP error, success false, or a missing ID", async () => {
-    const call = { to: "+15555550101", dynamicVariables: {} };
+    const call = { to: "+15555550101", dynamicVariables: {}, prompt: "p" };
     await expect(
       voiceReturning(422, { detail: [] }).voice.startCall(call),
     ).rejects.toThrow(/422/);

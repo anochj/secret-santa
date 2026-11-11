@@ -137,7 +137,10 @@ describe("receiveCallStart", () => {
     expect(vars.event_date).toBe("not decided yet");
     expect(vars.pairing_status).toBe("not_started");
     expect(vars.recipient_name).toBe("");
-    expect(response.conversation_config_override).toBeUndefined();
+    const agent = response.conversation_config_override.agent;
+    expect(agent.language).toBeUndefined();
+    expect(agent.prompt.prompt).toContain("- Name: Pree-ya");
+    expect(agent.prompt.prompt).not.toContain("{{");
 
     const call = db.select().from(calls).get();
     expect(call?.participantId).toBe(me.id);
@@ -150,7 +153,11 @@ describe("receiveCallStart", () => {
     const old = addParticipant(archived, "Old");
 
     for (const phone of ["+19995550000", old.phone]) {
-      const vars = callStart(phone, `conv_${phone}`).dynamic_variables;
+      const response = callStart(phone, `conv_${phone}`);
+      expect(
+        response.conversation_config_override.agent.prompt.prompt,
+      ).toContain('If known is "no"');
+      const vars = response.dynamic_variables;
       expect(Object.keys(vars).sort()).toEqual([...callVariableNames].sort());
       expect(vars.known).toBe("no");
       expect(vars.first_message).toBe(UNKNOWN_CALLER_LINE);
@@ -201,9 +208,7 @@ describe("receiveCallStart", () => {
     const me = addParticipant(eventId, "Amma", { language: "ta" });
     const response = callStart(me.phone);
     expect(response.dynamic_variables.language).toBe("Tamil");
-    expect(response.conversation_config_override).toEqual({
-      agent: { language: "ta" },
-    });
+    expect(response.conversation_config_override.agent.language).toBe("ta");
   });
 });
 

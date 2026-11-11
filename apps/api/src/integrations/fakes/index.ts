@@ -34,6 +34,7 @@ export class FakeVoice implements Voice {
   calls: {
     to: string;
     dynamicVariables: DynamicVariables;
+    prompt: string;
     language?: string;
     conversationId: string;
     callSid: string;
@@ -43,6 +44,7 @@ export class FakeVoice implements Voice {
   async startCall(input: {
     to: string;
     dynamicVariables: DynamicVariables;
+    prompt: string;
     language?: string;
   }) {
     if (this.failNext) {

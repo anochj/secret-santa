@@ -30,6 +30,7 @@ Records 0001–0007 capture decisions already made in the PRD (2026-11-09), so t
 | [0020](0020-welcome-and-contact-rules.md) | Welcome calls, contact method and contact limits | Accepted |
 | [0021](0021-relays-in-mvp.md) | Relays are part of the MVP | Accepted |
 | [0022](0022-agent-context-window.md) | Agent context: rolling summary plus the last 20 entries | Accepted |
+| [0023](0023-prompt-override-and-screening.md) | Send Santa's prompt on every call; answer call screeners formally | Accepted |
 
 ## Template
 

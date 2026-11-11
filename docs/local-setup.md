@@ -59,11 +59,11 @@ Leave the number's voice settings alone: importing it into ElevenLabs (next step
 
 1. **API key**: in ElevenLabs, open your profile's API keys (developer settings) and create a key with access to Agents (conversational AI). Copy it into `ELEVENLABS_API_KEY`.
 2. **Agent**: in the Agents platform, create an agent for Santa. Its ID is in the agent's settings and URL; copy it into `ELEVENLABS_AGENT_ID`. Then configure it:
-   - **System prompt**: paste `apps/api/src/agents/prompts/santa-voice.md`.
+   - **System prompt**: paste `apps/api/src/agents/prompts/santa-voice.md`. Real calls get it from the API as an override; the pasted copy is for dashboard previews.
    - **First message**: `{{first_message}}`.
    - **Tools**: turn on the system tools **End call** and **Voicemail detection**, with the voicemail message left empty, so Santa hangs up on voicemail without speaking ([decision 0015](decisions/0015-call-control-tools.md)).
    - **Maximum conversation duration**: 900 seconds.
-   - **Security**: allow the **language** override, which Tamil speakers' calls use.
+   - **Security**: allow the **System prompt** override, which every call uses, and the **language** override, which Tamil speakers' calls use. Without them ElevenLabs rejects the call.
 3. **Phone number**: in the Agents platform's phone numbers page, import the Twilio number (it asks for the number, Account SID and Auth Token) and assign the Santa agent to it. Copy the imported number's ID into `ELEVENLABS_PHONE_NUMBER_ID`; outbound calls use it.
 4. **Call-start webhook** (inbound calls): make up a secret,
    ```bash

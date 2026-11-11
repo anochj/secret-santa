@@ -1,6 +1,7 @@
 import type { Db } from "../../db/client";
 import type { Sms, Voice } from "../../integrations";
 import { buildCallContext } from "../calls/calls.service";
+import { renderSantaPrompt } from "../calls/santa-prompt";
 import {
   cancelRelayCalls,
   deliverRelaySms,
@@ -114,11 +115,13 @@ async function contactParticipant(
       return;
     }
 
+    const variables = buildCallContext(db, participantId);
     let started: { conversationId: string; callSid: string };
     try {
       started = await deps.voice.startCall({
         to: target.phone,
-        dynamicVariables: buildCallContext(db, participantId),
+        dynamicVariables: variables,
+        prompt: renderSantaPrompt(variables),
         ...(target.language === "ta" ? { language: "ta" } : {}),
       });
     } catch (error) {

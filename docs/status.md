@@ -25,6 +25,7 @@ All P0 code is built and tested with fakes. What's left is the real-phone rehear
 | Calls | Call-start context (summary + last 20 entries) | ✅ | [0022](decisions/0022-agent-context-window.md) |
 | Calls | Post-call: save transcript, LLM extraction, call summary, rolling summary | ✅ | Callback requests and relays come later |
 | Calls | Voicemail: hang up silently (ElevenLabs end call) | 🟨 | In the prompt; agent config not set yet. [0015](decisions/0015-call-control-tools.md) |
+| Calls | Prompt sent on every call; formal answer to call screeners | 🟨 | Tested with fakes; needs the System prompt override on and a real screened call. [0023](decisions/0023-prompt-override-and-screening.md) |
 | Onboarding | Welcome call: contact method + quiet hours, then reveal | 🟨 | Built and tested with fakes; not tried on a real phone. [0020](decisions/0020-welcome-and-contact-rules.md) |
 | SMS | Inbound SMS LLM agent with sender-scoped tools | 🟨 | Built and tested with fakes ([sms.md](implementation/sms.md)); not tried on a real phone |
 | Wishlist | Add/remove; URL optional; link-only gets generated description | ✅ | By call (extraction) and SMS (tools); link-only described from the URL |
