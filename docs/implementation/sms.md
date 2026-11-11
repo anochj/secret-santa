@@ -9,13 +9,13 @@ Inbound texts, as of 2026-11-10. Outbound SMS from the scheduler and relays will
 3. **Skip** single-word Twilio keywords (STOP, START, HELP and friends). Twilio answers those itself ([decision 0020](../decisions/0020-welcome-and-contact-rules.md)).
 4. **Resolve the sender** from `From` only. An unknown number (not in a non-archived event) gets `UNKNOWN_SENDER_REPLY`, with no LLM and nothing stored against anyone.
 5. **Build context** with `buildCallContext`, the same scoped data a call gets, rendered as text. It's built before the inbound message is stored, so memory doesn't repeat it.
-6. **Limits.** Santa's SMS in the last 24 hours, per person (`SMS_REPLIES_PER_PERSON_PER_DAY`, 200) and overall (`SMS_REPLIES_PER_DAY`, 2,000). At the cap the sender gets `RESTING_REPLY`; it counts too, so the next text gets silence.
+6. **Limits.** Incoming texts from the sender in the last 24 hours, this one included (`SMS_REPLIES_PER_PERSON_PER_DAY`, 200), and from everyone (`SMS_REPLIES_PER_DAY`, 2,000). Each incoming text gets at most one reply, and it's stored before anything awaits, so texts arriving together can't all slip under the cap (counting Santa's replies, stored only after the agent finishes, could). One past the cap gets `RESTING_REPLY`; after that, silence.
 7. **Agent.** `runSmsAgent` loops over `llm.runTools` (job `sms`, at most 6 turns), running tool calls through `runSmsTool`.
 8. **Reply** by REST, stored as a Santa SMS with Twilio's SID. If the agent throws, the sender gets `FALLBACK_REPLY` and the webhook row keeps the error.
 
 ## Tools
 
-`add_wishlist_item`, `remove_wishlist_item` (by position), `set_contact_method`, `set_quiet_hours`. Each runs for the participant bound from the sender's number; arguments have no participant field, and extra fields are ignored. Bad arguments go back to the model as an "Invalid arguments" result rather than failing the turn. Results hold names and positions, never IDs.
+`add_wishlist_item`, `remove_wishlist_item` (by position), `set_contact_method`, `set_quiet_hours`. Each runs for the participant bound from the sender's number; arguments have no participant field, and extra fields are ignored. Bad arguments go back to the model as an "Invalid arguments" result rather than failing the turn. Removal positions refer to the wishlist as it was at the start of the model's turn, so two removals in one turn don't shift each other. Results hold names and positions, never IDs.
 
 Link-only items: the prompt tells the model to write a short description from the link (for example the product name in the URL). It can't open the page.
 
