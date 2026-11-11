@@ -11,6 +11,7 @@ export type EventView = InferResponseType<
   200
 >;
 export type Participant = EventView["participants"][number];
+export type MyPageData = InferResponseType<typeof api.me.$get, 200>;
 
 export type Outcome = { ok: true } | { ok: false; message: string };
 

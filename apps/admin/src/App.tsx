@@ -3,26 +3,34 @@ import { api, type Me } from "./api";
 import { EventPage } from "./pages/EventPage";
 import { EventsPage } from "./pages/EventsPage";
 import { LoginPage } from "./pages/LoginPage";
+import { MyPage } from "./pages/MyPage";
 
-/** `#/events/3` → 3. Hash routing keeps the API serving one static page. */
-function readRoute(): number | null {
-  const match = /^#\/events\/(\d+)/.exec(window.location.hash);
-  return match ? Number(match[1]) : null;
+type Route =
+  | { page: "events" }
+  | { page: "event"; id: number }
+  | { page: "me" };
+
+/** Hash routes (`#/`, `#/events/3`, `#/me`) keep the API serving one static page. */
+function readRoute(): Route {
+  const event = /^#\/events\/(\d+)/.exec(window.location.hash);
+  if (event) return { page: "event", id: Number(event[1]) };
+  if (window.location.hash.startsWith("#/me")) return { page: "me" };
+  return { page: "events" };
 }
 
-function useRoute(): number | null {
-  const [eventId, setEventId] = useState(readRoute);
+function useRoute(): Route {
+  const [route, setRoute] = useState(readRoute);
   useEffect(() => {
-    const onChange = () => setEventId(readRoute());
+    const onChange = () => setRoute(readRoute());
     window.addEventListener("hashchange", onChange);
     return () => window.removeEventListener("hashchange", onChange);
   }, []);
-  return eventId;
+  return route;
 }
 
 export function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
-  const eventId = useRoute();
+  const route = useRoute();
 
   const loadMe = useCallback(async () => {
     const res = await api.auth.me.$get().catch(() => null);
@@ -42,24 +50,35 @@ export function App() {
   if (me === null) return <LoginPage onSignedIn={loadMe} />;
 
   const manages = me.superadmin || me.organizerEventIds.length > 0;
+  // Participants who don't organize only ever see their own page.
+  const page = !manages
+    ? "me"
+    : route.page === "me" && !me.participant
+      ? "events"
+      : route.page;
   return (
     <main className="page">
       <header className="top">
         <a href="#/" className="brand">
           🎅 Secret Santa
         </a>
-        <button type="button" className="link" onClick={logout}>
-          Sign out
-        </button>
+        <nav className="row">
+          {manages && me.participant && (
+            <a href={page === "me" ? "#/" : "#/me"}>
+              {page === "me" ? "Events" : "My Secret Santa"}
+            </a>
+          )}
+          <button type="button" className="link" onClick={logout}>
+            Sign out
+          </button>
+        </nav>
       </header>
-      {!manages ? (
-        <p>
-          Your participant page is coming soon. Santa will call or text you.
-        </p>
-      ) : eventId === null ? (
-        <EventsPage me={me} />
+      {page === "me" ? (
+        <MyPage />
+      ) : route.page === "event" ? (
+        <EventPage eventId={route.id} me={me} />
       ) : (
-        <EventPage eventId={eventId} me={me} />
+        <EventsPage me={me} />
       )}
     </main>
   );
