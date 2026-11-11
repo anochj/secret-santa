@@ -91,7 +91,7 @@ export async function sendRelay(
       now,
     });
     // Sending on a line answers whatever was waiting on it.
-    cancelRelayCalls(tx, input.from, input.to);
+    cancelRelayCalls(tx, input.from, { line: input.to });
 
     insertTopic(tx, {
       participantId: receiverId,
@@ -100,6 +100,7 @@ export async function sendRelay(
       dueAt: now,
       urgency,
       payload: { relayId, channel: "sms", line } satisfies RelayPayload,
+      now,
     });
     const wantsCall =
       receiver.contactPreference === "call" ||
@@ -112,6 +113,7 @@ export async function sendRelay(
         dueAt: new Date(now.getTime() + callDelayMs(urgency)),
         urgency,
         payload: { relayId, channel: "call", line } satisfies RelayPayload,
+        now,
       });
     }
     return listPendingTopics(tx, receiverId).find(
@@ -190,16 +192,28 @@ export function pendingRelayCalls(
   });
 }
 
-/** After a call they've heard every pending relay; or, with `line`, they've answered it. */
+/**
+ * Closes pending relay calls: with `line`, the ones they've just answered;
+ * with `queuedBy`, only those queued by then (the ones a call's context
+ * included); otherwise all of them.
+ */
 export function cancelRelayCalls(
   db: Queryable,
   participantId: number,
-  line?: RelayLine,
-  status: "done" | "canceled" = "canceled",
+  options: {
+    line?: RelayLine;
+    queuedBy?: string;
+    status?: "done" | "canceled";
+  } = {},
 ): void {
   for (const pending of pendingRelayCalls(db, participantId)) {
-    if (line === undefined || pending.line === line) {
-      updateTopic(db, pending.topic.id, { status });
+    if (options.line !== undefined && pending.line !== options.line) continue;
+    if (
+      options.queuedBy !== undefined &&
+      pending.topic.createdAt > options.queuedBy
+    ) {
+      continue;
     }
+    updateTopic(db, pending.topic.id, { status: options.status ?? "canceled" });
   }
 }

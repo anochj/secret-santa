@@ -282,9 +282,14 @@ export async function processPostCall(
         dueAt: plan.callbackAt,
       });
     }
-    // Santa read out any pending relays on this call.
-    if (turns.length > 0)
-      cancelRelayCalls(tx, call.participantId, undefined, "done");
+    // Santa read out the relays that were in this call's context: the ones
+    // queued by the time the call started, not any that arrived during it.
+    if (turns.length > 0 && call.startedAt) {
+      cancelRelayCalls(tx, call.participantId, {
+        queuedBy: call.startedAt,
+        status: "done",
+      });
+    }
     return plan;
   });
 

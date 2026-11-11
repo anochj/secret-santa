@@ -38,6 +38,7 @@ export function findCallByConversationId(
       id: calls.id,
       participantId: calls.participantId,
       summary: calls.summary,
+      startedAt: calls.startedAt,
     })
     .from(calls)
     .where(eq(calls.elevenlabsConversationId, conversationId))

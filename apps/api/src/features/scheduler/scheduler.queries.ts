@@ -23,10 +23,17 @@ export function insertTopic(
     dueAt: Date;
     urgency?: (typeof urgencies)[number];
     payload?: unknown;
+    /** Stamps `created_at` with the caller's clock, when order matters. */
+    now?: Date;
   },
 ): void {
+  const { now, ...values } = input;
   db.insert(scheduledContacts)
-    .values({ ...input, dueAt: input.dueAt.toISOString() })
+    .values({
+      ...values,
+      dueAt: input.dueAt.toISOString(),
+      ...(now ? { createdAt: now.toISOString() } : {}),
+    })
     .onConflictDoNothing()
     .run();
 }

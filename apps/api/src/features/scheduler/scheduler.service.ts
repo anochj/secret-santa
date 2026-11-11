@@ -137,7 +137,7 @@ async function contactParticipant(
         if (t.kind === "callback") updateTopic(tx, t.id, { status: "done" });
       }
       // Santa reads out every pending relay on this call.
-      cancelRelayCalls(tx, participantId, undefined, "done");
+      cancelRelayCalls(tx, participantId, { status: "done" });
       // The call covers the welcome too, even if a callback triggered it.
       if (pendingWelcome && welcomeAction?.action === "call") {
         advanceWelcome(tx, pendingWelcome, now, quiet);
