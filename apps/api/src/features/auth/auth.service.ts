@@ -60,6 +60,9 @@ export async function requestLoginCode(
     now,
   });
   setCodeHash(db, id, await Bun.password.hash(code));
+  // A request that came in after this one may have finished hashing first.
+  // Only the newest code works, so don't text one that's already superseded.
+  if (findLatestCode(db, phone)?.id !== id) return;
   await deps.sms.send({
     to: phone,
     body: `Your Secret Santa sign-in code is ${code}. It expires in 5 minutes.`,

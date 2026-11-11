@@ -11,6 +11,7 @@ import {
 } from "../../db/schema";
 import { createFakeIntegrations, type FakeSms } from "../../integrations/fakes";
 import { createTestDb } from "../../test-utils/db";
+import { insertLoginCode } from "./auth.queries";
 import {
   findViewer,
   type LoginLimits,
@@ -200,6 +201,19 @@ describe("races and superseded codes", () => {
     limits = { perHour: 1, perDay: 1 };
     await Promise.all(Array.from({ length: 8 }, () => request(me.phone)));
     expect(sms.sent).toHaveLength(1);
+  });
+
+  test("a code superseded while it was hashing isn't sent", async () => {
+    const me = addPerson(true);
+    const first = request(me.phone);
+    // A newer request reserves its row while the first is still hashing.
+    insertLoginCode(db, {
+      phone: me.phone,
+      expiresAt: later(5 * 60_000),
+      now,
+    });
+    await first;
+    expect(sms.sent).toHaveLength(0);
   });
 
   test("an older code stays dead after the newest is used", async () => {
