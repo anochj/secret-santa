@@ -1,0 +1,116 @@
+import { describe, expect, test } from "bun:test";
+import type { SimEntry } from "@secret-santa/api/sim";
+import { fitLines, type Line, parseInput, toLine, unread } from "./logic";
+
+const ringing = { conversationId: "sim_1", state: "ringing" as const };
+const live = { conversationId: "sim_1", state: "live" as const };
+
+describe("parseInput", () => {
+  test("plain text is a text, or speech on a live call", () => {
+    expect(parseInput("  add socks ")).toEqual({
+      type: "text",
+      body: "add socks",
+    });
+    expect(parseInput("hi Santa", live)).toEqual({
+      type: "say",
+      conversationId: "sim_1",
+      text: "hi Santa",
+    });
+    expect(parseInput("hi", ringing)?.type).toBe("error");
+    expect(parseInput("   ")).toBeNull();
+  });
+
+  test("/call answers a ringing call, or starts one", () => {
+    expect(parseInput("/call")).toEqual({ type: "call" });
+    expect(parseInput("/call", ringing)).toEqual({
+      type: "answer",
+      conversationId: "sim_1",
+    });
+    expect(parseInput("/call", live)?.type).toBe("error");
+  });
+
+  test("call commands need the right kind of call", () => {
+    expect(parseInput("/answer", ringing)?.type).toBe("answer");
+    expect(parseInput("/answer")?.type).toBe("error");
+    expect(parseInput("/decline", ringing)?.type).toBe("decline");
+    expect(parseInput("/decline", live)?.type).toBe("error");
+    expect(parseInput("/hangup", live)?.type).toBe("hangup");
+    expect(parseInput("/hangup", ringing)?.type).toBe("error");
+  });
+
+  test("other commands", () => {
+    expect(parseInput("/skip")).toEqual({ type: "skip" });
+    expect(parseInput("/QUIT")).toEqual({ type: "quit" });
+    expect(parseInput("/nope")?.type).toBe("error");
+  });
+});
+
+const BOB = "+14165550101";
+function entry(e: Partial<SimEntry> & Pick<SimEntry, "kind">): SimEntry {
+  return {
+    id: crypto.randomUUID(),
+    at: "2026-12-01T18:00:00Z",
+    phone: BOB,
+    ...e,
+  } as SimEntry;
+}
+
+describe("unread", () => {
+  test("counts only what Santa sent to that phone, past what was seen", () => {
+    const log = [
+      entry({ kind: "sms_in", body: "hi" }),
+      entry({ kind: "sms_out", body: "Hello!" }),
+      entry({ kind: "sms_out", body: "Other", phone: "+14165550102" }),
+      entry({ kind: "call_ringing", conversationId: "sim_1" }),
+      entry({
+        kind: "call_turn",
+        conversationId: "sim_1",
+        role: "caller",
+        text: "hey",
+      }),
+    ];
+    expect(unread(log, BOB, 0)).toBe(2);
+    expect(unread(log, BOB, 1)).toBe(1);
+    expect(unread(log, BOB, 5)).toBe(0);
+  });
+});
+
+describe("toLine", () => {
+  test("labels each side", () => {
+    expect(toLine(entry({ kind: "sms_in", body: "hi" }), "Bob")).toMatchObject({
+      who: "Bob (SMS)",
+      tone: "me",
+    });
+    expect(
+      toLine(
+        entry({
+          kind: "call_turn",
+          conversationId: "sim_1",
+          role: "santa",
+          text: "Ho",
+        }),
+        "Bob",
+      ),
+    ).toMatchObject({ who: "  Santa", tone: "santa" });
+  });
+});
+
+describe("fitLines", () => {
+  const line = (text: string): Line => ({
+    id: text,
+    time: "18:00",
+    who: "Santa",
+    text,
+    tone: "santa",
+  });
+
+  test("keeps the newest lines that fit, counting wrapped ones", () => {
+    const lines = [line("one"), line("two"), line("x".repeat(50))];
+    expect(fitLines(lines, 3, 40).map((l) => l.id)).toEqual([
+      "two",
+      "x".repeat(50),
+    ]);
+    expect(fitLines(lines, 10, 40)).toHaveLength(3);
+    expect(fitLines(lines, 0, 40)).toEqual([]);
+  });
+});

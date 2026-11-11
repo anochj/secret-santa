@@ -1,0 +1,19 @@
+{
+  "name": "@secret-santa/sim",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "bun src/index.tsx",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "hono": "^4.13.17",
+    "ink": "8.0.0",
+    "ink-text-input": "6.0.0",
+    "react": "^19.3.1"
+  },
+  "devDependencies": {
+    "@secret-santa/api": "workspace:*",
+    "@types/react": "^19.3.0"
+  }
+}

@@ -8,7 +8,8 @@
   "scripts": {
     "dev": "bun run --filter './apps/*' dev",
     "build": "bun run --filter './apps/*' build",
-    "typecheck": "bun run --filter './apps/*' typecheck"
+    "typecheck": "bun run --filter './apps/*' typecheck",
+    "sim": "bun run --filter @secret-santa/sim start"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.6",

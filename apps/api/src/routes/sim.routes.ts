@@ -107,3 +107,4 @@ export function simRoutes({ db, integrations, limits, state, tick }: SimDeps) {
 }
 
 export type SimAppType = ReturnType<typeof simRoutes>;
+export type { SimEntry } from "../integrations/sim";
