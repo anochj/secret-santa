@@ -334,4 +334,47 @@ describe("sim calls", () => {
     expect(fakes.llm.turnRequests).toEqual([]);
     expect(db.select().from(messages).all()).toEqual([]);
   });
+
+  test("hanging up says so when post-call processing fails", async () => {
+    addParticipant(addEvent(), "Bob", BOB);
+    const started = startSimCall(db, state, BOB, now);
+    if (!started.ok) throw new Error(started.error);
+
+    // No extraction scripted, so the fake model throws.
+    const ended = await hangUpSimCall(
+      db,
+      fakes,
+      state,
+      started.conversationId,
+      now,
+    );
+
+    expect(ended.ok).toBe(false);
+    if (!ended.ok) expect(ended.error).toContain("post-call processing failed");
+    // The call is still over, and its webhook row stays replayable.
+    expect(state.calls.size).toBe(0);
+    expect(
+      db.select().from(webhookEvents).all().at(-1)?.processedAt,
+    ).toBeNull();
+  });
+
+  test("Santa hanging up reports a post-call failure too", async () => {
+    addParticipant(addEvent(), "Bob", BOB);
+    const started = startSimCall(db, state, BOB, now);
+    if (!started.ok) throw new Error(started.error);
+    fakes.llm.turns.push({
+      text: "Bye!",
+      toolCalls: [{ callId: "c1", name: "end_call", arguments: "{}" }],
+    });
+
+    const said = await saySimCall(
+      db,
+      fakes,
+      state,
+      { conversationId: started.conversationId, text: "bye" },
+      now,
+    );
+    expect(said.ok).toBe(false);
+    expect(state.calls.size).toBe(0);
+  });
 });

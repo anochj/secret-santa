@@ -44,4 +44,6 @@ To sign in to the dashboard as a fake, ask for a code with their number. The cod
 - Pairing is one loop, so your real number is always someone's giver and someone's giftee. Both relay directions reach your real phone.
 - Nothing fakes the clock. For quiet hours, set a fake's quiet hours over the current time (by text or call as them), then `/skip`. Retry spacing has unit tests (`scheduler-time.test.ts`).
 - Fake calls are text, and the model is OpenAI rather than the ElevenLabs agent. Test tone, voice tags, screening, voicemail and Tamil on your own phone.
+- If post-call processing fails (say, the extraction model errors), the TUI shows the error. The call is still over, and its `webhook_events` row keeps the error and stays unprocessed, so it can be replayed like any failed webhook.
+- The sim server's idle timeout is 255 seconds (Bun's maximum), because its routes wait for the model.
 - Ink reads a chunk of several characters as a paste, and a pasted line ending in Enter isn't sent. Type the line, or paste it and then press Enter.

@@ -5,6 +5,7 @@ import { isFakePhone, type SimState } from "../../integrations/sim";
 import { receiveCallStart, receivePostCall } from "../calls/calls.service";
 import { findCurrentParticipantIdByPhone } from "../participants/participants.queries";
 import { receiveInboundSms, type SmsLimits } from "../sms/sms.service";
+import { findWebhookError } from "../webhooks/webhooks.queries";
 import { listSimParticipants, makeTopicsDue } from "./sim.queries";
 
 // The fake participants' side of sim mode (decision 0025). Every entry point
@@ -206,7 +207,16 @@ export async function saySimCall(
   if (reply) speak(state, input.conversationId, "agent", reply, now);
 
   const hungUp = turn.toolCalls.some((t) => t.name === END_CALL.name);
-  if (hungUp) await hangUpSimCall(db, deps, state, input.conversationId, now);
+  if (hungUp) {
+    const ended = await hangUpSimCall(
+      db,
+      deps,
+      state,
+      input.conversationId,
+      now,
+    );
+    if (!ended.ok) return ended;
+  }
   return { ok: true, reply, hungUp };
 }
 
@@ -234,5 +244,19 @@ export async function hangUpSimCall(
     }),
     now,
   );
+  // receivePostCall saves a failure on the webhook row rather than throwing,
+  // as a real webhook must still get its 200. The sim says so instead. The
+  // row stays unprocessed, so it can be replayed like any failed webhook.
+  const error = findWebhookError(db, {
+    source: "elevenlabs",
+    kind: "post_call:post_call_transcription",
+    externalId: conversationId,
+  });
+  if (error) {
+    return {
+      ok: false,
+      error: `The call ended, but post-call processing failed: ${error}`,
+    };
+  }
   return { ok: true };
 }
