@@ -1,0 +1,41 @@
+# Scheduler
+
+Start, welcome calls, missed-welcome texts and callbacks, as of 2026-11-10. Decisions [0014](../decisions/0014-smart-scheduler-in-p0.md) and [0020](../decisions/0020-welcome-and-contact-rules.md) set the rules; this note covers how they're built.
+
+## Topics
+
+`scheduled_contacts` holds per-person topics: `welcome`, `callback`, and `relay` (used by the relay branch). Each has a `due_at`, a `status` (`pending`, `done`, `canceled`, `exhausted`), an `urgency`, and `attempts`, which for a welcome is its step in the plan. Dedupe keys: `welcome:participant:<id>`, `callback:call:<callId>`.
+
+- **Start** (`startEvent`, `features/events/events.service.ts`): only from `paired`. Sets the event `active` and queues a welcome for every participant, due now. It has no route yet; that comes with the organizer dashboard and auth.
+- **Callbacks** come from post-call extraction (`callback_at`, Toronto local time). Past times and times more than a month out are dropped.
+
+## The tick
+
+`runSchedulerTick` runs every minute from `index.ts` (`setInterval`, never overlapping). For each participant with a topic due, it makes at most one contact:
+
+1. Archived event: cancel their topics.
+2. Onboarded: their welcome is done.
+3. Inside quiet hours: push the due topics to when quiet hours end. Nothing overrides this, callbacks included.
+4. A due callback, or a welcome whose step is a call, means a call: check the caps, start it with `buildCallContext` (and `language: "ta"` for Tamil speakers), record the outbound `calls` row, mark callbacks done, and advance the welcome. One call covers everything, so a callback also counts as a welcome attempt.
+5. A welcome whose step is an SMS sends it and advances.
+
+A failed call start or SMS keeps the step, records `last_error`, and retries in 30 minutes.
+
+## Welcome plan
+
+`WELCOME_PLAN` in `welcome-plan.ts`: call; call 1 day later; call 2 days later; the "Santa tried calling you" SMS an hour after that; three more calls 2 days apart; then the final SMS, and the topic is `exhausted`. Day gaps land on the next of three Toronto slots (11:00, 15:00, 18:30) at least 2 hours later in the day than the last attempt, rolling to the following day if none is, so each retry is at least the gap later and at a different time of day. Then quiet hours are applied.
+
+We don't detect missed calls. A welcome is simply not done until extraction reports a reveal (`onboarded_at`), so when the next step comes due, the last call is treated as missed.
+
+## Caps
+
+`CALLS_PER_PERSON_PER_DAY` (5) and `CALLS_PER_DAY` (300) count outbound calls in the last 24 hours. A person at their cap is looked at again an hour later; at the instance cap the tick stops and everyone waits for the next one. Outbound `calls.created_at` is stamped with the scheduler's clock so the caps use the same time as the rows they count.
+
+## Time
+
+`toronto-time.ts` converts between UTC and Toronto wall-clock with `Intl`, including DST. `quiet-hours.ts` handles windows that wrap midnight; equal start and end means no quiet hours. Property tests run 1,000 random cases each: no due time is ever inside quiet hours, none comes before its gap, and local times round-trip.
+
+## To check on a real phone
+
+- Whether ElevenLabs also calls our call-start webhook for outbound calls. If it does, that webhook inserts an inbound `calls` row first and the scheduler's outbound insert is skipped (same conversation ID), so the call is logged as inbound and doesn't count toward the caps.
+- That a voicemail ends the call silently and the welcome stays pending.

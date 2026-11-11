@@ -1,6 +1,6 @@
 # Calls
 
-Inbound calls end to end, as of 2026-11-10. Outbound calls (Start, the scheduler) reuse `buildCallContext` and the same post-call path. Payload details are in [integrations.md](integrations.md).
+Calls end to end, as of 2026-11-10. Outbound calls from the scheduler ([scheduler.md](scheduler.md)) reuse `buildCallContext` and the same post-call path. Payload details are in [integrations.md](integrations.md).
 
 ## Flow
 
@@ -30,5 +30,5 @@ Inbound calls end to end, as of 2026-11-10. Outbound calls (Start, the scheduler
 
 ## Not done yet
 
-- Callback requests and relays aren't extracted; they come with the scheduler and relay branches.
+- Callback requests are extracted as `callback_at` and queued as topics ([scheduler.md](scheduler.md)). Relays aren't extracted yet; they come with the relay branch.
 - Not tried on a real phone. Before the rehearsal: paste the prompt, set the agent config above, point both webhooks at the tunnel, and run test calls in English and Tamil, including a voicemail and an injection attempt.

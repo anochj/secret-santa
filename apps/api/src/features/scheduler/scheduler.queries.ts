@@ -1,0 +1,162 @@
+import { and, asc, count, eq, gte, lte } from "drizzle-orm";
+import type { Queryable } from "../../db/client";
+import {
+  calls,
+  events,
+  participants,
+  people,
+  scheduledContacts,
+  type TopicKind,
+  type topicStatuses,
+  type urgencies,
+} from "../../db/schema";
+
+export type Topic = typeof scheduledContacts.$inferSelect;
+
+/** Queues a topic once; the same dedupe key again is a no-op. */
+export function insertTopic(
+  db: Queryable,
+  input: {
+    participantId: number;
+    kind: TopicKind;
+    dedupeKey: string;
+    dueAt: Date;
+    urgency?: (typeof urgencies)[number];
+    payload?: unknown;
+  },
+): void {
+  db.insert(scheduledContacts)
+    .values({ ...input, dueAt: input.dueAt.toISOString() })
+    .onConflictDoNothing()
+    .run();
+}
+
+/** Participants with at least one pending topic due by `now`, most overdue first. */
+export function listDueParticipantIds(db: Queryable, now: Date): number[] {
+  const rows = db
+    .select({ participantId: scheduledContacts.participantId })
+    .from(scheduledContacts)
+    .where(
+      and(
+        eq(scheduledContacts.status, "pending"),
+        lte(scheduledContacts.dueAt, now.toISOString()),
+      ),
+    )
+    .orderBy(asc(scheduledContacts.dueAt))
+    .all();
+  return [...new Set(rows.map((r) => r.participantId))];
+}
+
+export function listPendingTopics(
+  db: Queryable,
+  participantId: number,
+): Topic[] {
+  return db
+    .select()
+    .from(scheduledContacts)
+    .where(
+      and(
+        eq(scheduledContacts.participantId, participantId),
+        eq(scheduledContacts.status, "pending"),
+      ),
+    )
+    .orderBy(asc(scheduledContacts.id))
+    .all();
+}
+
+export function updateTopic(
+  db: Queryable,
+  topicId: number,
+  changes: {
+    status?: (typeof topicStatuses)[number];
+    dueAt?: string;
+    attempts?: number;
+    lastAttemptAt?: string;
+    lastError?: string | null;
+  },
+): void {
+  db.update(scheduledContacts)
+    .set(changes)
+    .where(eq(scheduledContacts.id, topicId))
+    .run();
+}
+
+/** Who to contact and the rules that apply, for one participant. */
+export function findContactTarget(db: Queryable, participantId: number) {
+  return db
+    .select({
+      phone: people.phone,
+      language: people.language,
+      eventName: events.name,
+      eventStatus: events.status,
+      quietHoursStart: participants.quietHoursStart,
+      quietHoursEnd: participants.quietHoursEnd,
+      onboardedAt: participants.onboardedAt,
+    })
+    .from(participants)
+    .innerJoin(people, eq(people.id, participants.personId))
+    .innerJoin(events, eq(events.id, participants.eventId))
+    .where(eq(participants.id, participantId))
+    .get();
+}
+
+/** Outbound calls started since `since`, for one participant or everyone. */
+export function countOutboundCalls(
+  db: Queryable,
+  since: Date,
+  participantId?: number,
+): number {
+  return (
+    db
+      .select({ n: count() })
+      .from(calls)
+      .where(
+        and(
+          eq(calls.direction, "outbound"),
+          gte(calls.createdAt, since.toISOString()),
+          participantId === undefined
+            ? undefined
+            : eq(calls.participantId, participantId),
+        ),
+      )
+      .get()?.n ?? 0
+  );
+}
+
+export function insertOutboundCall(
+  db: Queryable,
+  input: {
+    participantId: number;
+    conversationId: string;
+    callSid: string;
+    scheduledContactId: number;
+    now: Date;
+  },
+): void {
+  db.insert(calls)
+    .values({
+      participantId: input.participantId,
+      direction: "outbound",
+      elevenlabsConversationId: input.conversationId,
+      twilioCallSid: input.callSid,
+      scheduledContactId: input.scheduledContactId,
+      startedAt: input.now.toISOString(),
+      // Stamped by the scheduler, so the daily caps use the same clock.
+      createdAt: input.now.toISOString(),
+    })
+    .onConflictDoNothing()
+    .run();
+}
+
+/** An event's participants, for queuing their welcomes at Start. */
+export function listEventParticipantIds(
+  db: Queryable,
+  eventId: number,
+): number[] {
+  return db
+    .select({ id: participants.id })
+    .from(participants)
+    .where(eq(participants.eventId, eventId))
+    .all()
+    .map((r) => r.id);
+}

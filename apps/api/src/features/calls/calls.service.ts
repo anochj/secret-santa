@@ -14,6 +14,7 @@ import {
   findSpokenName,
   updatePreferences,
 } from "../participants/participants.queries";
+import { insertTopic } from "../scheduler/scheduler.queries";
 import {
   markWebhookFailed,
   markWebhookProcessed,
@@ -236,6 +237,7 @@ export async function processPostCall(
     name: "call_extraction",
     instructions: extractionPrompt,
     input: buildExtractionInput({
+      now,
       language: profile.language,
       wishlist,
       contactPreference: profile.contactPreference,
@@ -260,6 +262,15 @@ export async function processPostCall(
     updateCall(tx, call.id, {
       summary: plan.callSummary || "Call with Santa.",
     });
+    if (plan.callbackAt) {
+      // Quiet hours still win; the scheduler holds it until they end.
+      insertTopic(tx, {
+        participantId: call.participantId,
+        kind: "callback",
+        dedupeKey: `callback:call:${call.id}`,
+        dueAt: plan.callbackAt,
+      });
+    }
   });
 }
 
