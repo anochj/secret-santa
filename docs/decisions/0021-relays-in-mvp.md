@@ -11,7 +11,7 @@ Givers and receivers need to ask each other questions ("what's your shirt size?"
 
 **Sending.**
 - SMS: the agent gets two tools scoped to the sender, `message_my_giftee` and `message_my_santa` (named for answers as well as questions).
-- Calls: post-call extraction outputs relay messages. Santa can say "I'll pass that along" but can't confirm during the call ([decision 0015](0015-call-control-tools.md)).
+- Calls: post-call extraction outputs relay messages. Santa says it'll pass the message along; it goes out after the call ([decision 0015](0015-call-control-tools.md)).
 - The agent or extraction paraphrases the message down to the information needed ("Your Secret Santa wants to know your shirt size"), with no names, and in English. There's no separate paraphrase step and no "send this?" confirmation.
 - It also sets `urgency` (`low`, `medium`, `high`) from the wording: "quickly, I'm at the mall" is high, "ask their size" with weeks to go is low. Code takes the higher of that and the deadline urgency.
 - Code rejects a relay whose text contains the sender's name or pronunciation alias, and the SMS agent rewrites it. A relay from a call can't be rewritten, so code replaces the name with "someone" instead.

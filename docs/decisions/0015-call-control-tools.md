@@ -16,4 +16,4 @@ ElevenLabs' built-in call-control tools are allowed, named one by one in the age
 - Twilio answering machine detection. Not needed for now: the agent's own detection works on the greeting, and a missed welcome stays pending anyway because success means onboarded.
 
 ## Consequences
-Santa can't confirm a write during the call ("I've added that"); it can only say it'll be noted. Extraction quality matters, so it's tested for scoping and raw payloads are kept for replay. Context must be complete at call start. Any new built-in tool has to be added to this record by name.
+Writes land only after the call. Since [decision 0024](0024-prompt-sections-and-tone.md), Santa still talks as if each change is made when it's asked for ("Done, it's on your list"), so a failed extraction would leave the caller thinking it went through. The confirmation SMS (P1) is what catches that. Extraction quality matters, so it's tested for scoping and raw payloads are kept for replay. Context must be complete at call start. Any new built-in tool has to be added to this record by name.
