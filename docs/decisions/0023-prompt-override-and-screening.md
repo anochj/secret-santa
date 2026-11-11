@@ -1,7 +1,7 @@
 # 0023. Send Santa's prompt on every call, and answer call screeners formally
 
 - Date: 2026-11-11
-- Status: Accepted
+- Status: Accepted. Amended by [0024](0024-prompt-sections-and-tone.md).
 
 ## Context
 Santa's system prompt lived in `santa-voice.md` but only took effect once someone pasted it into the ElevenLabs dashboard, so the reviewed file and the live agent could drift apart. ElevenLabs accepts `conversation_config_override.agent.prompt.prompt` from the call-start webhook and in an outbound call's `conversation_initiation_client_data`. Overriding the prompt text leaves the agent's tools and LLM as configured. The docs don't say whether `{{variables}}` inside an overridden prompt get filled in; their examples build the text in code.

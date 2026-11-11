@@ -14,30 +14,88 @@ const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
  * Nullable rather than optional, for OpenAI's strict structured outputs.
  */
 export const extractionSchema = z.object({
-  wishlist_add: z.array(
-    z.object({
-      description: z.string().min(1),
-      url: z.string().nullable(),
-    }),
-  ),
+  wishlist_add: z
+    .array(
+      z.object({
+        description: z
+          .string()
+          .min(1)
+          .describe("Short, plain English, even if the call was in Tamil."),
+        url: z
+          .string()
+          .nullable()
+          .describe(
+            "Only if the caller spelled out a real web address, otherwise null.",
+          ),
+      }),
+    )
+    .describe(
+      "Gifts the caller asked to add to their own wishlist, one per item. Not things already on their list, things they only mused about, or gifts they plan to buy for someone else.",
+    ),
   /** Positions in the numbered wishlist the LLM was shown, not IDs. */
-  wishlist_remove: z.array(z.number().int()),
-  contact_method: z.enum(contactPreferences).nullable(),
-  quiet_hours: z.object({ start: hhmm, end: hhmm }).nullable(),
+  wishlist_remove: z
+    .array(z.number().int())
+    .describe(
+      "Numbers from the current wishlist of items the caller clearly asked to remove.",
+    ),
+  contact_method: z
+    .enum(contactPreferences)
+    .nullable()
+    .describe(
+      "Only if the caller said how Santa should reach them: call, sms, or important_only (texts, calls only for important things). Otherwise null.",
+    ),
+  quiet_hours: z
+    .object({ start: hhmm, end: hhmm })
+    .nullable()
+    .describe(
+      "Only if the caller said when Santa shouldn't contact them, as 24-hour Toronto HH:MM (9pm to 9am is 21:00 to 09:00). Otherwise null.",
+    ),
   /** Santa told them who they're buying for, after the name and privacy checks. */
-  revealed: z.boolean(),
+  revealed: z
+    .boolean()
+    .describe(
+      "True only if Santa actually told the caller who they're buying for during this call.",
+    ),
   /** When they asked Santa to call back: Toronto `YYYY-MM-DDTHH:MM`. */
-  callback_at: z.string().nullable(),
+  callback_at: z
+    .string()
+    .nullable()
+    .describe(
+      "If the caller asked Santa to call back ('call me at 7', 'in a couple of days'), or agreed to a time Santa offered, the earliest time that fits, as Toronto local YYYY-MM-DDTHH:MM, worked out from when the call ended. A day with no time means 18:00 that day. Otherwise null.",
+    ),
   /** Anonymous messages to pass on, by line from the caller's side (decision 0021). */
-  relays: z.array(
-    z.object({
-      to: z.enum(relayLines),
-      message: z.string().min(1),
-      urgency: z.enum(urgencies),
-    }),
-  ),
-  call_summary: z.string(),
-  rolling_summary: z.string(),
+  relays: z
+    .array(
+      z.object({
+        to: z
+          .enum(relayLines)
+          .describe(
+            "my_giftee for the person they're buying for, my_santa for their own Secret Santa.",
+          ),
+        message: z
+          .string()
+          .min(1)
+          .describe(
+            "Just the content, in short English, with no names ('What's your shirt size?', 'Size M, and I love blue').",
+          ),
+        urgency: z
+          .enum(urgencies)
+          .describe(
+            "high if they need an answer within hours ('I'm at the mall'), low if there's no rush, otherwise medium.",
+          ),
+      }),
+    )
+    .describe("Anonymous messages the caller asked Santa to pass on."),
+  call_summary: z
+    .string()
+    .describe(
+      "One or two English sentences on what happened this call, from Santa's side ('They added…'). Include anything Santa promised to follow up on.",
+    ),
+  rolling_summary: z
+    .string()
+    .describe(
+      "The old summary updated with this call, in English, at most about 120 words. Keep what still matters (preferences, open questions, how they like to be spoken to), drop what's stale, and don't list wishlist items.",
+    ),
 });
 
 export type Extraction = z.infer<typeof extractionSchema>;

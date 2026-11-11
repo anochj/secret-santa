@@ -139,7 +139,10 @@ describe("receiveCallStart", () => {
     expect(vars.recipient_name).toBe("");
     const agent = response.conversation_config_override.agent;
     expect(agent.language).toBeUndefined();
-    expect(agent.prompt.prompt).toContain("- Name: Pree-ya");
+    expect(agent.prompt.prompt).toContain("on the phone with Pree-ya");
+    expect(agent.prompt.prompt).toContain("Pree-ya called you");
+    expect(vars.call_direction).toBe("inbound");
+    expect(vars.call_reasons).toBe("");
     expect(agent.prompt.prompt).not.toContain("{{");
 
     const call = db.select().from(calls).get();
@@ -156,7 +159,7 @@ describe("receiveCallStart", () => {
       const response = callStart(phone, `conv_${phone}`);
       expect(
         response.conversation_config_override.agent.prompt.prompt,
-      ).toContain('If known is "no"');
+      ).toContain("isn't on Santa's list");
       const vars = response.dynamic_variables;
       expect(Object.keys(vars).sort()).toEqual([...callVariableNames].sort());
       expect(vars.known).toBe("no");
@@ -184,6 +187,7 @@ describe("receiveCallStart", () => {
     expect(vars.recipient_name).toBe("Chitra");
     expect(vars.recipient_wishlist).toBe("1. Hiking socks");
     expect(vars.needs_welcome).toBe("yes");
+    expect(vars.first_message).toContain("Perfect timing");
   });
 
   test("nothing in a caller's context reveals who has them", () => {

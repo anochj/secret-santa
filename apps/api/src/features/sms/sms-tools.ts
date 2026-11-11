@@ -35,17 +35,17 @@ type ToolName = keyof typeof toolSchemas;
 
 const descriptions: Record<ToolName, string> = {
   add_wishlist_item:
-    "Add one gift to the sender's own wishlist. If they only sent a link, write a short description from the link.",
+    "Add one gift to the sender's own wishlist. Call once per item. description is short and plain; if they only sent a link, write it from the link itself (e.g. a product name in the address). url only if they sent a real link, otherwise null.",
   remove_wishlist_item:
     "Remove one item from the sender's own wishlist, by its number in their list.",
   set_contact_method:
     "Set how Santa contacts the sender: call, sms, or important_only (texts, calls only when important).",
   set_quiet_hours:
-    "Set the sender's quiet hours as 24-hour Toronto times, e.g. 21:00 to 09:00.",
+    "Set when Santa must not contact the sender, as 24-hour Toronto times, e.g. 9pm to 9am is 21:00 to 09:00.",
   message_my_giftee:
-    "Anonymously pass a question or answer to the person the sender is buying for. Write just the content, short and with no names. Urgency: high if they need an answer within hours, low if there's no rush.",
+    'Anonymously pass a question or answer to the person the sender is buying for. message is just the content, short and with no names ("What\'s your shirt size?"). urgency: high if they need an answer within hours ("I\'m at the mall right now"), low if there\'s no rush, otherwise medium.',
   message_my_santa:
-    "Anonymously pass a question or answer to the sender's own Secret Santa (who is secret). Write just the content, short and with no names. Urgency as for message_my_giftee.",
+    "Anonymously pass a question or answer to the sender's own Secret Santa (who is secret). message is just the content, short and with no names (\"Size M\"). urgency: high if they need an answer within hours, low if there's no rush, otherwise medium.",
 };
 
 export const smsToolDefinitions: LlmTool[] = Object.entries(toolSchemas).map(

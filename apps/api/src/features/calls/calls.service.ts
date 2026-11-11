@@ -34,6 +34,7 @@ import {
 } from "../wishlist/wishlist.queries";
 import {
   buildCallVariables,
+  type CallSituation,
   type CallVariables,
   unknownCallerVariables,
 } from "./call-context";
@@ -53,12 +54,15 @@ import { renderSantaPrompt } from "./santa-prompt";
 
 /**
  * A participant's own call context: their data, and their recipient only
- * once the event is active (decisions 0001, 0012). Used for inbound calls
- * now and outbound calls later.
+ * once the event is active (decisions 0001, 0012). SMS uses it too and
+ * ignores the call fields, hence the inbound default.
  */
 export function buildCallContext(
   db: Queryable,
   participantId: number,
+  call: CallSituation = { direction: "inbound" },
+  /** 0 to 1, picks the opening line. */
+  variety = Math.random(),
 ): CallVariables {
   const profile = findParticipantProfile(db, participantId);
   if (!profile) return unknownCallerVariables();
@@ -76,6 +80,8 @@ export function buildCallContext(
 
   return buildCallVariables({
     profile,
+    call,
+    variety,
     myWishlist: listWishlist(db, participantId).map(describe),
     recipient,
     relayNews: pendingRelayCalls(db, participantId).map((r) => ({
@@ -84,6 +90,11 @@ export function buildCallContext(
     })),
     memory: renderMemory(profile.summary, listRecentEntries(db, participantId)),
   });
+}
+
+function varietyFrom(conversationId: string): number {
+  const hash = createHash("sha256").update(conversationId).digest();
+  return hash.readUInt32BE(0) / 2 ** 32;
 }
 
 function describe(item: { description: string; url: string | null }) {
@@ -158,7 +169,15 @@ export function receiveCallStart(
       callSid: payload.call_sid ?? null,
       now,
     });
-    return callStartResponse(buildCallContext(tx, participantId));
+    return callStartResponse(
+      buildCallContext(
+        tx,
+        participantId,
+        { direction: "inbound" },
+        // From the conversation, so a retried webhook gets the same line.
+        varietyFrom(payload.conversation_id),
+      ),
+    );
   });
   markWebhookProcessed(db, saved.id);
   return response;

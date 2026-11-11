@@ -9,6 +9,8 @@ const NOT_DECIDED = "not decided yet";
  */
 export const callVariableNames = [
   "known",
+  "call_direction",
+  "call_reasons",
   "first_message",
   "name",
   "language",
@@ -43,8 +45,16 @@ export function unknownCallerVariables(): CallVariables {
   return { ...empty, known: "no", first_message: UNKNOWN_CALLER_LINE };
 }
 
+/** Who placed the call, and for Santa's own calls, whether they asked for it. */
+export type CallSituation =
+  | { direction: "inbound" }
+  | { direction: "outbound"; callbackRequested: boolean };
+
 export type CallContextInput = {
   profile: ParticipantProfile;
+  call: CallSituation;
+  /** 0 to 1, picks among the opening lines so they don't repeat every call. */
+  variety: number;
   myWishlist: string[];
   /** Only when the event is active and the caller has a recipient. */
   recipient: { spokenName: string; wishlist: string[] } | null;
@@ -55,11 +65,28 @@ export type CallContextInput = {
 
 /** Pure: shapes a known caller's own data into the agent's variables. */
 export function buildCallVariables(input: CallContextInput): CallVariables {
-  const { profile, recipient } = input;
+  const { profile, recipient, call } = input;
   const { event } = profile;
+  const needsWelcome = recipient !== null && !profile.onboardedAt;
   return {
     known: "yes",
-    first_message: greeting(profile.spokenName, profile.language),
+    call_direction: call.direction,
+    call_reasons:
+      call.direction === "outbound"
+        ? callReasons({
+            needsWelcome,
+            callbackRequested: call.callbackRequested,
+            hasRelays: input.relayNews.length > 0,
+          })
+        : "",
+    first_message: openingLine({
+      name: profile.spokenName,
+      eventName: event.name,
+      language: profile.language,
+      direction: call.direction,
+      needsWelcome,
+      variety: input.variety,
+    }),
     name: profile.spokenName,
     language: profile.language === "ta" ? "Tamil" : "English",
     event_name: event.name,
@@ -78,7 +105,7 @@ export function buildCallVariables(input: CallContextInput): CallVariables {
     my_wishlist: formatList(input.myWishlist),
     contact_method: profile.contactPreference ?? "not set",
     quiet_hours: `${profile.quietHoursStart} to ${profile.quietHoursEnd}`,
-    needs_welcome: recipient && !profile.onboardedAt ? "yes" : "no",
+    needs_welcome: needsWelcome ? "yes" : "no",
     relay_news:
       input.relayNews.length === 0
         ? "none"
@@ -92,11 +119,55 @@ export function buildCallVariables(input: CallContextInput): CallVariables {
   };
 }
 
-function greeting(name: string, language: "en" | "ta"): string {
-  // Tamil line to be checked by Anoch for Eelam phrasing (decision 0013).
-  return language === "ta"
-    ? `ஹோ ஹோ ஹோ! வணக்கம் ${name}, நான் தான் சாண்டா!`
-    : `Ho ho ho! Hi ${name}, it's Santa!`;
+function callReasons(input: {
+  needsWelcome: boolean;
+  callbackRequested: boolean;
+  hasRelays: boolean;
+}): string {
+  const reasons = [
+    input.needsWelcome &&
+      "- To welcome them and tell them who they're buying for.",
+    input.callbackRequested &&
+      "- They asked Santa to call back around now. What you remember may say why.",
+    input.hasRelays && "- You have a message to pass on.",
+  ].filter((reason) => reason !== false);
+  return reasons.length > 0 ? reasons.join("\n") : "- To check in.";
+}
+
+/**
+ * Spoken by the agent before the LLM says anything, so code picks it per
+ * situation. Santa's own calls start calmly, since a call screener may hear
+ * them first (decision 0023).
+ */
+function openingLine(input: {
+  name: string;
+  eventName: string;
+  language: "en" | "ta";
+  direction: CallSituation["direction"];
+  needsWelcome: boolean;
+  variety: number;
+}): string {
+  const { name, eventName } = input;
+  // Tamil lines to be written by Anoch for Eelam phrasing (decision 0013).
+  if (input.language === "ta") return `வணக்கம் ${name}, நான் தான் சாண்டா!`;
+  if (input.direction === "outbound") {
+    return input.needsWelcome
+      ? `Hi, it's Santa, calling for ${name} about the ${eventName} Secret Santa. Is that you?`
+      : `Hi ${name}, it's Santa. Got a minute?`;
+  }
+  if (input.needsWelcome) {
+    return `Hi ${name}, it's Santa. Perfect timing, I've been wanting to talk to you about the ${eventName} Secret Santa.`;
+  }
+  const lines = [
+    `Hey ${name}, it's Santa. What can I do for you?`,
+    `Hi ${name}, Santa here. What's up?`,
+    `Ho ho, ${name}! Good to hear from you.`,
+  ];
+  const index = Math.min(
+    Math.floor(input.variety * lines.length),
+    lines.length - 1,
+  );
+  return lines[index] as string;
 }
 
 function formatList(items: string[]): string {

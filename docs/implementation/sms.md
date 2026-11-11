@@ -17,7 +17,7 @@ Inbound texts, as of 2026-11-10. Outbound SMS from the scheduler and relays will
 
 `add_wishlist_item`, `remove_wishlist_item` (by position), `set_contact_method`, `set_quiet_hours`. Each runs for the participant bound from the sender's number; arguments have no participant field, and extra fields are ignored. Bad arguments go back to the model as an "Invalid arguments" result rather than failing the turn. Removal positions refer to the wishlist as it was at the start of the model's turn, so two removals in one turn don't shift each other. Results hold names and positions, never IDs.
 
-Link-only items: the prompt tells the model to write a short description from the link (for example the product name in the URL). It can't open the page.
+Link-only items: the `add_wishlist_item` description tells the model to write a short description from the link (for example the product name in the URL). It can't open the page.
 
 ## Secrecy
 
