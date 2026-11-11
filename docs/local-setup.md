@@ -20,7 +20,7 @@ Twilio and ElevenLabs reach the app through a public HTTPS URL, and Twilio signa
 cloudflared tunnel --url http://localhost:3000
 ```
 
-It prints a `https://<random>.trycloudflare.com` address. Keep it running. A quick tunnel gets a new address every time it starts, which means repeating steps 3 to 5's webhook URLs and the env var each time; a [named tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/get-started/) on your own domain keeps one address.
+It prints a `https://<random>.trycloudflare.com` address. Keep it running. A quick tunnel gets a new address every time it starts, so each time you have to update `PUBLIC_BASE_URL` and the webhook URLs in steps 3 and 4. A [named tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/get-started/) on your own domain keeps one address.
 
 ## 2. Create the env file
 
