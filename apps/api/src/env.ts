@@ -36,6 +36,9 @@ const envSchema = z.object({
     .positive()
     .default(200),
   SMS_REPLIES_PER_DAY: z.coerce.number().int().positive().default(2000),
+  // Outbound calls per rolling 24 hours (decision 0020).
+  CALLS_PER_PERSON_PER_DAY: z.coerce.number().int().positive().default(5),
+  CALLS_PER_DAY: z.coerce.number().int().positive().default(300),
 });
 
 export type Env = z.infer<typeof envSchema>;

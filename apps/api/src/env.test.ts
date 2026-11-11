@@ -24,6 +24,8 @@ describe("parseEnv", () => {
     expect(env.LLM_MODEL_EXTRACTION).toBe("gpt-6-luna");
     expect(env.SMS_REPLIES_PER_PERSON_PER_DAY).toBe(200);
     expect(env.SMS_REPLIES_PER_DAY).toBe(2000);
+    expect(env.CALLS_PER_PERSON_PER_DAY).toBe(5);
+    expect(env.CALLS_PER_DAY).toBe(300);
     expect(parseEnv({ ...valid, PORT: "8080" }).PORT).toBe(8080);
   });
 
