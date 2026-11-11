@@ -132,6 +132,7 @@ describe("runSchedulerTick", () => {
     const toBala = fakes.voice.calls.find((c) => c.to === bala.phone);
     expect(toBala?.dynamicVariables.recipient_name).toBe("Chitra");
     expect(toBala?.dynamicVariables.needs_welcome).toBe("yes");
+    expect(toBala?.prompt).toContain("they're buying for: Chitra");
     expect(JSON.stringify(toBala)).not.toContain("Asha");
     expect(fakes.voice.calls.find((c) => c.to === chitra.phone)?.language).toBe(
       "ta",
@@ -223,6 +224,7 @@ describe("runSchedulerTick", () => {
       expect.stringContaining("Santa tried calling you about Family Christmas"),
       FINAL_WELCOME_SMS,
     ]);
+    expect(fakes.sms.sent[0]?.body).toContain("Save it as Santa");
     // Neither SMS gives away the pairing.
     expect(fakes.sms.sent.some((s) => s.body.includes("Chitra"))).toBe(false);
 

@@ -16,7 +16,7 @@ The MVP is done when a rehearsal on real phones passes: you plus 2 or 3 testers,
   - System prompt: paste `apps/api/src/agents/prompts/santa-voice.md`. First message: `{{first_message}}`.
   - System tools `end_call` and `voicemail_detection` (empty voicemail message).
   - Maximum conversation duration 900 seconds.
-  - Security tab: allow the language override, for Tamil.
+  - Security tab: allow the System prompt override (every call) and the language override (Tamil).
   - Call-start webhook: `<PUBLIC_BASE_URL>/webhooks/elevenlabs/call-start`, with a custom header `x-santa-secret: <ELEVENLABS_CALL_START_SECRET>`.
   - Post-call webhook: `<PUBLIC_BASE_URL>/webhooks/elevenlabs/post-call`, HMAC secret `ELEVENLABS_WEBHOOK_SECRET`.
 - Check the Tamil greeting in `apps/api/src/features/calls/call-context.ts` for Eelam phrasing.
@@ -30,6 +30,7 @@ The MVP is done when a rehearsal on real phones passes: you plus 2 or 3 testers,
 | Each tester texts Santa before Start | Wishlist items land; "who do I have?" says pairings aren't out |
 | Run pairing, then Start | Everyone gets a welcome call within quiet hours |
 | A tester lets it go to voicemail | Santa hangs up silently; the retry comes the next day at another time |
+| A tester with screening on (iPhone "Ask Reason for Calling", Pixel Call Screen) and Santa not in Contacts | Santa answers the screener formally in English with no secrets, doesn't hang up, and is Santa again once they pick up |
 | A tester answers | Santa asks contact method and quiet hours, checks privacy, then reveals; the dashboard shows them as welcomed |
 | A tester says "call me back at <time>" | Santa calls back then (outside quiet hours) |
 | Texts and calls that add or remove items | The participant page and Santa both reflect them |

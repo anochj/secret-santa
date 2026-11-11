@@ -20,15 +20,17 @@ Calls end to end, as of 2026-11-10. Outbound calls from the scheduler ([schedule
 - **A reveal** sets `onboarded_at` only if the event is active and the caller has a recipient ([decision 0020](../decisions/0020-welcome-and-contact-rules.md)).
 - **Memory** is the rolling summary plus the last 20 entries, where a call is one entry: its summary ([decision 0022](../decisions/0022-agent-context-window.md)). Calls not yet summarised are left out.
 - **Names** are spoken as `COALESCE(pronunciation, name)`, for the caller and their recipient.
-- **Tamil** callers get `conversation_config_override.agent.language = "ta"`. The agent's Security tab must allow the language override, or ElevenLabs rejects it. The Tamil greeting in `call-context.ts` needs checking for Eelam phrasing.
+- **The prompt** goes out on every call as `conversation_config_override.agent.prompt.prompt`, rendered by `renderSantaPrompt` (`santa-prompt.ts`) with the call's variables filled in and the reviewer comment stripped ([decision 0023](../decisions/0023-prompt-override-and-screening.md)). Outbound calls send the same override through `voice.startCall`. The Security tab must allow the System prompt override, or ElevenLabs rejects the call.
+- **Call screening** (iPhone, Pixel) only hits Santa's outbound calls. The prompt tells Santa a screener isn't voicemail and to answer it formally in English with no secrets, since its transcript shows on the screen.
+- **Tamil** callers also get `conversation_config_override.agent.language = "ta"`. The agent's Security tab must allow the language override, or ElevenLabs rejects it. The Tamil greeting in `call-context.ts` needs checking for Eelam phrasing.
 
 ## Prompts
 
-- `apps/api/src/agents/prompts/santa-voice.md`: the agent's system prompt. Paste it into the ElevenLabs agent, with first message `{{first_message}}`, tools `end_call` and `voicemail_detection` (empty message) and a 900-second limit.
+- `apps/api/src/agents/prompts/santa-voice.md`: the agent's system prompt, sent on every call. Also paste it into the ElevenLabs agent for dashboard previews, with first message `{{first_message}}`, tools `end_call` and `voicemail_detection` (empty message) and a 900-second limit.
 - `apps/api/src/agents/prompts/call-extraction.md`: extraction instructions, imported as text. Schemas must use `.nullable()` for OpenAI strict mode.
 - `.md` imports are declared in `apps/api/src/text-imports.d.ts`, which `apps/admin/tsconfig.json` also includes because `AppType` reaches the API source.
 
 ## Not done yet
 
 - Callback requests are extracted as `callback_at` and queued as topics ([scheduler.md](scheduler.md)). Relays aren't extracted yet; they come with the relay branch.
-- Not tried on a real phone. Before the rehearsal: paste the prompt, set the agent config above, point both webhooks at the tunnel, and run test calls in English and Tamil, including a voicemail and an injection attempt.
+- Not tried on a real phone. Before the rehearsal: paste the prompt, set the agent config above, point both webhooks at the tunnel, and run test calls in English and Tamil, including a voicemail, a screened call (iPhone "Ask Reason for Calling", Pixel Call Screen) and an injection attempt.

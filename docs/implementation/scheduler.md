@@ -23,7 +23,7 @@ A failed call start or SMS keeps the step, records `last_error`, and retries in 
 
 ## Welcome plan
 
-`WELCOME_PLAN` in `welcome-plan.ts`: call; call 1 day later; call 2 days later; the "Santa tried calling you" SMS an hour after that; three more calls 2 days apart; then the final SMS, and the topic is `exhausted`. Day gaps land on the next of three Toronto slots (11:00, 15:00, 18:30) at least 2 hours later in the day than the last attempt, rolling to the following day if none is, so each retry is at least the gap later and at a different time of day. Then quiet hours are applied.
+`WELCOME_PLAN` in `welcome-plan.ts`: call; call 1 day later; call 2 days later; the "Santa tried calling you" SMS an hour after that, which also asks them to save the number as Santa so screening lets later calls through ([decision 0023](../decisions/0023-prompt-override-and-screening.md)); three more calls 2 days apart; then the final SMS, and the topic is `exhausted`. Day gaps land on the next of three Toronto slots (11:00, 15:00, 18:30) at least 2 hours later in the day than the last attempt, rolling to the following day if none is, so each retry is at least the gap later and at a different time of day. Then quiet hours are applied.
 
 We don't detect missed calls. A welcome is simply not done until extraction reports a reveal (`onboarded_at`), so when the next step comes due, the last call is treated as missed.
 

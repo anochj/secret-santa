@@ -49,6 +49,7 @@ import {
   extractionSchema,
   planExtraction,
 } from "./extraction";
+import { renderSantaPrompt } from "./santa-prompt";
 
 /**
  * A participant's own call context: their data, and their recipient only
@@ -98,8 +99,27 @@ const callStartPayload = z.object({
 export type CallStartResponse = {
   type: "conversation_initiation_client_data";
   dynamic_variables: CallVariables;
-  conversation_config_override?: { agent: { language: "ta" } };
+  conversation_config_override: {
+    agent: { prompt: { prompt: string }; language?: "ta" };
+  };
 };
+
+/**
+ * Every call carries the rendered Santa prompt, and Tamil speakers also get
+ * the language override. Both need their Security-tab toggles on.
+ */
+function callStartResponse(variables: CallVariables): CallStartResponse {
+  return {
+    type: "conversation_initiation_client_data",
+    dynamic_variables: variables,
+    conversation_config_override: {
+      agent: {
+        prompt: { prompt: renderSantaPrompt(variables) },
+        ...(variables.language === "Tamil" ? { language: "ta" } : {}),
+      },
+    },
+  };
+}
 
 /**
  * ElevenLabs' call-start webhook for inbound calls. The caller is resolved
@@ -130,10 +150,7 @@ export function receiveCallStart(
       payload.caller_id,
     );
     if (participantId === undefined) {
-      return {
-        type: "conversation_initiation_client_data",
-        dynamic_variables: unknownCallerVariables(),
-      };
+      return callStartResponse(unknownCallerVariables());
     }
     insertInboundCall(tx, {
       participantId,
@@ -141,14 +158,7 @@ export function receiveCallStart(
       callSid: payload.call_sid ?? null,
       now,
     });
-    const variables = buildCallContext(tx, participantId);
-    return {
-      type: "conversation_initiation_client_data",
-      dynamic_variables: variables,
-      ...(variables.language === "Tamil"
-        ? { conversation_config_override: { agent: { language: "ta" } } }
-        : {}),
-    };
+    return callStartResponse(buildCallContext(tx, participantId));
   });
   markWebhookProcessed(db, saved.id);
   return response;

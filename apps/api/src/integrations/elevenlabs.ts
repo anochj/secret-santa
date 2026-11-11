@@ -21,7 +21,7 @@ export function createElevenLabsVoice(config: {
 }): Voice {
   const doFetch = config.fetch ?? fetch;
   return {
-    async startCall({ to, dynamicVariables, language }) {
+    async startCall({ to, dynamicVariables, prompt, language }) {
       const response = await doFetch(OUTBOUND_CALL_URL, {
         method: "POST",
         headers: {
@@ -34,9 +34,9 @@ export function createElevenLabsVoice(config: {
           to_number: to,
           conversation_initiation_client_data: {
             dynamic_variables: dynamicVariables,
-            ...(language
-              ? { conversation_config_override: { agent: { language } } }
-              : {}),
+            conversation_config_override: {
+              agent: { prompt: { prompt }, ...(language ? { language } : {}) },
+            },
           },
         }),
       });
