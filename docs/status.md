@@ -30,7 +30,7 @@ Build order: integrations → inbound calls (English and Tamil) → SMS agent �
 | Wishlist | Add/remove; URL optional; link-only gets generated description | ✅ | By call (extraction) and SMS (tools); link-only described from the URL |
 | Pairing | One-loop random pairing with all constraints and clear failure | 🟨 | Algorithm and service done ([0016](decisions/0016-pairing-one-loop-backtracking.md), [pairing.md](implementation/pairing.md)); route waits on auth |
 | Pairing | Start: unlock pairings, begin welcome calls | 🟨 | `startEvent` done ([scheduler.md](implementation/scheduler.md)); route waits on auth. [0012](decisions/0012-event-lifecycle.md) |
-| Relay | Anonymous giver ↔ receiver questions by SMS and call | ⬜ | [0021](decisions/0021-relays-in-mvp.md) |
+| Relay | Anonymous giver ↔ receiver questions by SMS and call | 🟨 | Built and tested with fakes ([relays.md](implementation/relays.md)); not tried on a real phone. [0021](decisions/0021-relays-in-mvp.md) |
 | Auth | SMS one-time code login for every role | ⬜ | [0018](decisions/0018-shared-instance-roles.md) |
 | Dashboard | Superadmin: events, organizers, everything but pairings and message contents | ⬜ | Needs `event_organizers` |
 | Dashboard | Organizer: own events, participants by phone, exclusions, pairing, Start, progress | ⬜ | |

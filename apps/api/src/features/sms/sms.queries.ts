@@ -1,6 +1,6 @@
 import { and, count, eq, gte } from "drizzle-orm";
 import type { Queryable } from "../../db/client";
-import { messages } from "../../db/schema";
+import { messages, type RelayLine } from "../../db/schema";
 
 /** Inserts one SMS row. A retried webhook's SID is a no-op; returns false then. */
 export function insertSms(
@@ -10,6 +10,7 @@ export function insertSms(
     sender: "participant" | "santa";
     body: string;
     smsSid: string | null;
+    relayLine?: RelayLine;
     /** Stamped by the caller, so daily limits use the same clock. */
     now: Date;
   },

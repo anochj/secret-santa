@@ -49,6 +49,10 @@ export const calls = sqliteTable(
 );
 
 export const messageChannels = ["sms", "call"] as const;
+
+/** Which anonymous line a relay row belongs to, from this participant's side (decision 0022). */
+export const relayLines = ["my_santa", "my_giftee"] as const;
+export type RelayLine = (typeof relayLines)[number];
 export const messageSenders = ["participant", "santa"] as const;
 
 /** One log for SMS and call turns, shared across channels. */
@@ -66,10 +70,13 @@ export const messages = sqliteTable(
     callId: integer().references(() => calls.id),
     /** Twilio message SID; unique so a retried webhook can't double-insert. */
     smsSid: text().unique(),
+    /** Set on relay deliveries, so agents can tell the two lines apart. */
+    relayLine: text({ enum: relayLines }),
     createdAt: createdAt(),
   },
   (t) => [
     index("messages_participant").on(t.participantId, t.id),
+    enumCheck("messages_relay_line", t.relayLine, relayLines),
     enumCheck("messages_channel", t.channel, messageChannels),
     enumCheck("messages_sender", t.sender, messageSenders),
     check(

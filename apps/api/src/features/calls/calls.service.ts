@@ -4,7 +4,7 @@ import extractionPrompt from "../../agents/prompts/call-extraction.md" with {
   type: "text",
 };
 import type { Db, Queryable } from "../../db/client";
-import type { Llm } from "../../integrations";
+import type { Llm, Sms } from "../../integrations";
 import { listRecentEntries } from "../conversations/conversations.queries";
 import { renderMemory } from "../conversations/memory";
 import { findRecipientId } from "../pairing/pairing.queries";
@@ -14,6 +14,13 @@ import {
   findSpokenName,
   updatePreferences,
 } from "../participants/participants.queries";
+import { nameTerms, redactNames } from "../relay/relay";
+import { findSenderNames } from "../relay/relay.queries";
+import {
+  cancelRelayCalls,
+  pendingRelayCalls,
+  sendRelay,
+} from "../relay/relay.service";
 import { insertTopic } from "../scheduler/scheduler.queries";
 import {
   markWebhookFailed,
@@ -70,6 +77,10 @@ export function buildCallContext(
     profile,
     myWishlist: listWishlist(db, participantId).map(describe),
     recipient,
+    relayNews: pendingRelayCalls(db, participantId).map((r) => ({
+      line: r.line,
+      body: r.body,
+    })),
     memory: renderMemory(profile.summary, listRecentEntries(db, participantId)),
   });
 }
@@ -166,7 +177,7 @@ type PostCallPayload = z.infer<typeof postCallPayload>;
  */
 export async function receivePostCall(
   db: Db,
-  llm: Llm,
+  deps: { llm: Llm; sms: Sms },
   rawBody: string,
   now: Date,
 ): Promise<void> {
@@ -186,7 +197,7 @@ export async function receivePostCall(
     return;
   }
   try {
-    await processPostCall(db, llm, parsed.value, now);
+    await processPostCall(db, deps, parsed.value, now);
     markWebhookProcessed(db, saved.id);
   } catch (error) {
     markWebhookFailed(db, saved.id, error);
@@ -199,7 +210,7 @@ export async function receivePostCall(
  */
 export async function processPostCall(
   db: Db,
-  llm: Llm,
+  deps: { llm: Llm; sms: Sms },
   payload: PostCallPayload,
   now: Date,
 ): Promise<void> {
@@ -232,7 +243,7 @@ export async function processPostCall(
   if (!profile) return;
   const wishlist = listWishlist(db, call.participantId);
 
-  const extraction = await llm.generateObject({
+  const extraction = await deps.llm.generateObject({
     job: "extraction",
     name: "call_extraction",
     instructions: extractionPrompt,
@@ -248,7 +259,7 @@ export async function processPostCall(
     schema: extractionSchema,
   });
 
-  db.transaction((tx) => {
+  const plan = db.transaction((tx) => {
     const plan = planExtraction({
       extraction,
       wishlist,
@@ -271,7 +282,29 @@ export async function processPostCall(
         dueAt: plan.callbackAt,
       });
     }
+    // Santa read out any pending relays on this call.
+    if (turns.length > 0)
+      cancelRelayCalls(tx, call.participantId, undefined, "done");
+    return plan;
   });
+
+  // Relays go out after the writes, along the caller's own pairing. A call
+  // can't be asked to rephrase, so names are redacted rather than rejected.
+  const names = findSenderNames(db, call.participantId);
+  const terms = nameTerms([names?.name ?? null, names?.pronunciation ?? null]);
+  for (const relay of plan.relays) {
+    await sendRelay(
+      db,
+      deps.sms,
+      {
+        from: call.participantId,
+        to: relay.to,
+        body: redactNames(relay.message, terms),
+        urgency: relay.urgency,
+      },
+      now,
+    );
+  }
 }
 
 type Parsed<T> =

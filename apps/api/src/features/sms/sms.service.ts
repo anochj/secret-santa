@@ -134,7 +134,7 @@ async function answerSms(
       instructions: `${smsPrompt}\n\n# This person\n\n${context}`,
       message: body,
       tools: smsToolDefinitions,
-      runTool: (call) => runSmsTool(db, participantId, call, now),
+      runTool: (call) => runSmsTool(db, deps.sms, participantId, call, now),
     });
   } catch (error) {
     await reply(FALLBACK_REPLY);

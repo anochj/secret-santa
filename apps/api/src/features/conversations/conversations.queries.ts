@@ -18,6 +18,7 @@ export function listRecentEntries(
       at: messages.createdAt,
       sender: messages.sender,
       body: messages.body,
+      relayLine: messages.relayLine,
     })
     .from(messages)
     .where(

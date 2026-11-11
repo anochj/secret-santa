@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { contactPreferences } from "../../db/schema";
+import { contactPreferences, relayLines, urgencies } from "../../db/schema";
 import {
   formatTorontoLocal,
   parseTorontoLocal,
@@ -28,6 +28,14 @@ export const extractionSchema = z.object({
   revealed: z.boolean(),
   /** When they asked Santa to call back: Toronto `YYYY-MM-DDTHH:MM`. */
   callback_at: z.string().nullable(),
+  /** Anonymous messages to pass on, by line from the caller's side (decision 0021). */
+  relays: z.array(
+    z.object({
+      to: z.enum(relayLines),
+      message: z.string().min(1),
+      urgency: z.enum(urgencies),
+    }),
+  ),
   call_summary: z.string(),
   rolling_summary: z.string(),
 });
@@ -47,6 +55,7 @@ export type ExtractionPlan = {
   callSummary: string;
   /** A callback they asked for, in the future and within a month. */
   callbackAt: Date | null;
+  relays: Extraction["relays"];
 };
 
 const MAX_CALLBACK_MS = 31 * 24 * 60 * 60 * 1000;
@@ -91,6 +100,7 @@ export function planExtraction(input: {
     preferences,
     callSummary: extraction.call_summary.trim(),
     callbackAt: callbackTime(extraction.callback_at, input.now),
+    relays: extraction.relays.filter((r) => r.message.trim()),
   };
 }
 

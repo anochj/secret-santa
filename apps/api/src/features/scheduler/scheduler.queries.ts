@@ -92,6 +92,7 @@ export function findContactTarget(db: Queryable, participantId: number) {
       quietHoursStart: participants.quietHoursStart,
       quietHoursEnd: participants.quietHoursEnd,
       onboardedAt: participants.onboardedAt,
+      contactPreference: participants.contactPreference,
     })
     .from(participants)
     .innerJoin(people, eq(people.id, participants.personId))
