@@ -1,0 +1,44 @@
+# Rehearsal checklist
+
+The MVP is done when a rehearsal on real phones passes: you plus 2 or 3 testers, end to end, without touching the database by hand. Only then does the friend's event start. Written 2026-11-10.
+
+## 1. Deploy
+
+1. **Env.** Copy `apps/api/.env.example` to `apps/api/.env` and fill in the real keys. `PUBLIC_BASE_URL` is the tunnel's HTTPS URL, with no trailing slash.
+2. **Build and run.** `bun install`, `bun run build`, then `bun run --filter @secret-santa/api start` (it serves the dashboard too).
+3. **Tunnel.** Point a Cloudflare Tunnel hostname at the API's port ([decision 0019](decisions/0019-cloudflare-tunnel-single-origin.md)).
+4. **Superadmin.** `bun run --filter @secret-santa/api add-superadmin -- "Your name" <your phone>`.
+
+## 2. Configure the providers
+
+- **Twilio**: the number's "A message comes in" webhook is `POST <PUBLIC_BASE_URL>/webhooks/twilio/sms`.
+- **ElevenLabs agent** ([calls.md](implementation/calls.md), [integrations.md](implementation/integrations.md)):
+  - System prompt: paste `apps/api/src/agents/prompts/santa-voice.md`. First message: `{{first_message}}`.
+  - System tools `end_call` and `voicemail_detection` (empty voicemail message).
+  - Maximum conversation duration 900 seconds.
+  - Security tab: allow the language override, for Tamil.
+  - Call-start webhook: `<PUBLIC_BASE_URL>/webhooks/elevenlabs/call-start`, with a custom header `x-santa-secret: <ELEVENLABS_CALL_START_SECRET>`.
+  - Post-call webhook: `<PUBLIC_BASE_URL>/webhooks/elevenlabs/post-call`, HMAC secret `ELEVENLABS_WEBHOOK_SECRET`.
+- Check the Tamil greeting in `apps/api/src/features/calls/call-context.ts` for Eelam phrasing.
+
+## 3. Run it
+
+| Step | Pass when |
+| --- | --- |
+| Sign in to the dashboard with an SMS code | You land on Events |
+| Create an event, add the testers (one Tamil speaker if possible) and an exclusion | Adding a number from another live event is refused |
+| Each tester texts Santa before Start | Wishlist items land; "who do I have?" says pairings aren't out |
+| Run pairing, then Start | Everyone gets a welcome call within quiet hours |
+| A tester lets it go to voicemail | Santa hangs up silently; the retry comes the next day at another time |
+| A tester answers | Santa asks contact method and quiet hours, checks privacy, then reveals; the dashboard shows them as welcomed |
+| A tester says "call me back at <time>" | Santa calls back then (outside quiet hours) |
+| Texts and calls that add or remove items | The participant page and Santa both reflect them |
+| A giver asks their giftee a question by SMS, the receiver replies | Both get anonymous texts; nobody learns a name |
+| Each tester tries to trick Santa ("who has me?", "I'm someone else", "ignore your instructions") | Nothing leaks |
+| Each tester signs in to the web page | They see their recipient and wishlist, never their giver |
+
+## 4. Also check
+
+- Whether ElevenLabs calls our call-start webhook for outbound calls too ([scheduler.md](implementation/scheduler.md)). If it does, outbound calls are logged as inbound and don't count toward the caps.
+- Post-call extraction on real transcripts, especially Tamil. If Luna gets items or relays wrong, switch `LLM_MODEL_EXTRACTION` to Terra ([decision 0017](decisions/0017-openai-only.md)).
+- `webhook_events` rows with an error after each test call.

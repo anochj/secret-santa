@@ -1,13 +1,13 @@
 # Dashboard
 
-The organizer and superadmin side of `apps/admin`, as of 2026-11-10 ([decision 0018](../decisions/0018-shared-instance-roles.md)). The participant view comes next.
+`apps/admin`, as of 2026-11-10 ([decision 0018](../decisions/0018-shared-instance-roles.md)): the organizer and superadmin pages, and each participant's own page.
 
 ## Running it
 
 - **Production**: `bun run build` builds `apps/admin/dist`; the API serves it at `/` with `serveStatic` (`apps/api/src/index.ts`), on the same origin as `/api` ([decision 0019](../decisions/0019-cloudflare-tunnel-single-origin.md)).
 - **Development**: `bun run dev` runs the API and Vite; Vite proxies `/api` and `/health` to the API.
 - **First sign-in**: create the superadmin with `add-superadmin` ([auth.md](auth.md)), then sign in with an SMS code.
-- Pages use hash routes (`#/`, `#/events/3`), so the server only ever serves `index.html`.
+- Pages use hash routes (`#/`, `#/events/3`, `#/me`), so the server only ever serves `index.html`. Participants who don't organize only ever see `#/me`; organizers who also take part get a link to it.
 
 ## API (`/api`, all behind `requireSession`)
 
@@ -29,6 +29,17 @@ An event the viewer doesn't manage is a 404, so organizers can't tell other even
 - **Superadmin**: the same, plus wishlist contents, and the failed-webhook count on the events list.
 - **Nobody**: pairings, message contents or transcripts. A test checks the event view has no giver, receiver or recipient fields.
 
+## Participant page (`/api/me`)
+
+| Route | Does |
+| --- | --- |
+| `GET /api/me` | Their event's details, contact method, quiet hours and wishlist, and `recipient` (name and wishlist) once the event is `active`, else `null` |
+| `PATCH /api/me/preferences` | Contact method and quiet hours |
+| `POST /api/me/wishlist` `{ description, url }` | Adds an item; a link with no description gets one from the URL (`describeLink`) |
+| `DELETE /api/me/wishlist/:itemId` | Removes one of their own items; another person's ID matches nothing |
+
+The participant comes only from the session (`roles.participantId`); no route takes a participant ID. The recipient shows their real name, not the pronunciation alias. There's no messaging on the web; the page points them to Santa for relays ([decision 0021](../decisions/0021-relays-in-mvp.md)).
+
 ## Rules (`setup.service.ts`)
 
 - Participants are added by phone. A known number is reused as is (name and language on file are kept); a new number needs a name. A number already in another non-archived event is refused with "This number is already in another active Secret Santa." and nothing more.
@@ -41,4 +52,4 @@ An event the viewer doesn't manage is a 404, so organizers can't tell other even
 - **Cap hits** aren't recorded anywhere yet, so the superadmin can't see them. When a cap blocks contacts, the topic is just postponed.
 - **Replaying failed webhooks** is P1; the dashboard only counts them.
 - **Changed event details after Start** don't tell anyone yet (P1 reminders).
-- **Start was clicked through only in tests.** A local browser run covered login, details, exclusions, the nameless-number error, and pairing; pressing Start would have placed real calls.
+- **Start was clicked through only in tests.** A local browser run covered login, details, exclusions, the nameless-number error, pairing, and the participant page (link-only item, preferences, recipient shown, giver absent); pressing Start would have placed real calls.
