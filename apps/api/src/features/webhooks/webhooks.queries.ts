@@ -41,6 +41,30 @@ export function saveWebhook(
   return { id: existing.id, duplicate: true };
 }
 
+/** The error saved on a webhook, or null if it was processed or isn't there. */
+export function findWebhookError(
+  db: Queryable,
+  input: {
+    source: (typeof webhookSources)[number];
+    kind: string;
+    externalId: string;
+  },
+): string | null {
+  return (
+    db
+      .select({ error: webhookEvents.error })
+      .from(webhookEvents)
+      .where(
+        and(
+          eq(webhookEvents.source, input.source),
+          eq(webhookEvents.kind, input.kind),
+          eq(webhookEvents.externalId, input.externalId),
+        ),
+      )
+      .get()?.error ?? null
+  );
+}
+
 export function markWebhookProcessed(db: Queryable, id: number): void {
   db.update(webhookEvents)
     .set({ processedAt: new Date().toISOString(), error: null })

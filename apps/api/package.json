@@ -3,7 +3,8 @@
   "type": "module",
   "private": true,
   "exports": {
-    ".": "./src/app.ts"
+    ".": "./src/app.ts",
+    "./sim": "./src/routes/sim.routes.ts"
   },
   "scripts": {
     "dev": "bun --watch src/index.ts",

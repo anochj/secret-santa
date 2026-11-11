@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-11-10
+Last updated: 2026-11-11
 
 Legend: ⬜ not started · 🟨 in progress · ✅ done · ✂️ cut
 
@@ -14,10 +14,11 @@ Legend: ⬜ not started · 🟨 in progress · ✅ done · ✂️ cut
 | Test utils: in-memory DB with migrations, integration fakes | ✅ | `createTestDb()`, `createFakeIntegrations()` |
 | `apps/admin` scaffold (web dashboard for all roles) | ✅ | Vite + React, typed `hc` client ([0008](decisions/0008-vite-react-admin.md)) |
 | Integration interfaces: Twilio, ElevenLabs, LLM (OpenAI) | ✅ | [integrations.md](implementation/integrations.md); `createApp({ db, integrations })` |
+| Sim mode: one real phone plus fake participants, played from a terminal UI (`bun run sim`) | ✅ | [sim.md](implementation/sim.md), [0025](decisions/0025-sim-mode.md); not tried with real keys yet |
 
 ## P0 (usable MVP, due 2026-11-24)
 
-All P0 code is built and tested with fakes. What's left is the real-phone rehearsal: see [rehearsal.md](rehearsal.md).
+All P0 code is built and tested with fakes. What's left is the real-phone rehearsal: see [rehearsal.md](rehearsal.md). Run it in sim mode first ([sim.md](implementation/sim.md)).
 
 | Area | Requirement | Status | Notes |
 | --- | --- | --- | --- |

@@ -42,6 +42,12 @@ const envSchema = z.object({
   // Login codes per phone (decision 0020).
   LOGIN_CODES_PER_HOUR: z.coerce.number().int().positive().default(5),
   LOGIN_CODES_PER_DAY: z.coerce.number().int().positive().default(20),
+
+  // Sim mode (decision 0025): texts and calls to 555-01xx numbers stay in
+  // memory, and a second server on 127.0.0.1:SIM_PORT lets the sim CLI play
+  // those fake participants. Never on while a real event is live.
+  SIM_MODE: z.stringbool().default(false),
+  SIM_PORT: z.coerce.number().int().positive().default(3001),
 });
 
 export type Env = z.infer<typeof envSchema>;

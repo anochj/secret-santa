@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // "bun" is needed because SimAppType pulls in the API's source types.
+    "types": ["bun"]
+  },
+  // The API's `.md` prompt imports, also reached through SimAppType.
+  "include": ["src/**/*.ts", "src/**/*.tsx", "../api/src/text-imports.d.ts"],
+  "exclude": ["node_modules"]
+}
