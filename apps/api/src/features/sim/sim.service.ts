@@ -198,6 +198,8 @@ export async function saySimCall(
       tools: [END_CALL],
     });
   } catch (error) {
+    // Unsaid, so saying it again doesn't send it twice.
+    call.turns.pop();
     return { ok: false, error: `Santa's model failed: ${String(error)}` };
   }
   const reply = turn.text?.trim() || null;
