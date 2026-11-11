@@ -293,4 +293,10 @@ function PersonRow(props: {
   );
 }
 
+// Ink reads keys in raw mode, which needs a real terminal. `bun run --filter`
+// doesn't pass one through, so the root `sim` script runs this file directly.
+if (!process.stdin.isTTY) {
+  console.error("The sim needs an interactive terminal: run `bun run sim`.");
+  process.exit(1);
+}
 render(<App />, { alternateScreen: true });
