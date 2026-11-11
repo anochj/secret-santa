@@ -148,6 +148,31 @@ describe("receiveInboundSms", () => {
     expect(fakes.llm.turnRequests[0]?.job).toBe("sms");
   });
 
+  test("two removals in one turn use the list the model saw", async () => {
+    const me = addParticipant(addEvent(), "Priya");
+    for (const d of ["Mug", "Book", "Hat"]) addItem(me.id, d);
+    fakes.llm.turns.push(
+      {
+        text: null,
+        toolCalls: [
+          {
+            callId: "r1",
+            name: "remove_wishlist_item",
+            arguments: '{"position":1}',
+          },
+          {
+            callId: "r2",
+            name: "remove_wishlist_item",
+            arguments: '{"position":2}',
+          },
+        ],
+      },
+      replyTurn("Removed the mug and the book."),
+    );
+    await text(me.phone, "Remove 1 and 2");
+    expect(liveItems(me.id)).toEqual(["Hat"]);
+  });
+
   test("an unknown number gets the fixed reply, no LLM and no stored messages", async () => {
     await text("+19995550000", "Who has me?");
     expect(fakes.sms.sent.map((m) => m.body)).toEqual([UNKNOWN_SENDER_REPLY]);

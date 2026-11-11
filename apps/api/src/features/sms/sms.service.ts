@@ -11,6 +11,7 @@ import {
   markWebhookProcessed,
   saveWebhook,
 } from "../webhooks/webhooks.queries";
+import { listWishlist, type WishlistItem } from "../wishlist/wishlist.queries";
 import { countIncomingSms, insertSms } from "./sms.queries";
 import { runSmsTool, smsToolDefinitions } from "./sms-tools";
 
@@ -130,6 +131,8 @@ async function answerSms(
     return;
   }
 
+  // The wishlist at the start of each model turn (see runSmsTool).
+  const seen = { turn: -1, wishlist: [] as WishlistItem[] };
   let text: string | null;
   try {
     text = await runSmsAgent({
@@ -137,7 +140,20 @@ async function answerSms(
       instructions: `${smsPrompt}\n\n# This person\n\n${context}`,
       message: body,
       tools: smsToolDefinitions,
-      runTool: (call) => runSmsTool(db, deps.sms, participantId, call, now),
+      runTool: (call, turn) => {
+        if (turn !== seen.turn) {
+          seen.turn = turn;
+          seen.wishlist = listWishlist(db, participantId);
+        }
+        return runSmsTool(
+          db,
+          deps.sms,
+          participantId,
+          call,
+          now,
+          seen.wishlist,
+        );
+      },
     });
   } catch (error) {
     await reply(FALLBACK_REPLY);

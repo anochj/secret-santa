@@ -8,6 +8,7 @@ import {
   addWishlistItems,
   listWishlist,
   removeWishlistItems,
+  type WishlistItem,
 } from "../wishlist/wishlist.queries";
 
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
@@ -66,6 +67,11 @@ export async function runSmsTool(
   participantId: number,
   call: { name: string; arguments: string },
   now: Date,
+  /**
+   * The wishlist as the model saw it at the start of this turn. Removal
+   * positions refer to it, so two removals in one turn don't shift each other.
+   */
+  seenWishlist?: WishlistItem[],
 ): Promise<string> {
   if (!(call.name in toolSchemas)) return `Unknown tool ${call.name}.`;
   const name = call.name as ToolName;
@@ -94,7 +100,9 @@ export async function runSmsTool(
       const { position } = parsed.data as z.infer<
         typeof toolSchemas.remove_wishlist_item
       >;
-      const item = listWishlist(db, participantId)[position - 1];
+      const item = (seenWishlist ?? listWishlist(db, participantId))[
+        position - 1
+      ];
       if (!item)
         return `There's no item ${position}. ${wishlistText(db, participantId)}`;
       removeWishlistItems(db, participantId, [item.id], now);
