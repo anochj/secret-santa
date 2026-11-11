@@ -1,5 +1,9 @@
 import { z } from "zod";
 import { contactPreferences } from "../../db/schema";
+import {
+  formatTorontoLocal,
+  parseTorontoLocal,
+} from "../scheduler/toronto-time";
 import type { WishlistItem } from "../wishlist/wishlist.queries";
 
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
@@ -22,6 +26,8 @@ export const extractionSchema = z.object({
   quiet_hours: z.object({ start: hhmm, end: hhmm }).nullable(),
   /** Santa told them who they're buying for, after the name and privacy checks. */
   revealed: z.boolean(),
+  /** When they asked Santa to call back: Toronto `YYYY-MM-DDTHH:MM`. */
+  callback_at: z.string().nullable(),
   call_summary: z.string(),
   rolling_summary: z.string(),
 });
@@ -39,7 +45,11 @@ export type ExtractionPlan = {
     onboardedAt?: string;
   };
   callSummary: string;
+  /** A callback they asked for, in the future and within a month. */
+  callbackAt: Date | null;
 };
+
+const MAX_CALLBACK_MS = 31 * 24 * 60 * 60 * 1000;
 
 /**
  * Pure: turns the LLM's output into writes for the caller. Removal positions
@@ -80,11 +90,20 @@ export function planExtraction(input: {
     removeIds,
     preferences,
     callSummary: extraction.call_summary.trim(),
+    callbackAt: callbackTime(extraction.callback_at, input.now),
   };
+}
+
+function callbackTime(value: string | null, now: Date): Date | null {
+  const at = value ? parseTorontoLocal(value) : undefined;
+  if (!at) return null;
+  const ahead = at.getTime() - now.getTime();
+  return ahead > 0 && ahead <= MAX_CALLBACK_MS ? at : null;
 }
 
 /** The extraction LLM's input: the caller's own data and the transcript. */
 export function buildExtractionInput(input: {
+  now: Date;
   language: "en" | "ta";
   wishlist: WishlistItem[];
   contactPreference: string | null;
@@ -107,6 +126,7 @@ export function buildExtractionInput(input: {
     )
     .join("\n");
   return [
+    `Call ended at (Toronto time): ${formatTorontoLocal(input.now)}`,
     `Call language: ${input.language === "ta" ? "Tamil (informal Eelam)" : "English"}`,
     `Caller's current wishlist:\n${list}`,
     `Caller's contact method: ${input.contactPreference ?? "not set"}`,

@@ -9,6 +9,7 @@ import {
   pairings,
   participants,
   people,
+  scheduledContacts,
   webhookEvents,
   wishlistItems,
 } from "../../db/schema";
@@ -106,6 +107,7 @@ function extraction(overrides: Partial<Extraction> = {}): Extraction {
     contact_method: null,
     quiet_hours: null,
     revealed: false,
+    callback_at: null,
     call_summary: "They called Santa.",
     rolling_summary: "Likes the outdoors.",
     ...overrides,
@@ -304,6 +306,30 @@ describe("receivePostCall", () => {
     llm.objects.push(extraction({ revealed: true }));
     await receivePostCall(db, llm, postCallBody("conv_active", []), now);
     expect(onboarded()).toBe(now.toISOString());
+  });
+
+  test("a callback request queues a callback topic; a past one is ignored", async () => {
+    const eventId = addEvent();
+    const me = addParticipant(eventId, "Priya");
+    callStart(me.phone, "conv_later");
+    // `now` is 13:00 in Toronto on 1 December.
+    llm.objects.push(extraction({ callback_at: "2026-12-01T19:00" }));
+    await receivePostCall(db, llm, postCallBody("conv_later", []), now);
+
+    callStart(me.phone, "conv_past");
+    llm.objects.push(extraction({ callback_at: "2026-11-30T19:00" }));
+    await receivePostCall(db, llm, postCallBody("conv_past", []), now);
+
+    const topics = db.select().from(scheduledContacts).all();
+    expect(topics).toHaveLength(1);
+    expect(topics[0]).toMatchObject({
+      participantId: me.id,
+      kind: "callback",
+      dueAt: "2026-12-02T00:00:00.000Z",
+    });
+    expect(llm.objectRequests[0]?.input).toContain(
+      "Call ended at (Toronto time): 2026-12-01T13:00",
+    );
   });
 
   test("a retried webhook doesn't double-insert or re-run extraction", async () => {
