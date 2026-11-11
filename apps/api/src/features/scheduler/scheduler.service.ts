@@ -28,9 +28,12 @@ const RETRY_AFTER_ERROR_MS = 30 * 60 * 1000;
 /** A person at their daily call cap is looked at again an hour later. */
 const CAP_DELAY_MS = 60 * 60 * 1000;
 
-/** Never includes the pairing (decision 0014). */
+/**
+ * Never includes the pairing (decision 0014). Asks to be saved as a contact,
+ * since phones screen or silence unsaved numbers (decision 0023).
+ */
 export function missedWelcomeSms(eventName: string): string {
-  return `Ho ho ho! Santa tried calling you about ${eventName}. Call me back on this number whenever you're free!`;
+  return `Ho ho ho! Santa tried calling you about ${eventName}. Call me back on this number whenever you're free! Save it as Santa in your contacts so my calls get through.`;
 }
 export const FINAL_WELCOME_SMS =
   "Ho ho ho! I couldn't catch you by phone. Call me any time, or text me \"who do I have?\" to find out who you're buying for.";

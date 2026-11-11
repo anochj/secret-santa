@@ -18,4 +18,4 @@ Santa's outbound calls come from a number most people haven't saved, so phones m
 - A neutral first message for outbound calls, so screeners don't hear "Ho ho ho". Dropped for now: the greeting reveals nothing, and it would mean a second greeting to maintain.
 
 ## Consequences
-The agent's Security tab must allow the **System prompt** override, or ElevenLabs rejects every call. The prompt is still pasted into the agent, for dashboard previews (they skip the webhook). Screening can't fix a number Pixel thinks is spam; getting participants to save Santa as a contact would skip screening on both platforms.
+The agent's Security tab must allow the **System prompt** override, or ElevenLabs rejects every call. The prompt is still pasted into the agent, for dashboard previews (they skip the webhook). Screening can't fix a number Pixel thinks is spam, but saving Santa as a contact skips screening on both platforms, so the missed-welcome SMS asks people to do that. It's the first text Santa sends, so the first three welcome calls may still be screened.

@@ -224,6 +224,7 @@ describe("runSchedulerTick", () => {
       expect.stringContaining("Santa tried calling you about Family Christmas"),
       FINAL_WELCOME_SMS,
     ]);
+    expect(fakes.sms.sent[0]?.body).toContain("Save it as Santa");
     // Neither SMS gives away the pairing.
     expect(fakes.sms.sent.some((s) => s.body.includes("Chitra"))).toBe(false);
 
