@@ -33,7 +33,7 @@ We don't detect missed calls. A welcome is simply not done until extraction repo
 
 ## Time
 
-`toronto-time.ts` converts between UTC and Toronto wall-clock with `Intl`, including DST. `quiet-hours.ts` handles windows that wrap midnight; equal start and end means no quiet hours. Property tests run 1,000 random cases each: no due time is ever inside quiet hours, none comes before its gap, and local times round-trip.
+`toronto-time.ts` converts between UTC and Toronto wall-clock with `Intl`, including DST: a time in the spring gap (02:30 on the March change) means the moment an hour on, and a time in the autumn overlap means its first occurrence. `nextAllowed` always moves forward and re-checks, because on the spring day a quiet-hours end in the missing hour can land inside the next quiet window, and in the autumn overlap the first occurrence can be earlier than the time it started from. Those cases were found by the property test failing about once in five runs. `quiet-hours.ts` handles windows that wrap midnight; equal start and end means no quiet hours. Property tests run 1,000 random cases each: no due time is ever inside quiet hours, none comes before its gap, and local times round-trip.
 
 ## To check on a real phone
 

@@ -16,10 +16,26 @@ export function isQuiet(date: Date, quiet: QuietHours): boolean {
  * or the moment quiet hours end. Quiet hours always win (decision 0020).
  */
 export function nextAllowed(date: Date, quiet: QuietHours): Date {
-  if (!isQuiet(date, quiet)) return date;
-  const p = torontoParts(date);
+  // Usually one step. Around DST it can take another: on the spring day an
+  // end time in the missing hour can land inside the next quiet window.
+  let at = date;
+  for (let i = 0; i < 4 && isQuiet(at, quiet); i++)
+    at = quietEndAfter(at, quiet);
+  return at;
+}
+
+const HOUR_MS = 60 * 60 * 1000;
+
+/** The first moment strictly after `at` when the quiet-hours end time comes round. */
+function quietEndAfter(at: Date, quiet: QuietHours): Date {
+  const p = torontoParts(at);
   const end = hhmmToMinutes(quiet.end);
-  // Inside quiet hours, the end is today if it's still ahead, else tomorrow.
-  const dayOffset = p.minutes < end ? 0 : 1;
-  return fromToronto(p.year, p.month, p.day + dayOffset, end);
+  for (let dayOffset = 0; dayOffset <= 2; dayOffset++) {
+    const first = fromToronto(p.year, p.month, p.day + dayOffset, end);
+    if (first > at) return first;
+    // On the autumn day the end time can happen twice, an hour apart.
+    const second = new Date(first.getTime() + HOUR_MS);
+    if (second > at && torontoParts(second).minutes === end) return second;
+  }
+  return fromToronto(p.year, p.month, p.day + 3, end);
 }

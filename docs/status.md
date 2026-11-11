@@ -17,7 +17,7 @@ Legend: ⬜ not started · 🟨 in progress · ✅ done · ✂️ cut
 
 ## P0 (usable MVP, due 2026-11-24)
 
-Build order: integrations → inbound calls (English and Tamil) → SMS agent → Start, outbound calls and scheduler → relays → SMS login and roles → organizer and superadmin views → participant view.
+All P0 code is built and tested with fakes. What's left is the real-phone rehearsal: see [rehearsal.md](rehearsal.md).
 
 | Area | Requirement | Status | Notes |
 | --- | --- | --- | --- |
@@ -34,7 +34,7 @@ Build order: integrations → inbound calls (English and Tamil) → SMS agent �
 | Auth | SMS one-time code login for every role | ✅ | [auth.md](implementation/auth.md). [0018](decisions/0018-shared-instance-roles.md) |
 | Dashboard | Superadmin: events, organizers, everything but pairings and message contents | ✅ | [dashboard.md](implementation/dashboard.md); cap hits not recorded yet |
 | Dashboard | Organizer: own events, participants by phone, exclusions, pairing, Start, progress | ✅ | |
-| Dashboard | Participant: event details, own preferences and wishlist, recipient once active | ⬜ | |
+| Dashboard | Participant: event details, own preferences and wishlist, recipient once active | ✅ | [dashboard.md](implementation/dashboard.md) |
 | Reliability | Raw webhooks saved first; dedupe by external ID | ✅ | ElevenLabs call-start and post-call, Twilio SMS; call status comes with outbound calls |
 | Reliability | Limits from env (calls, SMS replies, login codes, call length) | ✅ | Call length is set on the ElevenLabs agent. [0020](decisions/0020-welcome-and-contact-rules.md) |
 | Scheduler | Minute loop over per-person topics | ✅ | [scheduler.md](implementation/scheduler.md). [0014](decisions/0014-smart-scheduler-in-p0.md) |
