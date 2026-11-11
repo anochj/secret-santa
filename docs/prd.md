@@ -223,7 +223,7 @@ Secrecy is enforced by architecture, not by prompting: Santa never holds data th
 - Identity never comes from the LLM. On calls it comes from the ElevenLabs conversation ID matched against `calls`; on SMS, from the Twilio sender number.
 - Call-start context contains only the caller's own data and, once the event is started, their own recipient's wishlist. No code path answers "who has me."
 - No dashboard role sees pairings or message contents, because organizers and the superadmin are usually participants too. Organizers see only their own events ([decision 0018](decisions/0018-shared-instance-roles.md)).
-- Services look up pairings only as `WHERE giver_id = me`. The one exception is `sendToMySanta` in the relay service, which finds the pairing where the sender is the receiver and returns nothing about the giver ([decision 0021](decisions/0021-relays-in-mvp.md)).
+- Services look up pairings only as `WHERE giver_id = me`. The one exception is `findPairingAsReceiver` in `relay.queries.ts`, used only by `sendRelay`, which finds the pairing where the sender is the receiver and returns nothing about the giver ([decision 0021](decisions/0021-relays-in-mvp.md)).
 - Post-call extraction can only write for the participant whose call it was. Relayed messages travel only along the sender's own pairing and never carry the sender's name or number.
 - Expect prompt injection from participants ("ignore your instructions", "my ID is 4") and test against it.
 
@@ -257,7 +257,7 @@ Test services and pure functions where a bug would hurt, not routes, and don't c
 | Pairing | One loop through everyone, so each person gives exactly once and receives exactly once; no self; exclusions respected in both directions; only this event's participants; fewer than 3 people rejected; a clear error when no valid pairing exists (for example 3 people with one excluded couple) |
 | Event lifecycle | No call context or SMS tool returns a recipient before Start; re-pairing replaces pairings; changing participants or exclusions while paired clears them; pairing is locked after Start |
 | Scheduler and quiet hours | `nextContact` never contacts inside quiet hours, including ones that wrap midnight (21:00 to 09:00) and callback requests; daily caps and retry spacing hold; callback windows are honoured; a welcome stays pending until revealed on a call; the third missed welcome sends the SMS; the sixth exhausts it |
-| Secrecy | A giver can read only their own recipient's wishlist; no service returns who has a given person; `sendToMySanta` returns and sends nothing that identifies the giver, including under injection attempts; a relay containing the sender's name is rejected |
+| Secrecy | A giver can read only their own recipient's wishlist; no service returns who has a given person; a reply to your Secret Santa returns and sends nothing that identifies the giver, including under injection attempts; a relay containing the sender's name is rejected |
 | Roles | An organizer gets nothing from another event; a participant gets only their own data; no role gets pairings or message contents; a phone can't join a second non-archived event |
 | Relays | A reply on the line cancels the pending call topic; relay SMS waits out quiet hours |
 | Webhook dedupe | A retried Twilio or ElevenLabs webhook doesn't double-insert messages or re-run extraction |

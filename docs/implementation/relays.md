@@ -1,0 +1,33 @@
+# Relays
+
+Anonymous messages between a giver and their receiver, as of 2026-11-10 ([decision 0021](../decisions/0021-relays-in-mvp.md)).
+
+## Lines
+
+Every relay travels along one pairing, in `relay_messages` with a `direction` ([decision 0010](../decisions/0010-relay-messages-reference-pairing.md)). Code talks about *lines* from one participant's side: `my_giftee` (the person I buy for) and `my_santa` (whoever buys for me). A message I send on `my_giftee` arrives on their `my_santa` line, and the reverse.
+
+`findPairingAsGiver` finds my giftee. `findPairingAsReceiver` finds my Secret Santa: it's the one query that filters pairings by receiver, only `sendRelay` calls it, and the giver it finds never leaves that function. `relay.test.ts` scans the source to make sure no other file filters by `pairings.receiverId`.
+
+## Sending
+
+`sendRelay(db, sms, { from, to, body, urgency }, now)`:
+
+1. Finds the sender's pairing on line `to`. Nothing while the event isn't `active`.
+2. Refuses a body containing the sender's name, any part of it three letters or longer, or their pronunciation alias, as whole words. The SMS tool tells the agent to rewrite. Relays from calls are redacted to "someone" first, since extraction can't be asked again.
+3. Urgency is the higher of the sender's (from their words) and the gift deadline's: within 3 days is high, within 7 is medium.
+4. In one transaction: stores the relay, cancels the sender's own pending relay calls on that line (they've answered), and queues the receiver's topics:
+   - an SMS topic, due now;
+   - a call topic if their contact method is `call`, or `important_only` and urgency is high. It's due now (high), in 4 hours (medium) or in a day (low).
+5. Delivers the SMS straight away, unless the receiver is in quiet hours; then the scheduler sends it when they end.
+
+Senders: the SMS tools `message_my_giftee` and `message_my_santa`, and `relays` in post-call extraction.
+
+## Delivery
+
+- **SMS**: "A message from your Secret Santa: …" or "A message from your giftee: …", stored as a Santa SMS with `relay_line` set, so memory labels it `[from your Secret Santa]` ([decision 0022](../decisions/0022-agent-context-window.md)).
+- **Calls**: pending relay call topics feed the `relay_news` call variable, and the voice prompt reads them out. Any call covers them: the scheduler marks them done when it places a call, and post-call processing marks them done after a call with a transcript. A due relay call topic makes the scheduler call, like a callback.
+
+## Known limits
+
+- A sender can still give themselves away by what they ask, not their name ("it's your brother, what size?"). The prompts tell the model to strip that; code only checks names.
+- Relays aren't limited ([decision 0021](../decisions/0021-relays-in-mvp.md)).
