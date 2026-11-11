@@ -10,7 +10,8 @@
     "build": "bun build src/index.ts --target=bun --outdir=dist",
     "start": "bun dist/index.js",
     "typecheck": "tsc --noEmit",
-    "db:generate": "drizzle-kit generate"
+    "db:generate": "drizzle-kit generate",
+    "add-superadmin": "bun scripts/add-superadmin.ts"
   },
   "dependencies": {
     "@hono/zod-validator": "^0.9.1",

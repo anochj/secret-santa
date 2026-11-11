@@ -31,12 +31,12 @@ Build order: integrations → inbound calls (English and Tamil) → SMS agent �
 | Pairing | One-loop random pairing with all constraints and clear failure | 🟨 | Algorithm and service done ([0016](decisions/0016-pairing-one-loop-backtracking.md), [pairing.md](implementation/pairing.md)); route waits on auth |
 | Pairing | Start: unlock pairings, begin welcome calls | 🟨 | `startEvent` done ([scheduler.md](implementation/scheduler.md)); route waits on auth. [0012](decisions/0012-event-lifecycle.md) |
 | Relay | Anonymous giver ↔ receiver questions by SMS and call | 🟨 | Built and tested with fakes ([relays.md](implementation/relays.md)); not tried on a real phone. [0021](decisions/0021-relays-in-mvp.md) |
-| Auth | SMS one-time code login for every role | ⬜ | [0018](decisions/0018-shared-instance-roles.md) |
-| Dashboard | Superadmin: events, organizers, everything but pairings and message contents | ⬜ | Needs `event_organizers` |
+| Auth | SMS one-time code login for every role | 🟨 | API and sessions done ([auth.md](implementation/auth.md)); login page with the dashboard. [0018](decisions/0018-shared-instance-roles.md) |
+| Dashboard | Superadmin: events, organizers, everything but pairings and message contents | ⬜ | |
 | Dashboard | Organizer: own events, participants by phone, exclusions, pairing, Start, progress | ⬜ | |
 | Dashboard | Participant: event details, own preferences and wishlist, recipient once active | ⬜ | |
 | Reliability | Raw webhooks saved first; dedupe by external ID | ✅ | ElevenLabs call-start and post-call, Twilio SMS; call status comes with outbound calls |
-| Reliability | Limits from env (calls, SMS replies, login codes, call length) | 🟨 | Calls and SMS replies done; login codes with auth; call length is agent config. [0020](decisions/0020-welcome-and-contact-rules.md) |
+| Reliability | Limits from env (calls, SMS replies, login codes, call length) | ✅ | Call length is set on the ElevenLabs agent. [0020](decisions/0020-welcome-and-contact-rules.md) |
 | Scheduler | Minute loop over per-person topics | ✅ | [scheduler.md](implementation/scheduler.md). [0014](decisions/0014-smart-scheduler-in-p0.md) |
 | Scheduler | Spaced retries, quiet hours always, missed-welcome SMS, exhaustion at 6 | ✅ | |
 | Scheduler | Callback requests from calls | ✅ | |

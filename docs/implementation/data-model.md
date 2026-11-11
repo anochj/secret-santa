@@ -25,7 +25,7 @@ The tables live in `apps/api/src/db/schema/` (one file per feature) and are the 
 - **`login_codes` is keyed by phone, not person**, so limits behave the same for every number ([decision 0007](../decisions/0007-sms-otp-admin-auth.md)).
 - **Relay messages reference a pairing** ([decision 0010](../decisions/0010-relay-messages-reference-pairing.md)).
 - **No SMS opt-out column.** Twilio enforces STOP; a blocked send is a channel failure ([decision 0020](../decisions/0020-welcome-and-contact-rules.md)).
-- **Coming with the MVP branches:** an `event_organizers` table and the one-non-archived-event-per-phone rule ([decision 0018](../decisions/0018-shared-instance-roles.md)), and `messages.relay_line` ([decision 0022](../decisions/0022-agent-context-window.md)).
+- **`event_organizers`** (`0007`) and **`messages.relay_line`** (`0006`) back decisions [0018](../decisions/0018-shared-instance-roles.md) and [0022](../decisions/0022-agent-context-window.md). The one-non-archived-event-per-phone rule is enforced in the service that adds participants (dashboard branch), not by a constraint.
 
 ## Changing the schema
 
