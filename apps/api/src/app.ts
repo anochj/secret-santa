@@ -4,6 +4,7 @@ import type { LoginLimits } from "./features/auth/auth.service";
 import type { SmsLimits } from "./features/sms/sms.service";
 import type { Integrations } from "./integrations";
 import { authRoutes } from "./routes/auth.routes";
+import { dashboardRoutes } from "./routes/dashboard.routes";
 import { elevenLabsRoutes } from "./routes/elevenlabs.routes";
 import { healthRoutes } from "./routes/health.routes";
 import { twilioRoutes } from "./routes/twilio.routes";
@@ -19,6 +20,7 @@ export function createApp(deps: AppDeps) {
   return new Hono()
     .route("/health", healthRoutes)
     .route("/api/auth", authRoutes(deps))
+    .route("/api", dashboardRoutes(deps))
     .route("/webhooks/elevenlabs", elevenLabsRoutes(deps))
     .route("/webhooks/twilio", twilioRoutes(deps));
 }
