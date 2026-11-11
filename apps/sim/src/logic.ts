@@ -121,16 +121,27 @@ export function toLine(entry: SimEntry, name: string): Line {
 
 /**
  * The newest lines that fit in `rows` terminal rows at `width` columns,
- * counting each line's wrapping roughly.
+ * counting each line's wrapping roughly. If even the newest is too tall,
+ * its start is shown, cut short, rather than nothing.
  */
 export function fitLines(lines: Line[], rows: number, width: number): Line[] {
+  const columns = Math.max(10, width);
   const fitted: Line[] = [];
   let used = 0;
   for (let i = lines.length - 1; i >= 0; i--) {
     const line = lines[i] as Line;
-    const length = line.time.length + line.who.length + line.text.length + 3;
-    const height = Math.max(1, Math.ceil(length / Math.max(10, width)));
-    if (used + height > rows) break;
+    const prefix = line.time.length + line.who.length + 3;
+    const height = Math.max(
+      1,
+      Math.ceil((prefix + line.text.length) / columns),
+    );
+    if (used + height > rows) {
+      if (fitted.length === 0 && rows > 0) {
+        const room = Math.max(0, rows * columns - prefix - 1);
+        fitted.push({ ...line, text: `${line.text.slice(0, room)}…` });
+      }
+      break;
+    }
     used += height;
     fitted.unshift(line);
   }

@@ -113,4 +113,17 @@ describe("fitLines", () => {
     expect(fitLines(lines, 10, 40)).toHaveLength(3);
     expect(fitLines(lines, 0, 40)).toEqual([]);
   });
+
+  test("cuts the newest line short when it alone is too tall", () => {
+    const long = "y".repeat(1000);
+    const fitted = fitLines([line("old"), line(long)], 3, 40);
+    expect(fitted).toHaveLength(1);
+    const text = fitted[0]?.text ?? "";
+    expect(text.endsWith("…")).toBe(true);
+    expect(long.startsWith(text.slice(0, -1))).toBe(true);
+    // Time, name and text together still fit in the three rows.
+    expect(
+      "18:00".length + "Santa".length + 3 + text.length,
+    ).toBeLessThanOrEqual(3 * 40);
+  });
 });
