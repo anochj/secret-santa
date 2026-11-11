@@ -98,25 +98,27 @@ function App() {
   // How many of Santa's entries each phone has had on screen.
   const seen = useRef(new Map<string, number>());
 
+  // Requests are numbered so a slow poll can't overwrite a newer snapshot.
+  const requested = useRef(0);
+  const applied = useRef(0);
+  const refresh = async () => {
+    const n = ++requested.current;
+    try {
+      const next = await (await api.state.$get()).json();
+      if (n < applied.current) return;
+      applied.current = n;
+      setSnapshot(next);
+      setOffline(false);
+    } catch {
+      if (n >= applied.current) setOffline(true);
+    }
+  };
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: start polling once
   useEffect(() => {
-    let stopped = false;
-    const poll = async () => {
-      try {
-        const res = await api.state.$get();
-        if (!stopped) {
-          setSnapshot(await res.json());
-          setOffline(false);
-        }
-      } catch {
-        if (!stopped) setOffline(true);
-      }
-    };
-    void poll();
-    const timer = setInterval(poll, 1000);
-    return () => {
-      stopped = true;
-      clearInterval(timer);
-    };
+    void refresh();
+    const timer = setInterval(refresh, 1000);
+    return () => clearInterval(timer);
   }, []);
 
   const people = snapshot?.participants ?? [];
@@ -153,6 +155,9 @@ function App() {
     } catch (error) {
       setNotice(`Couldn't reach the sim server: ${String(error)}`);
     } finally {
+      // The action may have started or ended a call: don't let the next line
+      // be read against the old state (a greeting sent as a text).
+      await refresh();
       setBusy(null);
     }
   };
