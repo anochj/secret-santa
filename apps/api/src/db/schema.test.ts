@@ -38,13 +38,13 @@ function addParticipant(eventId: number) {
     .get();
 }
 
-test("migrations create all 13 tables", () => {
+test("migrations create all 14 tables", () => {
   const rows = db.$client
     .query(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '__drizzle%'",
     )
     .all();
-  expect(rows).toHaveLength(13);
+  expect(rows).toHaveLength(14);
 });
 
 test("created_at defaults to the same ISO shape as toISOString()", () => {

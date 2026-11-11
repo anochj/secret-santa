@@ -20,6 +20,10 @@ const app = createApp({
       perPersonPerDay: env.SMS_REPLIES_PER_PERSON_PER_DAY,
       perDay: env.SMS_REPLIES_PER_DAY,
     },
+    login: {
+      perHour: env.LOGIN_CODES_PER_HOUR,
+      perDay: env.LOGIN_CODES_PER_DAY,
+    },
   },
 });
 

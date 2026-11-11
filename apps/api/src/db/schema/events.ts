@@ -79,6 +79,28 @@ export const participants = sqliteTable(
   ],
 );
 
+/**
+ * Who runs which event (decision 0018). Organizers manage only their own
+ * events and needn't be participants.
+ */
+export const eventOrganizers = sqliteTable(
+  "event_organizers",
+  {
+    id: id(),
+    eventId: integer()
+      .notNull()
+      .references(() => events.id),
+    personId: integer()
+      .notNull()
+      .references(() => people.id),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("event_organizers_event_person").on(t.eventId, t.personId),
+    index("event_organizers_person").on(t.personId),
+  ],
+);
+
 /** Undirected: each pair is stored once with a_id < b_id. */
 export const exclusions = sqliteTable(
   "exclusions",
