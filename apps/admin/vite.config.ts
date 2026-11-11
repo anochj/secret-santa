@@ -9,6 +9,7 @@ export default defineConfig({
     // Forward API paths to the Hono server so the dashboard calls same-origin.
     proxy: {
       "/health": apiUrl,
+      "/api": apiUrl,
     },
   },
 });

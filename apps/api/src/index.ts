@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { serveStatic } from "hono/bun";
 import { createApp } from "./app";
 import { createDb, migrateDb } from "./db/client";
 import { parseEnv } from "./env";
@@ -26,6 +27,10 @@ const app = createApp({
     },
   },
 });
+
+// The built dashboard, same origin as the API (decision 0019). src/ and dist/
+// both sit one level below apps/api, next to apps/admin.
+app.use("/*", serveStatic({ root: join(import.meta.dir, "../../admin/dist") }));
 
 const server = Bun.serve({ port: env.PORT, fetch: app.fetch });
 console.log(`API listening on ${server.url}`);
