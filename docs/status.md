@@ -28,7 +28,7 @@ Build order: integrations → inbound calls (English and Tamil) → SMS agent �
 | Onboarding | Welcome call: contact method + quiet hours, then reveal | 🟨 | Built and tested with fakes; not tried on a real phone. [0020](decisions/0020-welcome-and-contact-rules.md) |
 | SMS | Inbound SMS LLM agent with sender-scoped tools | 🟨 | Built and tested with fakes ([sms.md](implementation/sms.md)); not tried on a real phone |
 | Wishlist | Add/remove; URL optional; link-only gets generated description | ✅ | By call (extraction) and SMS (tools); link-only described from the URL |
-| Pairing | One-loop random pairing with all constraints and clear failure | 🟨 | Done ([0016](decisions/0016-pairing-one-loop-backtracking.md), [pairing.md](implementation/pairing.md)); run from the dashboard |
+| Pairing | One-loop random pairing with all constraints and clear failure | ✅ | Done ([0016](decisions/0016-pairing-one-loop-backtracking.md), [pairing.md](implementation/pairing.md)); run from the dashboard |
 | Pairing | Start: unlock pairings, begin welcome calls | ✅ | [scheduler.md](implementation/scheduler.md); Start button on the event page. [0012](decisions/0012-event-lifecycle.md) |
 | Relay | Anonymous giver ↔ receiver questions by SMS and call | 🟨 | Built and tested with fakes ([relays.md](implementation/relays.md)); not tried on a real phone. [0021](decisions/0021-relays-in-mvp.md) |
 | Auth | SMS one-time code login for every role | ✅ | [auth.md](implementation/auth.md). [0018](decisions/0018-shared-instance-roles.md) |
