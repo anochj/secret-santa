@@ -24,6 +24,8 @@ The MVP is done when a rehearsal on real phones passes: you plus 2 or 3 testers,
 
 ## 3. Run it
 
+Run it once by yourself first, in sim mode: your real phone plus fake participants played from the terminal ([sim.md](implementation/sim.md)). That covers most of the rows below except the voice-only ones (voicemail, screening, tone, Tamil). Then switch `SIM_MODE` off and use the main database for the run with testers.
+
 | Step | Pass when |
 | --- | --- |
 | Sign in to the dashboard with an SMS code | You land on Events |
