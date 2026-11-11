@@ -4,7 +4,7 @@ The MVP is done when a rehearsal on real phones passes: you plus 2 or 3 testers,
 
 ## 1. Deploy
 
-1. **Env.** Copy `apps/api/.env.example` to `apps/api/.env` and fill in the real keys. `PUBLIC_BASE_URL` is the tunnel's HTTPS URL, with no trailing slash.
+1. **Env.** Copy `apps/api/.env.example` to `apps/api/.env` and fill in the real keys; [local-setup.md](local-setup.md) says where each comes from. `PUBLIC_BASE_URL` is the tunnel's HTTPS URL, with no trailing slash.
 2. **Build and run.** `bun install`, `bun run build`, then `bun run --filter @secret-santa/api start` (it serves the dashboard too).
 3. **Tunnel.** Point a Cloudflare Tunnel hostname at the API's port ([decision 0019](decisions/0019-cloudflare-tunnel-single-origin.md)).
 4. **Superadmin.** `bun run --filter @secret-santa/api add-superadmin -- "Your name" <your phone>`.
