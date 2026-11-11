@@ -280,6 +280,35 @@ describe("runSchedulerTick", () => {
     expect(attempts.sort()).toEqual([0, 0, 1]);
   });
 
+  test("past the instance cap, calls wait but texts still go out", async () => {
+    const { asha, bala } = pairedEvent("active");
+    // Asha's welcome call is due first; Bala is at the missed-welcome SMS step.
+    insertTopic(db, {
+      participantId: asha.id,
+      kind: "welcome",
+      dedupeKey: "welcome:a",
+      dueAt: new Date(afternoon.getTime() - 60_000),
+    });
+    insertTopic(db, {
+      participantId: bala.id,
+      kind: "welcome",
+      dedupeKey: "welcome:b",
+      dueAt: afternoon,
+    });
+    db.update(scheduledContacts)
+      .set({ attempts: 3 })
+      .where(eq(scheduledContacts.participantId, bala.id))
+      .run();
+
+    limits = { perPersonPerDay: 5, perDay: 0 };
+    await tick(afternoon);
+
+    expect(fakes.voice.calls).toHaveLength(0);
+    expect(topic(asha.id)?.attempts).toBe(0);
+    expect(fakes.sms.sent.map((s) => s.to)).toEqual([bala.phone]);
+    expect(topic(bala.id)?.attempts).toBe(4);
+  });
+
   test("a failed call start retries in 30 minutes without using a step", async () => {
     const { eventId, asha } = pairedEvent();
     startEvent(db, eventId, afternoon);

@@ -44,9 +44,10 @@ export async function runSchedulerTick(
   deps: { voice: Voice; sms: Sms; limits: CallLimits },
   now: Date,
 ): Promise<void> {
+  // Everyone is looked at, even past the instance call cap: their calls wait,
+  // but texts (relays, the missed-welcome SMS) still go out.
   for (const participantId of listDueParticipantIds(db, now)) {
-    const outcome = await contactParticipant(db, deps, participantId, now);
-    if (outcome === "instance_cap") return;
+    await contactParticipant(db, deps, participantId, now);
   }
 }
 
@@ -55,12 +56,12 @@ async function contactParticipant(
   deps: { voice: Voice; sms: Sms; limits: CallLimits },
   participantId: number,
   now: Date,
-): Promise<"done" | "instance_cap"> {
+): Promise<void> {
   const target = findContactTarget(db, participantId);
   let topics = listPendingTopics(db, participantId);
   if (!target || target.eventStatus === "archived") {
     for (const t of topics) updateTopic(db, t.id, { status: "canceled" });
-    return "done";
+    return;
   }
 
   // A welcome is done once the reveal happened on a call (decision 0020).
@@ -70,7 +71,7 @@ async function contactParticipant(
     topics = topics.filter((t) => t !== welcome);
   }
   const due = topics.filter((t) => t.dueAt <= now.toISOString());
-  if (due.length === 0) return "done";
+  if (due.length === 0) return;
 
   const quiet: QuietHours = {
     start: target.quietHoursStart,
@@ -78,7 +79,7 @@ async function contactParticipant(
   };
   if (isQuiet(now, quiet)) {
     postpone(db, due, nextAllowed(now, quiet));
-    return "done";
+    return;
   }
 
   // Relay texts go out first; they don't wait for a call.
@@ -99,9 +100,8 @@ async function contactParticipant(
 
   if (wantsCall) {
     const since = new Date(now.getTime() - DAY_MS);
-    if (countOutboundCalls(db, since) >= deps.limits.perDay) {
-      return "instance_cap";
-    }
+    // At the instance cap the due topics stay due for the next tick.
+    if (countOutboundCalls(db, since) >= deps.limits.perDay) return;
     if (
       countOutboundCalls(db, since, participantId) >=
       deps.limits.perPersonPerDay
@@ -111,7 +111,7 @@ async function contactParticipant(
         due,
         nextAllowed(new Date(now.getTime() + CAP_DELAY_MS), quiet),
       );
-      return "done";
+      return;
     }
 
     let started: { conversationId: string; callSid: string };
@@ -123,7 +123,7 @@ async function contactParticipant(
       });
     } catch (error) {
       failed(db, due, error, now);
-      return "done";
+      return;
     }
 
     db.transaction((tx) => {
@@ -137,13 +137,13 @@ async function contactParticipant(
         if (t.kind === "callback") updateTopic(tx, t.id, { status: "done" });
       }
       // Santa reads out every pending relay on this call.
-      cancelRelayCalls(tx, participantId, undefined, "done");
+      cancelRelayCalls(tx, participantId, { status: "done" });
       // The call covers the welcome too, even if a callback triggered it.
       if (pendingWelcome && welcomeAction?.action === "call") {
         advanceWelcome(tx, pendingWelcome, now, quiet);
       }
     });
-    return "done";
+    return;
   }
 
   if (
@@ -160,11 +160,11 @@ async function contactParticipant(
       insertSms(db, { participantId, sender: "santa", body, smsSid: sid, now });
     } catch (error) {
       failed(db, [pendingWelcome], error, now);
-      return "done";
+      return;
     }
     advanceWelcome(db, pendingWelcome, now, quiet);
   }
-  return "done";
+  return;
 }
 
 /** Moves a welcome to its next step, or marks it exhausted after the last. */

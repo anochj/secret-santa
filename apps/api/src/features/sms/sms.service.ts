@@ -11,7 +11,12 @@ import {
   markWebhookProcessed,
   saveWebhook,
 } from "../webhooks/webhooks.queries";
-import { countSantaSms, insertSms } from "./sms.queries";
+import { listWishlist, type WishlistItem } from "../wishlist/wishlist.queries";
+import {
+  countIncomingSms,
+  countIncomingSmsCapped,
+  insertSms,
+} from "./sms.queries";
 import { runSmsTool, smsToolDefinitions } from "./sms-tools";
 
 export const UNKNOWN_SENDER_REPLY =
@@ -116,17 +121,23 @@ async function answerSms(
     });
   };
 
-  // The resting reply is itself counted, so it goes out once, then silence.
+  // Count incoming texts, this one included: each gets at most one reply,
+  // and they're stored before anything awaits, so texts arriving at once
+  // can't all slip under the cap. One past the cap gets the resting reply,
+  // then silence.
   const since = new Date(now.getTime() - DAY_MS);
-  const mine = countSantaSms(db, since, participantId);
-  const everyone = countSantaSms(db, since);
   const { perPersonPerDay, perDay } = deps.limits;
-  if (mine > perPersonPerDay || everyone > perDay) return;
-  if (mine === perPersonPerDay || everyone === perDay) {
+  const mine = countIncomingSms(db, since, participantId);
+  // Each person counts only up to what their own cap lets through.
+  const everyone = countIncomingSmsCapped(db, since, perPersonPerDay + 1);
+  if (mine > perPersonPerDay + 1 || everyone > perDay + 1) return;
+  if (mine === perPersonPerDay + 1 || everyone === perDay + 1) {
     await reply(RESTING_REPLY);
     return;
   }
 
+  // The wishlist at the start of each model turn (see runSmsTool).
+  const seen = { turn: -1, wishlist: [] as WishlistItem[] };
   let text: string | null;
   try {
     text = await runSmsAgent({
@@ -134,7 +145,20 @@ async function answerSms(
       instructions: `${smsPrompt}\n\n# This person\n\n${context}`,
       message: body,
       tools: smsToolDefinitions,
-      runTool: (call) => runSmsTool(db, deps.sms, participantId, call, now),
+      runTool: (call, turn) => {
+        if (turn !== seen.turn) {
+          seen.turn = turn;
+          seen.wishlist = listWishlist(db, participantId);
+        }
+        return runSmsTool(
+          db,
+          deps.sms,
+          participantId,
+          call,
+          now,
+          seen.wishlist,
+        );
+      },
     });
   } catch (error) {
     await reply(FALLBACK_REPLY);

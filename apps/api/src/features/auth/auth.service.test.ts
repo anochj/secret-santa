@@ -11,6 +11,7 @@ import {
 } from "../../db/schema";
 import { createFakeIntegrations, type FakeSms } from "../../integrations/fakes";
 import { createTestDb } from "../../test-utils/db";
+import { insertLoginCode } from "./auth.queries";
 import {
   findViewer,
   type LoginLimits,
@@ -168,6 +169,67 @@ describe("verifying a code", () => {
     expect((await verifyLoginCode(db, me.phone, lastCode(), now)).ok).toBe(
       false,
     );
+  });
+});
+
+describe("races and superseded codes", () => {
+  test("simultaneous wrong guesses all count, so the lockout holds", async () => {
+    const me = addPerson(true);
+    await request(me.phone);
+    const code = lastCode();
+    const wrong = code === "000000" ? "111111" : "000000";
+    await Promise.all(
+      Array.from({ length: 12 }, async () =>
+        verifyLoginCode(db, me.phone, wrong, now),
+      ),
+    );
+    expect((await verifyLoginCode(db, me.phone, code, now)).ok).toBe(false);
+  });
+
+  test("one code gives one session, even when used twice at once", async () => {
+    const me = addPerson(true);
+    await request(me.phone);
+    const code = lastCode();
+    const results = await Promise.all(
+      [1, 2, 3].map(async () => verifyLoginCode(db, me.phone, code, now)),
+    );
+    expect(results.filter((r) => r.ok)).toHaveLength(1);
+  });
+
+  test("simultaneous requests can't get past the send limit", async () => {
+    const me = addPerson(true);
+    limits = { perHour: 1, perDay: 1 };
+    await Promise.all(Array.from({ length: 8 }, () => request(me.phone)));
+    expect(sms.sent).toHaveLength(1);
+  });
+
+  test("a code superseded while it was hashing isn't sent", async () => {
+    const me = addPerson(true);
+    const first = request(me.phone);
+    // A newer request reserves its row while the first is still hashing.
+    insertLoginCode(db, {
+      phone: me.phone,
+      expiresAt: later(5 * 60_000),
+      now,
+    });
+    await first;
+    expect(sms.sent).toHaveLength(0);
+  });
+
+  test("an older code stays dead after the newest is used", async () => {
+    const me = addPerson(true);
+    await request(me.phone);
+    const older = lastCode();
+    await request(me.phone, later(60_000));
+    const newest = lastCode();
+    expect(
+      (await verifyLoginCode(db, me.phone, newest, later(120_000))).ok,
+    ).toBe(true);
+    if (older !== newest) {
+      expect(
+        (await verifyLoginCode(db, me.phone, older, later(120_000))).ok,
+      ).toBe(false);
+    }
   });
 });
 

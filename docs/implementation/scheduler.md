@@ -29,7 +29,7 @@ We don't detect missed calls. A welcome is simply not done until extraction repo
 
 ## Caps
 
-`CALLS_PER_PERSON_PER_DAY` (5) and `CALLS_PER_DAY` (300) count outbound calls in the last 24 hours. A person at their cap is looked at again an hour later; at the instance cap the tick stops and everyone waits for the next one. Outbound `calls.created_at` is stamped with the scheduler's clock so the caps use the same time as the rows they count.
+`CALLS_PER_PERSON_PER_DAY` (5) and `CALLS_PER_DAY` (300) count outbound calls in the last 24 hours. A person at their cap is looked at again an hour later; at the instance cap, calls wait for a later tick but the tick carries on, so texts (relays, welcome SMS) still go out. Outbound `calls.created_at` is stamped with the scheduler's clock so the caps use the same time as the rows they count.
 
 ## Time
 

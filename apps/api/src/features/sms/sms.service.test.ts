@@ -148,6 +148,31 @@ describe("receiveInboundSms", () => {
     expect(fakes.llm.turnRequests[0]?.job).toBe("sms");
   });
 
+  test("two removals in one turn use the list the model saw", async () => {
+    const me = addParticipant(addEvent(), "Priya");
+    for (const d of ["Mug", "Book", "Hat"]) addItem(me.id, d);
+    fakes.llm.turns.push(
+      {
+        text: null,
+        toolCalls: [
+          {
+            callId: "r1",
+            name: "remove_wishlist_item",
+            arguments: '{"position":1}',
+          },
+          {
+            callId: "r2",
+            name: "remove_wishlist_item",
+            arguments: '{"position":2}',
+          },
+        ],
+      },
+      replyTurn("Removed the mug and the book."),
+    );
+    await text(me.phone, "Remove 1 and 2");
+    expect(liveItems(me.id)).toEqual(["Hat"]);
+  });
+
   test("an unknown number gets the fixed reply, no LLM and no stored messages", async () => {
     await text("+19995550000", "Who has me?");
     expect(fakes.sms.sent.map((m) => m.body)).toEqual([UNKNOWN_SENDER_REPLY]);
@@ -247,6 +272,36 @@ describe("receiveInboundSms", () => {
 
     expect(fakes.sms.sent.map((m) => m.body)).toEqual(["Hi!", RESTING_REPLY]);
     expect(fakes.llm.turnRequests).toHaveLength(1);
+  });
+
+  test("texts arriving at once can't get past the cap", async () => {
+    limits = { perPersonPerDay: 1, perDay: 2000 };
+    const me = addParticipant(addEvent(), "Priya");
+    fakes.llm.turns.push(...Array.from({ length: 8 }, () => replyTurn("Hi!")));
+
+    await Promise.all(
+      Array.from({ length: 8 }, (_, i) => text(me.phone, `message ${i}`)),
+    );
+
+    expect(fakes.llm.turnRequests).toHaveLength(1);
+    expect(fakes.sms.sent.map((m) => m.body).sort()).toEqual(
+      ["Hi!", RESTING_REPLY].sort(),
+    );
+  });
+
+  test("one sender past their own cap can't use up the shared budget", async () => {
+    limits = { perPersonPerDay: 1, perDay: 3 };
+    const eventId = addEvent();
+    const spammer = addParticipant(eventId, "Spammer");
+    const other = addParticipant(eventId, "Other");
+    fakes.llm.turns.push(replyTurn("Hi!"), replyTurn("Hello Other!"));
+
+    for (let i = 0; i < 5; i++) await text(spammer.phone, `spam ${i}`);
+    await text(other.phone, "Hi Santa");
+
+    expect(
+      fakes.sms.sent.filter((m) => m.to === other.phone).map((m) => m.body),
+    ).toEqual(["Hello Other!"]);
   });
 
   test("an LLM failure sends the fallback and leaves the webhook replayable", async () => {

@@ -284,6 +284,60 @@ describe("relay calls", () => {
     expect(pending).toHaveLength(0);
   });
 
+  test("after a call, only relays queued before it started count as heard", async () => {
+    const { bala, chitra } = loop("active", "call");
+    const minute = 60_000;
+    const relay = (body: string, at: Date) =>
+      sendRelay(
+        db,
+        fakes.sms,
+        { from: bala.id, to: "my_giftee", body, urgency: "low" },
+        at,
+      );
+
+    await relay("Shoe size?", new Date(afternoon.getTime() - minute));
+    receiveCallStart(
+      db,
+      JSON.stringify({ caller_id: chitra.phone, conversation_id: "conv_c" }),
+      afternoon,
+    );
+    // Arrives while Chitra is on the call, so Santa never had it.
+    await relay(
+      "Favourite colour?",
+      new Date(afternoon.getTime() + 2 * minute),
+    );
+
+    fakes.llm.objects.push({
+      wishlist_add: [],
+      wishlist_remove: [],
+      contact_method: null,
+      quiet_hours: null,
+      revealed: false,
+      callback_at: null,
+      relays: [],
+      call_summary: "Talked about sizes.",
+      rolling_summary: "",
+    } satisfies Extraction);
+    await receivePostCall(
+      db,
+      { llm: fakes.llm, sms: fakes.sms },
+      JSON.stringify({
+        type: "post_call_transcription",
+        data: {
+          conversation_id: "conv_c",
+          transcript: [
+            { role: "agent", message: "Your Santa asks your shoe size" },
+          ],
+        },
+      }),
+      new Date(afternoon.getTime() + 10 * minute),
+    );
+
+    expect(buildCallContext(db, chitra.id).relay_news).toBe(
+      "From your Secret Santa: Favourite colour?",
+    );
+  });
+
   test("relays from a call go out with the caller's name redacted", async () => {
     const { bala, chitra } = loop();
     receiveCallStart(

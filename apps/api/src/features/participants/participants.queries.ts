@@ -79,7 +79,8 @@ export function updatePreferences(
   db: Queryable,
   participantId: number,
   changes: {
-    contactPreference?: (typeof contactPreferences)[number];
+    /** Null means "not set": the welcome call will ask. */
+    contactPreference?: (typeof contactPreferences)[number] | null;
     quietHoursStart?: string;
     quietHoursEnd?: string;
     summary?: string;

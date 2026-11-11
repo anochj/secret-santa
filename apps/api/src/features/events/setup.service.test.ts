@@ -141,6 +141,16 @@ describe("editing and removing", () => {
       "call",
     );
     expect(editParticipant(db, newEvent(), id, { name: "X" }).ok).toBe(false);
+
+    // "Let them choose" sends null, which clears it (it used to throw).
+    expect(
+      editParticipant(db, eventId, id, {
+        name: "Priya",
+        contactPreference: null,
+      }),
+    ).toEqual({ ok: true });
+    expect(db.select().from(participants).get()?.contactPreference).toBeNull();
+    expect(db.select().from(people).get()?.name).toBe("Priya");
   });
 
   test("removing someone deletes their rows and exclusions", () => {

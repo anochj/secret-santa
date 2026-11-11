@@ -12,7 +12,8 @@ export async function runSmsAgent(input: {
   instructions: string;
   message: string;
   tools: LlmTool[];
-  runTool: (call: LlmToolCall) => Promise<string>;
+  /** `turn` changes with each model turn, so callers can snapshot per turn. */
+  runTool: (call: LlmToolCall, turn: number) => Promise<string>;
 }): Promise<string | null> {
   const items: LlmItem[] = [
     { type: "message", role: "user", text: input.message },
@@ -30,7 +31,7 @@ export async function runSmsAgent(input: {
       items.push({
         type: "tool_result",
         callId: call.callId,
-        output: await input.runTool(call),
+        output: await input.runTool(call, turn),
       });
     }
   }
