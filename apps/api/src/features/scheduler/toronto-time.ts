@@ -62,10 +62,29 @@ export function fromToronto(
   day: number,
   minutes: number,
 ): Date {
-  const guess = Date.UTC(year, month - 1, day, 0, minutes);
-  const first = guess - offsetMinutes(new Date(guess)) * 60000;
-  return new Date(guess - offsetMinutes(new Date(first)) * 60000);
+  // The wall time as if it were UTC; the real instant is this minus the
+  // offset. Try the offsets a day either side (they differ only around a
+  // DST change) and keep the one that really shows this wall time.
+  const asUtc = Date.UTC(year, month - 1, day, 0, minutes);
+  const wanted = new Date(asUtc);
+  const candidates = [-DAY_MS, DAY_MS]
+    .map((shift) => asUtc - offsetMinutes(new Date(asUtc + shift)) * 60000)
+    .sort((a, b) => a - b);
+  const exact = candidates.find((t) => {
+    const p = torontoParts(new Date(t));
+    return (
+      p.year === wanted.getUTCFullYear() &&
+      p.month === wanted.getUTCMonth() + 1 &&
+      p.day === wanted.getUTCDate() &&
+      p.minutes === minutes % 1440
+    );
+  });
+  // None matches only in the spring gap (e.g. 02:30), which doesn't exist:
+  // the later candidate is the same moment an hour on (03:30).
+  return new Date(exact ?? (candidates[1] as number));
 }
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Parses `HH:MM` into minutes since midnight. */
 export function hhmmToMinutes(hhmm: string): number {

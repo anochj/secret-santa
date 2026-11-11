@@ -40,6 +40,44 @@ describe("Toronto time", () => {
     });
   });
 
+  test("handles both DST changes", () => {
+    // 8 March 2026: 02:00 jumps to 03:00, so 02:30 doesn't exist and means 03:30.
+    expect(formatTorontoLocal(fromToronto(2026, 3, 8, 2 * 60 + 30))).toBe(
+      "2026-03-08T03:30",
+    );
+    expect(fromToronto(2026, 3, 8, 3 * 60 + 30).toISOString()).toBe(
+      "2026-03-08T07:30:00.000Z",
+    );
+    // 1 November 2026: 01:30 happens twice; take the first (EDT).
+    expect(fromToronto(2026, 11, 1, 60 + 30).toISOString()).toBe(
+      "2026-11-01T05:30:00.000Z",
+    );
+  });
+
+  test("a spring day with no allowed window moves to the next day", () => {
+    // Quiet 03:03 to 02:25: on 8 March, 02:25 is 03:25, already quiet again.
+    const quiet = { start: "03:03", end: "02:25" };
+    const next = nextAllowed(fromToronto(2026, 3, 8, 0), quiet);
+    expect(isQuiet(next, quiet)).toBe(false);
+    expect(formatTorontoLocal(next)).toBe("2026-03-09T02:25");
+  });
+
+  test("in the autumn overlap it never goes back in time", () => {
+    // 05:29Z is 01:29 EST, the second 01:29 on 1 November.
+    const at = new Date("2026-11-01T06:29:00Z");
+    const quiet = { start: "16:44", end: "01:38" };
+    const next = nextAllowed(at, quiet);
+    expect(next.getTime()).toBeGreaterThan(at.getTime());
+    expect(next.toISOString()).toBe("2026-11-01T06:38:00.000Z");
+  });
+
+  test("quiet hours ending inside the spring gap end an hour later", () => {
+    const quiet = { start: "09:10", end: "02:42" };
+    const next = nextAllowed(fromToronto(2026, 3, 8, 0), quiet);
+    expect(isQuiet(next, quiet)).toBe(false);
+    expect(formatTorontoLocal(next)).toBe("2026-03-08T03:42");
+  });
+
   test("round-trips local strings", () => {
     for (let i = 0; i < RUNS; i++) {
       const date = new Date(Math.floor(randomDate().getTime() / 60000) * 60000);
@@ -74,7 +112,8 @@ describe("quiet hours", () => {
       const next = nextAllowed(date, quiet);
       expect(isQuiet(next, quiet)).toBe(false);
       expect(next.getTime()).toBeGreaterThanOrEqual(date.getTime());
-      expect(next.getTime() - date.getTime()).toBeLessThanOrEqual(25 * HOUR);
+      // A day, or two when a spring DST day has no allowed window.
+      expect(next.getTime() - date.getTime()).toBeLessThanOrEqual(49 * HOUR);
       if (!isQuiet(date, quiet)) expect(next).toEqual(date);
     }
   });
