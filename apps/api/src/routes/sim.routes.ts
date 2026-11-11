@@ -2,7 +2,16 @@ import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { Db } from "../db/client";
-import { simSnapshot, simText, skipWait } from "../features/sim/sim.service";
+import {
+  answerSimCall,
+  declineSimCall,
+  hangUpSimCall,
+  saySimCall,
+  simSnapshot,
+  simText,
+  skipWait,
+  startSimCall,
+} from "../features/sim/sim.service";
 import type { SmsLimits } from "../features/sms/sms.service";
 import type { Integrations } from "../integrations";
 import type { SimState } from "../integrations/sim";
@@ -18,6 +27,7 @@ export type SimDeps = {
 };
 
 const phone = z.string().max(32);
+const callParam = z.object({ id: z.string().max(64) });
 
 /**
  * The sim CLI's API (decision 0025). Served only in sim mode, on a second
@@ -48,6 +58,51 @@ export function simRoutes({ db, integrations, limits, state, tick }: SimDeps) {
       if (!result.ok) return c.json(result, 400);
       await tick();
       return c.json(result, 200);
+    })
+    .post("/calls", zValidator("json", z.object({ phone })), (c) => {
+      const result = startSimCall(
+        db,
+        state,
+        c.req.valid("json").phone,
+        new Date(),
+      );
+      return result.ok ? c.json(result, 200) : c.json(result, 400);
+    })
+    .post("/calls/:id/answer", zValidator("param", callParam), (c) => {
+      const result = answerSimCall(state, c.req.valid("param").id, new Date());
+      return result.ok ? c.json(result, 200) : c.json(result, 400);
+    })
+    .post("/calls/:id/decline", zValidator("param", callParam), (c) => {
+      const result = declineSimCall(state, c.req.valid("param").id, new Date());
+      return result.ok ? c.json(result, 200) : c.json(result, 400);
+    })
+    .post(
+      "/calls/:id/say",
+      zValidator("param", callParam),
+      zValidator("json", z.object({ text: z.string().min(1).max(2000) })),
+      async (c) => {
+        const result = await saySimCall(
+          db,
+          { llm: integrations.llm, sms: integrations.sms },
+          state,
+          {
+            conversationId: c.req.valid("param").id,
+            text: c.req.valid("json").text,
+          },
+          new Date(),
+        );
+        return result.ok ? c.json(result, 200) : c.json(result, 400);
+      },
+    )
+    .post("/calls/:id/hangup", zValidator("param", callParam), async (c) => {
+      const result = await hangUpSimCall(
+        db,
+        { llm: integrations.llm, sms: integrations.sms },
+        state,
+        c.req.valid("param").id,
+        new Date(),
+      );
+      return result.ok ? c.json(result, 200) : c.json(result, 400);
     });
 }
 

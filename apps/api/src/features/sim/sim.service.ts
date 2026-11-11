@@ -1,6 +1,8 @@
+import { z } from "zod";
 import type { Db } from "../../db/client";
-import type { Llm, Sms } from "../../integrations";
+import type { Llm, LlmTool, Sms } from "../../integrations";
 import { isFakePhone, type SimState } from "../../integrations/sim";
+import { receiveCallStart, receivePostCall } from "../calls/calls.service";
 import { findCurrentParticipantIdByPhone } from "../participants/participants.queries";
 import { receiveInboundSms, type SmsLimits } from "../sms/sms.service";
 import { listSimParticipants, makeTopicsDue } from "./sim.queries";
@@ -67,4 +69,168 @@ export function skipWait(
     return { ok: false, error: "That number isn't in a current event." };
   }
   return { ok: true, topics: makeTopicsDue(db, participantId, now) };
+}
+
+// Calls are text: an OpenAI model plays Santa with the prompt the real call
+// would get. Identity still comes only from the conversation ID, as with
+// ElevenLabs: inbound calls go through `receiveCallStart`, outbound ones were
+// recorded by the scheduler, and hanging up runs the real post-call path.
+
+/** Stands in for ElevenLabs' `end_call` system tool (decision 0015). */
+const END_CALL: LlmTool = {
+  name: "end_call",
+  description:
+    "Hang up. Use it once you've said goodbye, or straight away on voicemail.",
+  parameters: z.object({}),
+};
+
+const NO_CALL: SimFailure = { ok: false, error: "No such call." };
+
+function speak(
+  state: SimState,
+  conversationId: string,
+  role: "agent" | "user",
+  message: string,
+  now: Date,
+): void {
+  const call = state.calls.get(conversationId);
+  if (!call) return;
+  call.turns.push({ role, message });
+  state.record(
+    {
+      kind: "call_turn",
+      phone: call.phone,
+      conversationId,
+      role: role === "agent" ? "santa" : "caller",
+      text: message,
+    },
+    now,
+  );
+}
+
+/** A fake participant calls Santa, through the same path as ElevenLabs' call-start webhook. */
+export function startSimCall(
+  db: Db,
+  state: SimState,
+  phone: string,
+  now: Date,
+): SimResult<{ conversationId: string }> {
+  if (!isFakePhone(phone)) return NOT_FAKE;
+  const conversationId = `sim_${crypto.randomUUID()}`;
+  const started = receiveCallStart(
+    db,
+    JSON.stringify({
+      caller_id: phone,
+      called_number: "sim",
+      agent_id: "sim",
+      call_sid: null,
+      conversation_id: conversationId,
+    }),
+    now,
+  );
+  const firstMessage = started.dynamic_variables.first_message;
+  state.calls.set(conversationId, {
+    phone,
+    prompt: started.conversation_config_override.agent.prompt.prompt,
+    firstMessage,
+    state: "live",
+    turns: [],
+  });
+  speak(state, conversationId, "agent", firstMessage, now);
+  return { ok: true, conversationId };
+}
+
+/** Picks up one of Santa's calls to a fake participant. */
+export function answerSimCall(
+  state: SimState,
+  conversationId: string,
+  now: Date,
+): SimResult {
+  const call = state.calls.get(conversationId);
+  if (call?.state !== "ringing") return NO_CALL;
+  call.state = "live";
+  speak(state, conversationId, "agent", call.firstMessage, now);
+  return { ok: true };
+}
+
+/**
+ * Lets one of Santa's calls ring out. Nothing reaches the post-call path,
+ * as with a real call nobody answers; the scheduler retries as usual.
+ */
+export function declineSimCall(
+  state: SimState,
+  conversationId: string,
+  now: Date,
+): SimResult {
+  const call = state.calls.get(conversationId);
+  if (call?.state !== "ringing") return NO_CALL;
+  state.calls.delete(conversationId);
+  state.record(
+    { kind: "call_ended", phone: call.phone, conversationId, how: "declined" },
+    now,
+  );
+  return { ok: true };
+}
+
+/** The fake participant says something; Santa answers, and may hang up. */
+export async function saySimCall(
+  db: Db,
+  deps: { llm: Llm; sms: Sms },
+  state: SimState,
+  input: { conversationId: string; text: string },
+  now: Date,
+): Promise<SimResult<{ reply: string | null; hungUp: boolean }>> {
+  const call = state.calls.get(input.conversationId);
+  if (call?.state !== "live") return NO_CALL;
+  speak(state, input.conversationId, "user", input.text, now);
+
+  let turn: Awaited<ReturnType<Llm["runTools"]>>;
+  try {
+    turn = await deps.llm.runTools({
+      // The SMS model; the sim has no model of its own.
+      job: "sms",
+      instructions: call.prompt,
+      items: call.turns.map((t) => ({
+        type: "message",
+        role: t.role === "agent" ? "assistant" : "user",
+        text: t.message,
+      })),
+      tools: [END_CALL],
+    });
+  } catch (error) {
+    return { ok: false, error: `Santa's model failed: ${String(error)}` };
+  }
+  const reply = turn.text?.trim() || null;
+  if (reply) speak(state, input.conversationId, "agent", reply, now);
+
+  const hungUp = turn.toolCalls.some((t) => t.name === END_CALL.name);
+  if (hungUp) await hangUpSimCall(db, deps, state, input.conversationId, now);
+  return { ok: true, reply, hungUp };
+}
+
+/** Ends a live call and sends its transcript through the real post-call path. */
+export async function hangUpSimCall(
+  db: Db,
+  deps: { llm: Llm; sms: Sms },
+  state: SimState,
+  conversationId: string,
+  now: Date,
+): Promise<SimResult> {
+  const call = state.calls.get(conversationId);
+  if (call?.state !== "live") return NO_CALL;
+  state.calls.delete(conversationId);
+  state.record(
+    { kind: "call_ended", phone: call.phone, conversationId, how: "hung_up" },
+    now,
+  );
+  await receivePostCall(
+    db,
+    deps,
+    JSON.stringify({
+      type: "post_call_transcription",
+      data: { conversation_id: conversationId, transcript: call.turns },
+    }),
+    now,
+  );
+  return { ok: true };
 }

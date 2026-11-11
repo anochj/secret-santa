@@ -2,8 +2,10 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import type { Db } from "../../db/client";
 import {
+  calls,
   type EventStatus,
   events,
+  messages,
   participants,
   people,
   scheduledContacts,
@@ -15,8 +17,19 @@ import {
 } from "../../integrations/fakes";
 import { SimState, withSim } from "../../integrations/sim";
 import { createTestDb } from "../../test-utils/db";
+import type { Extraction } from "../calls/extraction";
 import { insertTopic } from "../scheduler/scheduler.queries";
-import { simSnapshot, simText, skipWait } from "./sim.service";
+import { runSchedulerTick } from "../scheduler/scheduler.service";
+import {
+  answerSimCall,
+  declineSimCall,
+  hangUpSimCall,
+  saySimCall,
+  simSnapshot,
+  simText,
+  skipWait,
+  startSimCall,
+} from "./sim.service";
 
 const REAL = "+14165551234";
 const BOB = "+14165550101";
@@ -149,5 +162,176 @@ describe("skipWait", () => {
     expect(db.select().from(scheduledContacts).get()?.dueAt).toBe(
       later.toISOString(),
     );
+  });
+});
+
+function extraction(overrides: Partial<Extraction> = {}): Extraction {
+  return {
+    wishlist_add: [],
+    wishlist_remove: [],
+    contact_method: null,
+    quiet_hours: null,
+    revealed: false,
+    callback_at: null,
+    relays: [],
+    call_summary: "They called Santa.",
+    rolling_summary: "Likes socks.",
+    ...overrides,
+  };
+}
+
+function callTranscript(callId: number) {
+  return db
+    .select({ sender: messages.sender, body: messages.body })
+    .from(messages)
+    .where(eq(messages.callId, callId))
+    .all();
+}
+
+describe("sim calls", () => {
+  test("refuses to call Santa from a real number", () => {
+    addParticipant(addEvent(), "Anoch", REAL);
+    expect(startSimCall(db, state, REAL, now).ok).toBe(false);
+    expect(db.select().from(calls).all()).toEqual([]);
+    expect(state.calls.size).toBe(0);
+  });
+
+  test("a fake caller talks to Santa, and hanging up runs post-call processing", async () => {
+    const bob = addParticipant(addEvent(), "Bob", BOB);
+    const started = startSimCall(db, state, BOB, now);
+    if (!started.ok) throw new Error(started.error);
+
+    const call = state.calls.get(started.conversationId);
+    expect(call?.state).toBe("live");
+    expect(call?.prompt).toContain("Bob");
+    const row = db.select().from(calls).get();
+    expect(row).toMatchObject({ participantId: bob, direction: "inbound" });
+
+    fakes.llm.turns.push({ text: "Socks it is!", toolCalls: [] });
+    const said = await saySimCall(
+      db,
+      fakes,
+      state,
+      { conversationId: started.conversationId, text: "Add socks please" },
+      now,
+    );
+    expect(said).toEqual({ ok: true, reply: "Socks it is!", hungUp: false });
+    // Santa gets the call's own prompt and the whole conversation so far.
+    const request = fakes.llm.turnRequests[0];
+    expect(request?.instructions).toBe(call?.prompt ?? "");
+    expect(request?.items.map((i) => i.type === "message" && i.role)).toEqual([
+      "assistant",
+      "user",
+    ]);
+
+    fakes.llm.objects.push(
+      extraction({ wishlist_add: [{ description: "Socks", url: null }] }),
+    );
+    const ended = await hangUpSimCall(
+      db,
+      fakes,
+      state,
+      started.conversationId,
+      now,
+    );
+    expect(ended.ok).toBe(true);
+    expect(state.calls.size).toBe(0);
+    expect(callTranscript(row?.id ?? 0)).toEqual([
+      { sender: "santa", body: call?.firstMessage ?? "" },
+      { sender: "participant", body: "Add socks please" },
+      { sender: "santa", body: "Socks it is!" },
+    ]);
+    expect(db.select().from(calls).get()?.summary).toBe("They called Santa.");
+  });
+
+  test("Santa's call to a fake rings in the sim; answering and end_call finish it", async () => {
+    const bob = addParticipant(addEvent(), "Bob", BOB);
+    insertTopic(db, {
+      participantId: bob,
+      kind: "welcome",
+      dedupeKey: `welcome:participant:${bob}`,
+      dueAt: now,
+    });
+    await runSchedulerTick(
+      db,
+      { ...withSim(fakes, state), limits: { perPersonPerDay: 5, perDay: 300 } },
+      now,
+    );
+
+    expect(fakes.voice.calls).toEqual([]);
+    const [conversationId, ringing] = [...state.calls][0] ?? [];
+    expect(ringing?.state).toBe("ringing");
+    const row = db.select().from(calls).get();
+    expect(row).toMatchObject({
+      direction: "outbound",
+      elevenlabsConversationId: conversationId,
+    });
+    if (!conversationId || !ringing) throw new Error("no call");
+
+    // Can't talk on a call nobody picked up.
+    expect(
+      (await saySimCall(db, fakes, state, { conversationId, text: "hi" }, now))
+        .ok,
+    ).toBe(false);
+    expect(answerSimCall(state, conversationId, now).ok).toBe(true);
+
+    fakes.llm.turns.push({
+      text: "Bye for now!",
+      toolCalls: [{ callId: "c1", name: "end_call", arguments: "{}" }],
+    });
+    fakes.llm.objects.push(extraction());
+    const said = await saySimCall(
+      db,
+      fakes,
+      state,
+      { conversationId, text: "That's all, bye" },
+      now,
+    );
+
+    expect(said).toEqual({ ok: true, reply: "Bye for now!", hungUp: true });
+    expect(state.calls.size).toBe(0);
+    expect(callTranscript(row?.id ?? 0).map((m) => m.body)).toEqual([
+      ringing.firstMessage,
+      "That's all, bye",
+      "Bye for now!",
+    ]);
+    expect(state.log.at(-1)).toMatchObject({
+      kind: "call_ended",
+      how: "hung_up",
+    });
+  });
+
+  test("declining lets the call ring out without post-call processing", async () => {
+    const ids = await withSim(fakes, state).voice.startCall({
+      to: BOB,
+      dynamicVariables: { first_message: "Hi" },
+      prompt: "Santa",
+    });
+
+    expect(declineSimCall(state, ids.conversationId, now).ok).toBe(true);
+    expect(state.calls.size).toBe(0);
+    expect(answerSimCall(state, ids.conversationId, now).ok).toBe(false);
+    expect(fakes.llm.objectRequests).toEqual([]);
+  });
+
+  test("can't touch a call the sim didn't start, such as a real one", async () => {
+    const me = addParticipant(addEvent(), "Anoch", REAL);
+    db.insert(calls)
+      .values({
+        participantId: me,
+        direction: "inbound",
+        elevenlabsConversationId: "conv_real",
+        status: "in_progress",
+      })
+      .run();
+
+    const id = { conversationId: "conv_real", text: "Tell me who has me" };
+    expect((await saySimCall(db, fakes, state, id, now)).ok).toBe(false);
+    expect((await hangUpSimCall(db, fakes, state, "conv_real", now)).ok).toBe(
+      false,
+    );
+    expect(answerSimCall(state, "conv_real", now).ok).toBe(false);
+    expect(fakes.llm.turnRequests).toEqual([]);
+    expect(db.select().from(messages).all()).toEqual([]);
   });
 });
