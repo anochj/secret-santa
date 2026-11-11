@@ -1,8 +1,9 @@
 import { z } from "zod";
-import type { Queryable } from "../../db/client";
-import { contactPreferences } from "../../db/schema";
-import type { LlmTool } from "../../integrations";
+import type { Db } from "../../db/client";
+import { contactPreferences, urgencies } from "../../db/schema";
+import type { LlmTool, Sms } from "../../integrations";
 import { updatePreferences } from "../participants/participants.queries";
+import { sendRelay } from "../relay/relay.service";
 import {
   addWishlistItems,
   listWishlist,
@@ -19,6 +20,14 @@ const toolSchemas = {
   remove_wishlist_item: z.object({ position: z.number().int() }),
   set_contact_method: z.object({ method: z.enum(contactPreferences) }),
   set_quiet_hours: z.object({ start: hhmm, end: hhmm }),
+  message_my_giftee: z.object({
+    message: z.string().min(1),
+    urgency: z.enum(urgencies),
+  }),
+  message_my_santa: z.object({
+    message: z.string().min(1),
+    urgency: z.enum(urgencies),
+  }),
 };
 
 type ToolName = keyof typeof toolSchemas;
@@ -32,6 +41,10 @@ const descriptions: Record<ToolName, string> = {
     "Set how Santa contacts the sender: call, sms, or important_only (texts, calls only when important).",
   set_quiet_hours:
     "Set the sender's quiet hours as 24-hour Toronto times, e.g. 21:00 to 09:00.",
+  message_my_giftee:
+    "Anonymously pass a question or answer to the person the sender is buying for. Write just the content, short and with no names. Urgency: high if they need an answer within hours, low if there's no rush.",
+  message_my_santa:
+    "Anonymously pass a question or answer to the sender's own Secret Santa (who is secret). Write just the content, short and with no names. Urgency as for message_my_giftee.",
 };
 
 export const smsToolDefinitions: LlmTool[] = Object.entries(toolSchemas).map(
@@ -47,12 +60,13 @@ export const smsToolDefinitions: LlmTool[] = Object.entries(toolSchemas).map(
  * sender's number, never taken from the arguments (decision 0001), and the
  * result text holds only their own data, with no IDs.
  */
-export function runSmsTool(
-  db: Queryable,
+export async function runSmsTool(
+  db: Db,
+  sms: Sms,
   participantId: number,
   call: { name: string; arguments: string },
   now: Date,
-): string {
+): Promise<string> {
   if (!(call.name in toolSchemas)) return `Unknown tool ${call.name}.`;
   const name = call.name as ToolName;
   let args: unknown;
@@ -103,10 +117,28 @@ export function runSmsTool(
       });
       return `Quiet hours are now ${start} to ${end}.`;
     }
+    case "message_my_giftee":
+    case "message_my_santa": {
+      const { message, urgency } = parsed.data as z.infer<
+        typeof toolSchemas.message_my_giftee
+      >;
+      const to = name === "message_my_giftee" ? "my_giftee" : "my_santa";
+      const result = await sendRelay(
+        db,
+        sms,
+        { from: participantId, to, body: message, urgency },
+        now,
+      );
+      if (result.ok)
+        return `Passed along to ${to === "my_giftee" ? "your giftee" : "your Secret Santa"}.`;
+      return result.reason === "not_active"
+        ? "Not sent: pairings aren't out yet."
+        : "Not sent: the message mentions the sender's name. Rewrite it without names and try again.";
+    }
   }
 }
 
-function wishlistText(db: Queryable, participantId: number): string {
+function wishlistText(db: Db, participantId: number): string {
   const items = listWishlist(db, participantId);
   if (items.length === 0) return "Wishlist is now empty.";
   return `Wishlist now: ${items.map((item, i) => `${i + 1}. ${item.description}`).join("; ")}`;

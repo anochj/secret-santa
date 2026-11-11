@@ -24,9 +24,12 @@ export function elevenLabsRoutes({ db, integrations }: AppDeps) {
         return c.json({ error: "unauthorized" }, 401);
       }
       // Answer fast (ElevenLabs disables slow webhooks); extraction runs after.
-      receivePostCall(db, integrations.llm, rawBody, new Date()).catch(
-        (error) => console.error("post-call processing failed", error),
-      );
+      receivePostCall(
+        db,
+        { llm: integrations.llm, sms: integrations.sms },
+        rawBody,
+        new Date(),
+      ).catch((error) => console.error("post-call processing failed", error));
       return c.json({ ok: true });
     });
 }

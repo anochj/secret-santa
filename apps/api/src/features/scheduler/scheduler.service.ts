@@ -1,6 +1,11 @@
 import type { Db } from "../../db/client";
 import type { Sms, Voice } from "../../integrations";
 import { buildCallContext } from "../calls/calls.service";
+import {
+  cancelRelayCalls,
+  deliverRelaySms,
+  relayPayload,
+} from "../relay/relay.service";
 import { insertSms } from "../sms/sms.queries";
 import { isQuiet, nextAllowed, type QuietHours } from "./quiet-hours";
 import {
@@ -76,6 +81,11 @@ async function contactParticipant(
     return "done";
   }
 
+  // Relay texts go out first; they don't wait for a call.
+  for (const t of due.filter((t) => relayChannel(t) === "sms")) {
+    await deliverRelaySms(db, deps.sms, t, now);
+  }
+
   const pendingWelcome = topics.find((t) => t.kind === "welcome");
   const welcomeAction = pendingWelcome
     ? welcomeStep(pendingWelcome.attempts)
@@ -83,6 +93,7 @@ async function contactParticipant(
   const wantsCall = due.some(
     (t) =>
       t.kind === "callback" ||
+      relayChannel(t) === "call" ||
       (t === pendingWelcome && welcomeAction?.action === "call"),
   );
 
@@ -125,6 +136,8 @@ async function contactParticipant(
       for (const t of due) {
         if (t.kind === "callback") updateTopic(tx, t.id, { status: "done" });
       }
+      // Santa reads out every pending relay on this call.
+      cancelRelayCalls(tx, participantId, undefined, "done");
       // The call covers the welcome too, even if a callback triggered it.
       if (pendingWelcome && welcomeAction?.action === "call") {
         advanceWelcome(tx, pendingWelcome, now, quiet);
@@ -183,4 +196,9 @@ function failed(db: Db, topics: Topic[], error: unknown, now: Date): void {
   for (const t of topics) {
     updateTopic(db, t.id, { dueAt: retryAt, lastError: message });
   }
+}
+
+function relayChannel(topic: Topic): "sms" | "call" | undefined {
+  if (topic.kind !== "relay") return undefined;
+  return relayPayload.safeParse(topic.payload).data?.channel;
 }

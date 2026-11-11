@@ -1,0 +1,205 @@
+import { z } from "zod";
+import type { Db, Queryable } from "../../db/client";
+import { type RelayLine, relayLines } from "../../db/schema";
+import type { Sms } from "../../integrations";
+import { findParticipantProfile } from "../participants/participants.queries";
+import { isQuiet, nextAllowed } from "../scheduler/quiet-hours";
+import {
+  findContactTarget,
+  insertTopic,
+  listPendingTopics,
+  type Topic,
+  updateTopic,
+} from "../scheduler/scheduler.queries";
+import { insertSms } from "../sms/sms.queries";
+import {
+  callDelayMs,
+  containsName,
+  nameTerms,
+  relaySmsText,
+  relayUrgency,
+  type Urgency,
+} from "./relay";
+import {
+  findPairingAsGiver,
+  findPairingAsReceiver,
+  findRelayMessage,
+  findSenderNames,
+  insertRelayMessage,
+  markRelayDelivered,
+} from "./relay.queries";
+
+/** What a relay topic carries. `line` is from the receiver's side. */
+export const relayPayload = z.object({
+  relayId: z.number(),
+  channel: z.enum(["sms", "call"]),
+  line: z.enum(relayLines),
+});
+export type RelayPayload = z.infer<typeof relayPayload>;
+
+export type SendRelayResult =
+  | { ok: true }
+  | { ok: false; reason: "not_active" | "contains_name" };
+
+const RETRY_AFTER_ERROR_MS = 30 * 60 * 1000;
+
+/**
+ * Sends an anonymous message along the sender's own pairing (decision 0021).
+ * `to` is the line from the sender's side. Nothing returned or sent says who
+ * is on the other end: replying to `my_santa` finds the giver internally and
+ * the giver never leaves this function.
+ */
+export async function sendRelay(
+  db: Db,
+  sms: Sms,
+  input: { from: number; to: RelayLine; body: string; urgency: Urgency },
+  now: Date,
+): Promise<SendRelayResult> {
+  const pairing =
+    input.to === "my_giftee"
+      ? findPairingAsGiver(db, input.from)
+      : findPairingAsReceiver(db, input.from);
+  if (!pairing) return { ok: false, reason: "not_active" };
+
+  const names = findSenderNames(db, input.from);
+  const body = input.body.trim();
+  if (
+    !body ||
+    containsName(
+      body,
+      nameTerms([names?.name ?? null, names?.pronunciation ?? null]),
+    )
+  ) {
+    return { ok: false, reason: "contains_name" };
+  }
+
+  const receiverId = pairing.otherId;
+  const receiver = findContactTarget(db, receiverId);
+  if (!receiver) return { ok: false, reason: "not_active" };
+  const deadline =
+    findParticipantProfile(db, input.from)?.event.giftDeadline ?? null;
+  const urgency = relayUrgency(input.urgency, deadline, now);
+  // The receiver hears it on the opposite line from the sender's.
+  const line: RelayLine = input.to === "my_giftee" ? "my_santa" : "my_giftee";
+
+  const smsTopic = db.transaction((tx) => {
+    const relayId = insertRelayMessage(tx, {
+      pairingId: pairing.pairingId,
+      direction:
+        input.to === "my_giftee" ? "giver_to_receiver" : "receiver_to_giver",
+      body,
+      now,
+    });
+    // Sending on a line answers whatever was waiting on it.
+    cancelRelayCalls(tx, input.from, input.to);
+
+    insertTopic(tx, {
+      participantId: receiverId,
+      kind: "relay",
+      dedupeKey: `relay:${relayId}:sms`,
+      dueAt: now,
+      urgency,
+      payload: { relayId, channel: "sms", line } satisfies RelayPayload,
+    });
+    const wantsCall =
+      receiver.contactPreference === "call" ||
+      (receiver.contactPreference === "important_only" && urgency === "high");
+    if (wantsCall) {
+      insertTopic(tx, {
+        participantId: receiverId,
+        kind: "relay",
+        dedupeKey: `relay:${relayId}:call`,
+        dueAt: new Date(now.getTime() + callDelayMs(urgency)),
+        urgency,
+        payload: { relayId, channel: "call", line } satisfies RelayPayload,
+      });
+    }
+    return listPendingTopics(tx, receiverId).find(
+      (t) => t.dedupeKey === `relay:${relayId}:sms`,
+    );
+  });
+
+  if (smsTopic) await deliverRelaySms(db, sms, smsTopic, now);
+  return { ok: true };
+}
+
+/**
+ * Texts one relay to its receiver, or holds it until their quiet hours end.
+ * Used right after sending and by the scheduler.
+ */
+export async function deliverRelaySms(
+  db: Db,
+  sms: Sms,
+  topic: Topic,
+  now: Date,
+): Promise<void> {
+  const payload = relayPayload.parse(topic.payload);
+  const relay = findRelayMessage(db, payload.relayId);
+  const receiver = findContactTarget(db, topic.participantId);
+  if (!relay || !receiver) {
+    updateTopic(db, topic.id, { status: "canceled" });
+    return;
+  }
+  const quiet = {
+    start: receiver.quietHoursStart,
+    end: receiver.quietHoursEnd,
+  };
+  if (isQuiet(now, quiet)) {
+    updateTopic(db, topic.id, { dueAt: nextAllowed(now, quiet).toISOString() });
+    return;
+  }
+
+  const body = relaySmsText(payload.line, relay.body);
+  try {
+    const { sid } = await sms.send({ to: receiver.phone, body });
+    db.transaction((tx) => {
+      insertSms(tx, {
+        participantId: topic.participantId,
+        sender: "santa",
+        body,
+        smsSid: sid,
+        relayLine: payload.line,
+        now,
+      });
+      markRelayDelivered(tx, relay.id, now);
+      updateTopic(tx, topic.id, {
+        status: "done",
+        lastAttemptAt: now.toISOString(),
+        lastError: null,
+      });
+    });
+  } catch (error) {
+    updateTopic(db, topic.id, {
+      dueAt: new Date(now.getTime() + RETRY_AFTER_ERROR_MS).toISOString(),
+      lastError: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
+/** Pending relay calls a participant has to hear, oldest first. */
+export function pendingRelayCalls(
+  db: Queryable,
+  participantId: number,
+): { topic: Topic; line: RelayLine; body: string }[] {
+  return listPendingTopics(db, participantId).flatMap((topic) => {
+    if (topic.kind !== "relay") return [];
+    const payload = relayPayload.safeParse(topic.payload);
+    if (!payload.success || payload.data.channel !== "call") return [];
+    const relay = findRelayMessage(db, payload.data.relayId);
+    return relay ? [{ topic, line: payload.data.line, body: relay.body }] : [];
+  });
+}
+
+/** After a call they've heard every pending relay; or, with `line`, they've answered it. */
+export function cancelRelayCalls(
+  db: Queryable,
+  participantId: number,
+  line?: RelayLine,
+  status: "done" | "canceled" = "canceled",
+): void {
+  for (const pending of pendingRelayCalls(db, participantId)) {
+    if (line === undefined || pending.line === line) {
+      updateTopic(db, pending.topic.id, { status });
+    }
+  }
+}

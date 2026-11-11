@@ -26,6 +26,7 @@ export const callVariableNames = [
   "contact_method",
   "quiet_hours",
   "needs_welcome",
+  "relay_news",
   "memory",
 ] as const;
 
@@ -47,6 +48,8 @@ export type CallContextInput = {
   myWishlist: string[];
   /** Only when the event is active and the caller has a recipient. */
   recipient: { spokenName: string; wishlist: string[] } | null;
+  /** Anonymous messages waiting to be read out, by line from the caller's side. */
+  relayNews: { line: "my_santa" | "my_giftee"; body: string }[];
   memory: string;
 };
 
@@ -76,6 +79,15 @@ export function buildCallVariables(input: CallContextInput): CallVariables {
     contact_method: profile.contactPreference ?? "not set",
     quiet_hours: `${profile.quietHoursStart} to ${profile.quietHoursEnd}`,
     needs_welcome: recipient && !profile.onboardedAt ? "yes" : "no",
+    relay_news:
+      input.relayNews.length === 0
+        ? "none"
+        : input.relayNews
+            .map(
+              (r) =>
+                `From ${r.line === "my_santa" ? "your Secret Santa" : "your giftee"}: ${r.body}`,
+            )
+            .join("\n"),
     memory: input.memory,
   };
 }

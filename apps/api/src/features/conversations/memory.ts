@@ -1,5 +1,11 @@
 export type MemoryEntry =
-  | { kind: "sms"; at: string; sender: "participant" | "santa"; body: string }
+  | {
+      kind: "sms";
+      at: string;
+      sender: "participant" | "santa";
+      body: string;
+      relayLine: "my_santa" | "my_giftee" | null;
+    }
   | { kind: "call"; at: string; summary: string };
 
 /** The rolling summary, then recent entries, as text for an agent's context. */
@@ -11,7 +17,13 @@ export function renderMemory(
     const day = entry.at.slice(0, 10);
     if (entry.kind === "call") return `[${day} call] ${entry.summary}`;
     const who = entry.sender === "santa" ? "Santa" : "They";
-    return `[${day} SMS] ${who}: ${entry.body}`;
+    // Labelled so the agent knows which line a reply belongs on (decision 0022).
+    const line = entry.relayLine
+      ? entry.relayLine === "my_santa"
+        ? " [from your Secret Santa]"
+        : " [from your giftee]"
+      : "";
+    return `[${day} SMS]${line} ${who}: ${entry.body}`;
   });
   return [
     `Summary so far: ${summary?.trim() || "Nothing yet."}`,

@@ -13,7 +13,11 @@ import {
   webhookEvents,
   wishlistItems,
 } from "../../db/schema";
-import { createFakeIntegrations, type FakeLlm } from "../../integrations/fakes";
+import {
+  createFakeIntegrations,
+  type FakeLlm,
+  type FakeSms,
+} from "../../integrations/fakes";
 import { createTestDb } from "../../test-utils/db";
 import { callVariableNames, UNKNOWN_CALLER_LINE } from "./call-context";
 import { receiveCallStart, receivePostCall } from "./calls.service";
@@ -21,11 +25,12 @@ import type { Extraction } from "./extraction";
 
 let db: Db;
 let llm: FakeLlm;
+let sms: FakeSms;
 const now = new Date("2026-12-01T18:00:00Z");
 
 beforeEach(() => {
   db = createTestDb();
-  llm = createFakeIntegrations().llm;
+  ({ llm, sms } = createFakeIntegrations());
 });
 
 let phoneCounter = 0;
@@ -108,6 +113,7 @@ function extraction(overrides: Partial<Extraction> = {}): Extraction {
     quiet_hours: null,
     revealed: false,
     callback_at: null,
+    relays: [],
     call_summary: "They called Santa.",
     rolling_summary: "Likes the outdoors.",
     ...overrides,
@@ -219,7 +225,7 @@ describe("receivePostCall", () => {
     );
     await receivePostCall(
       db,
-      llm,
+      { llm, sms },
       postCallBody("conv_1", [
         { role: "agent", message: "Ho ho ho!" },
         { role: "user", message: "Add a board game, drop the mug, text me." },
@@ -257,7 +263,7 @@ describe("receivePostCall", () => {
     );
     await receivePostCall(
       db,
-      llm,
+      { llm, sms },
       postCallBody("conv_1", [
         {
           role: "user",
@@ -289,7 +295,12 @@ describe("receivePostCall", () => {
     const paired = loopOfThree("paired");
     callStart(paired.bala.phone, "conv_paired");
     llm.objects.push(extraction({ revealed: true }));
-    await receivePostCall(db, llm, postCallBody("conv_paired", []), now);
+    await receivePostCall(
+      db,
+      { llm, sms },
+      postCallBody("conv_paired", []),
+      now,
+    );
     const onboarded = () =>
       db
         .select({ at: participants.onboardedAt })
@@ -304,7 +315,12 @@ describe("receivePostCall", () => {
       .run();
     callStart(paired.bala.phone, "conv_active");
     llm.objects.push(extraction({ revealed: true }));
-    await receivePostCall(db, llm, postCallBody("conv_active", []), now);
+    await receivePostCall(
+      db,
+      { llm, sms },
+      postCallBody("conv_active", []),
+      now,
+    );
     expect(onboarded()).toBe(now.toISOString());
   });
 
@@ -314,11 +330,16 @@ describe("receivePostCall", () => {
     callStart(me.phone, "conv_later");
     // `now` is 13:00 in Toronto on 1 December.
     llm.objects.push(extraction({ callback_at: "2026-12-01T19:00" }));
-    await receivePostCall(db, llm, postCallBody("conv_later", []), now);
+    await receivePostCall(
+      db,
+      { llm, sms },
+      postCallBody("conv_later", []),
+      now,
+    );
 
     callStart(me.phone, "conv_past");
     llm.objects.push(extraction({ callback_at: "2026-11-30T19:00" }));
-    await receivePostCall(db, llm, postCallBody("conv_past", []), now);
+    await receivePostCall(db, { llm, sms }, postCallBody("conv_past", []), now);
 
     const topics = db.select().from(scheduledContacts).all();
     expect(topics).toHaveLength(1);
@@ -339,8 +360,8 @@ describe("receivePostCall", () => {
     const body = postCallBody("conv_1", [{ role: "user", message: "Hi" }]);
 
     llm.objects.push(extraction());
-    await receivePostCall(db, llm, body, now);
-    await receivePostCall(db, llm, body, now);
+    await receivePostCall(db, { llm, sms }, body, now);
+    await receivePostCall(db, { llm, sms }, body, now);
 
     expect(db.select().from(messages).all()).toHaveLength(1);
     expect(llm.objectRequests).toHaveLength(1);
@@ -354,7 +375,7 @@ describe("receivePostCall", () => {
     // Nothing scripted, so the fake LLM throws.
     await receivePostCall(
       db,
-      llm,
+      { llm, sms },
       postCallBody("conv_1", [{ role: "user", message: "Hi" }]),
       now,
     );
@@ -373,7 +394,7 @@ describe("receivePostCall", () => {
   test("an unknown conversation writes nothing", async () => {
     await receivePostCall(
       db,
-      llm,
+      { llm, sms },
       postCallBody("conv_nobody", [{ role: "user", message: "Hi" }]),
       now,
     );
@@ -389,7 +410,7 @@ describe("receivePostCall", () => {
     llm.objects.push(extraction({ call_summary: "They want a board game." }));
     await receivePostCall(
       db,
-      llm,
+      { llm, sms },
       postCallBody(
         "conv_1",
         Array.from({ length: 30 }, (_, i) => ({
