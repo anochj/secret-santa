@@ -18,13 +18,19 @@ export function authRoutes({ db, integrations, limits }: AppDeps) {
       zValidator("json", z.object({ phone: z.string().max(32) })),
       (c) => {
         // Answer before doing anything, so neither the reply nor its timing
-        // says whether the number is known (decision 0007).
-        requestLoginCode(
-          db,
-          { sms: integrations.sms, limits: limits.login },
-          c.req.valid("json").phone,
-          new Date(),
-        ).catch((error) => console.error("login code failed", error));
+        // says whether the number is known (decision 0007). The work starts
+        // on a later turn of the event loop, because its synchronous part
+        // (the limit check and the hash) would otherwise run before the
+        // response, and only for known numbers.
+        const { phone } = c.req.valid("json");
+        setTimeout(() => {
+          requestLoginCode(
+            db,
+            { sms: integrations.sms, limits: limits.login },
+            phone,
+            new Date(),
+          ).catch((error) => console.error("login code failed", error));
+        }, 0);
         return c.json({ ok: true });
       },
     )

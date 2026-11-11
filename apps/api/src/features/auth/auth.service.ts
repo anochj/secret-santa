@@ -79,15 +79,21 @@ export function verifyLoginCode(
   code: string,
   now: Date,
 ): VerifyResult {
-  const phone = normalizePhone(rawPhone);
-  if (!phone || !/^\d{6}$/.test(code.trim())) return { ok: false };
-  const row = findLatestCode(db, phone);
-  if (!row || row.usedAt !== null || row.attempts >= MAX_ATTEMPTS) {
-    return { ok: false };
-  }
-  if (row.expiresAt <= now.toISOString()) return { ok: false };
-
-  if (!Bun.password.verifySync(code.trim(), row.codeHash)) {
+  const phone = normalizePhone(rawPhone) ?? "";
+  const row = phone ? findLatestCode(db, phone) : undefined;
+  const usable =
+    row !== undefined &&
+    row.usedAt === null &&
+    row.attempts < MAX_ATTEMPTS &&
+    row.expiresAt > now.toISOString();
+  // Always one hash check, against a dummy when there's no usable code, so
+  // the time taken doesn't reveal whether a number has a code on file.
+  const matches = Bun.password.verifySync(
+    code.trim(),
+    usable ? row.codeHash : dummyHash(),
+  );
+  if (!usable || !/^\d{6}$/.test(code.trim())) return { ok: false };
+  if (!matches) {
     updateLoginCode(db, row.id, { attempts: row.attempts + 1 });
     return { ok: false };
   }
@@ -124,6 +130,13 @@ export function findViewer(
 
 export function logout(db: Db, token: string | undefined): void {
   if (token) deleteSessionByHash(db, hashToken(token));
+}
+
+let cachedDummyHash: string | undefined;
+/** A real argon2 hash of no real code, for equal-time failures. */
+function dummyHash(): string {
+  cachedDummyHash ??= Bun.password.hashSync("not-a-code");
+  return cachedDummyHash;
 }
 
 /** Session tokens are random, so a fast hash is enough for lookup at rest. */
