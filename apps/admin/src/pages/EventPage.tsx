@@ -312,6 +312,12 @@ function Participants({
                       {p.pronunciation && (
                         <div className="hint">says "{p.pronunciation}"</div>
                       )}
+                      {p.attention.length > 0 && (
+                        <div className="error small">
+                          Needs attention, please reach out:{" "}
+                          {p.attention.join("; ")}
+                        </div>
+                      )}
                     </td>
                     <td>{p.phone}</td>
                     <td>{p.language === "ta" ? "Tamil" : "English"}</td>
@@ -324,7 +330,7 @@ function Participants({
                       {p.onboarded
                         ? "Yes"
                         : p.welcomeStatus === "exhausted"
-                          ? "Couldn't reach them. Please contact them directly"
+                          ? "Couldn't reach them"
                           : p.welcomeAttempts > 0
                             ? `Not yet (${p.welcomeAttempts} tries)`
                             : "Not yet"}

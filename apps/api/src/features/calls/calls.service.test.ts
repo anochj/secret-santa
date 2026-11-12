@@ -20,7 +20,11 @@ import {
 } from "../../integrations/fakes";
 import { createTestDb } from "../../test-utils/db";
 import { callVariableNames, UNKNOWN_CALLER_LINE } from "./call-context";
-import { receiveCallStart, receivePostCall } from "./calls.service";
+import {
+  buildCallContext,
+  receiveCallStart,
+  receivePostCall,
+} from "./calls.service";
 import type { Extraction } from "./extraction";
 
 let db: Db;
@@ -112,6 +116,8 @@ function extraction(overrides: Partial<Extraction> = {}): Extraction {
     contact_method: null,
     quiet_hours: null,
     revealed: false,
+    spoke_with_them: true,
+    surprise_me: false,
     callback_at: null,
     relays: [],
     call_summary: "They called Santa.",
@@ -300,6 +306,62 @@ describe("receivePostCall", () => {
     expect(llm.objectRequests[0]?.input).not.toContain("Hiking socks");
   });
 
+  test("a call counts as answered only if they themself spoke", async () => {
+    const me = addParticipant(addEvent(), "Priya");
+    const statusOf = (conversationId: string) =>
+      db
+        .select({ status: calls.status })
+        .from(calls)
+        .where(eq(calls.elevenlabsConversationId, conversationId))
+        .get()?.status;
+    const turn = [{ role: "user", message: "Who's calling, please?" }];
+
+    callStart(me.phone, "conv_screened");
+    llm.objects.push(extraction({ spoke_with_them: false }));
+    await receivePostCall(
+      db,
+      { llm, sms },
+      postCallBody("conv_screened", turn),
+      now,
+    );
+    expect(statusOf("conv_screened")).toBe("no_answer");
+
+    callStart(me.phone, "conv_talked");
+    llm.objects.push(extraction({ spoke_with_them: true }));
+    await receivePostCall(
+      db,
+      { llm, sms },
+      postCallBody("conv_talked", turn),
+      now,
+    );
+    expect(statusOf("conv_talked")).toBe("completed");
+  });
+
+  test("saying they'd rather be surprised is saved and told to their giver", async () => {
+    const { asha, bala } = loopOfThree("active");
+    callStart(bala.phone, "conv_surprise");
+    llm.objects.push(extraction({ surprise_me: true }));
+    await receivePostCall(
+      db,
+      { llm, sms },
+      postCallBody("conv_surprise", []),
+      now,
+    );
+    const row = db
+      .select({ at: participants.surpriseMeAt })
+      .from(participants)
+      .where(eq(participants.id, bala.id))
+      .get();
+    expect(row?.at).toBe(now.toISOString());
+    // Asha gives to Bala.
+    expect(buildCallContext(db, asha.id).recipient_wishlist).toBe(
+      "empty: they'd rather be surprised",
+    );
+    expect(buildCallContext(db, bala.id).my_wishlist).toBe(
+      "empty: they'd rather be surprised",
+    );
+  });
+
   test("a reveal marks them onboarded only while the event is active", async () => {
     const paired = loopOfThree("paired");
     callStart(paired.bala.phone, "conv_paired");
@@ -331,6 +393,15 @@ describe("receivePostCall", () => {
       now,
     );
     expect(onboarded()).toBe(now.toISOString());
+    // Bala's list is empty, so a wishlist nudge is queued (decision 0026).
+    const nudges = db
+      .select()
+      .from(scheduledContacts)
+      .all()
+      .filter((t) => t.kind === "wishlist_nudge");
+    expect(nudges.map((t) => [t.participantId, t.status])).toEqual([
+      [paired.bala.id, "pending"],
+    ]);
   });
 
   test("a callback request queues a callback topic; a past one is ignored", async () => {

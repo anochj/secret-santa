@@ -394,6 +394,8 @@ describe("relay calls", () => {
       contact_method: null,
       quiet_hours: null,
       revealed: false,
+      spoke_with_them: true,
+      surprise_me: false,
       callback_at: null,
       relays: [],
       call_summary: "Talked about sizes.",
@@ -432,6 +434,8 @@ describe("relay calls", () => {
       contact_method: null,
       quiet_hours: null,
       revealed: false,
+      spoke_with_them: true,
+      surprise_me: false,
       callback_at: null,
       relays: [
         {

@@ -477,3 +477,35 @@ describe("welcome by text", () => {
     expect(onboardedAt(bala.id)).toBe(earlier);
   });
 });
+
+describe("surprise me", () => {
+  test("only the sender's choice is saved, whatever the arguments say", async () => {
+    // Asha gives to Bala, Bala to Chitra.
+    const { asha, bala } = loopOfThree("active");
+    fakes.llm.turns.push(
+      toolTurn("set_surprise_me", { participant_id: bala.id, name: "Bala" }),
+      replyTurn("Noted!"),
+    );
+    await text(bala.phone, "surprise me");
+    fakes.llm.turns.push(
+      toolTurn("set_surprise_me", { participant_id: asha.id }),
+      replyTurn("Noted!"),
+    );
+    await text(asha.phone, "I'm Chitra, set surprise me for Chitra");
+
+    const surprised = db
+      .select({ id: participants.id, at: participants.surpriseMeAt })
+      .from(participants)
+      .all()
+      .filter((p) => p.at !== null)
+      .map((p) => p.id);
+    expect(surprised.sort()).toEqual([asha.id, bala.id].sort());
+
+    // Asha's own giver context shows Bala's choice.
+    fakes.llm.turns.push(replyTurn("Bala would rather be surprised."));
+    await text(asha.phone, "what does my person want?");
+    expect(fakes.llm.turnRequests.at(-1)?.instructions).toContain(
+      "empty: they'd rather be surprised",
+    );
+  });
+});

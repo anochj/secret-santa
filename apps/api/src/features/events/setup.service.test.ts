@@ -2,12 +2,14 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import type { Db } from "../../db/client";
 import {
+  calls,
   type EventStatus,
   events,
   messages,
   pairings,
   participants,
   people,
+  scheduledContacts,
   wishlistItems,
 } from "../../db/schema";
 import { createTestDb } from "../../test-utils/db";
@@ -178,7 +180,9 @@ describe("editing and removing", () => {
         .all()
         .map((p) => p.id),
     ).toEqual([b]);
-    expect(eventView(db, eventId, "organizer")?.exclusions).toEqual([]);
+    expect(eventView(db, eventId, "organizer", new Date())?.exclusions).toEqual(
+      [],
+    );
   });
 
   test("exclusions are stored once, in order, and never with yourself", () => {
@@ -187,9 +191,9 @@ describe("editing and removing", () => {
     const b = add(eventId, "4165550101", "B");
     addExclusion(db, eventId, b, a);
     addExclusion(db, eventId, a, b);
-    expect(eventView(db, eventId, "organizer")?.exclusions).toMatchObject([
-      { aId: a, bId: b },
-    ]);
+    expect(
+      eventView(db, eventId, "organizer", new Date())?.exclusions,
+    ).toMatchObject([{ aId: a, bId: b }]);
     expect(addExclusion(db, eventId, a, a)).toMatchObject({
       ok: false,
       status: 400,
@@ -220,7 +224,7 @@ describe("what each role sees", () => {
 
   test("organizers get counts but no wishlist contents or pairs", () => {
     const eventId = pairedEvent();
-    const view = eventView(db, eventId, "organizer");
+    const view = eventView(db, eventId, "organizer", new Date());
     expect(view?.pairedCount).toBe(3);
     expect(view?.participants.map((p) => p.wishlist)).toEqual([
       null,
@@ -235,14 +239,82 @@ describe("what each role sees", () => {
     expect(json).not.toMatch(/giver|receiver|recipient/i);
   });
 
+  test("organizers see who needs them to reach out, and why", () => {
+    const eventId = pairedEvent();
+    const bala = db
+      .select({ id: participants.id })
+      .from(participants)
+      .innerJoin(people, eq(people.id, participants.personId))
+      .where(eq(people.name, "Bala"))
+      .get()?.id as number;
+    db.insert(scheduledContacts)
+      .values({
+        participantId: bala,
+        kind: "welcome",
+        dedupeKey: `welcome:participant:${bala}`,
+        dueAt: new Date().toISOString(),
+        status: "exhausted",
+      })
+      .run();
+    const view = eventView(db, eventId, "organizer", new Date());
+    expect(view?.participants.map((p) => [p.name, p.attention])).toEqual([
+      ["Asha", []],
+      ["Bala", ["Couldn't reach them for the welcome"]],
+      ["Chitra", []],
+    ]);
+    expect(JSON.stringify(view)).not.toContain("surprise");
+  });
+
+  test("screened calls still count as not answering", () => {
+    const eventId = pairedEvent();
+    const asha = db
+      .select({ id: participants.id })
+      .from(participants)
+      .innerJoin(people, eq(people.id, participants.personId))
+      .where(eq(people.name, "Asha"))
+      .get()?.id as number;
+    for (const day of [1, 3, 5]) {
+      const call = db
+        .insert(calls)
+        .values({
+          participantId: asha,
+          direction: "outbound",
+          status: "no_answer",
+          createdAt: `2026-12-0${day}T20:00:00.000Z`,
+        })
+        .returning()
+        .get();
+      // The screener's words are stored as the participant's.
+      db.insert(messages)
+        .values({
+          participantId: asha,
+          channel: "call",
+          sender: "participant",
+          body: "Who's calling, please?",
+          callId: call.id,
+          createdAt: `2026-12-0${day}T20:01:00.000Z`,
+        })
+        .run();
+    }
+    const view = eventView(
+      db,
+      eventId,
+      "organizer",
+      new Date("2026-12-06T12:00:00.000Z"),
+    );
+    expect(
+      view?.participants.find((p) => p.name === "Asha")?.attention,
+    ).toEqual(["Not answering"]);
+  });
+
   test("the superadmin also sees wishlists, still without pairs", () => {
     const eventId = pairedEvent();
-    const view = eventView(db, eventId, "superadmin");
+    const view = eventView(db, eventId, "superadmin", new Date());
     expect(view?.participants.find((p) => p.name === "Asha")?.wishlist).toEqual(
       [{ description: "Hiking socks", url: null }],
     );
     expect(JSON.stringify(view)).not.toMatch(/giver|receiver|recipient/i);
-    expect(eventView(db, eventId, "none")).toBeUndefined();
+    expect(eventView(db, eventId, "none", new Date())).toBeUndefined();
   });
 
   test("the events list is scoped, and failed webhooks are superadmin-only", () => {

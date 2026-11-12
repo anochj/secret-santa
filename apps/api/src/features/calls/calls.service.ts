@@ -13,6 +13,7 @@ import {
   findParticipantProfile,
   findSpokenName,
   updatePreferences,
+  wantsSurprise,
 } from "../participants/participants.queries";
 import { nameTerms, redactNames } from "../relay/relay";
 import { findSenderNames } from "../relay/relay.queries";
@@ -22,6 +23,7 @@ import {
   sendRelay,
 } from "../relay/relay.service";
 import { insertTopic } from "../scheduler/scheduler.queries";
+import { queueWishlistNudge } from "../scheduler/wishlist-nudge.service";
 import {
   markWebhookFailed,
   markWebhookProcessed,
@@ -75,6 +77,7 @@ export function buildCallContext(
       ? {
           spokenName: recipientName,
           wishlist: listWishlist(db, recipientId).map(describe),
+          surpriseMe: wantsSurprise(db, recipientId),
         }
       : null;
 
@@ -261,9 +264,13 @@ export async function processPostCall(
       participantId: call.participantId,
       turns,
     });
+    // Extraction decides whether they really spoke; with no turns from
+    // their side it was no answer.
     updateCall(tx, call.id, {
-      status: "completed",
       endedAt: now.toISOString(),
+      ...(turns.some((t) => t.sender === "participant")
+        ? {}
+        : { status: "no_answer" as const }),
     });
   });
   if (call.summary !== null) return;
@@ -301,6 +308,8 @@ export async function processPostCall(
     updatePreferences(tx, call.participantId, plan.preferences);
     updateCall(tx, call.id, {
       summary: plan.callSummary || "Call with Santa.",
+      // A screener or voicemail leaves turns, but isn't them (decision 0026).
+      status: plan.answered ? "completed" : "no_answer",
     });
     if (plan.callbackAt) {
       // Quiet hours still win; the scheduler holds it until they end.
@@ -311,6 +320,8 @@ export async function processPostCall(
         dueAt: plan.callbackAt,
       });
     }
+    if (plan.preferences.onboardedAt)
+      queueWishlistNudge(tx, call.participantId);
     // Santa read out the relays that were in this call's context: the ones
     // queued by the time the call started, not any that arrived during it.
     if (turns.length > 0 && call.startedAt) {

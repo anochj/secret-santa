@@ -107,7 +107,7 @@ export function dashboardRoutes({ db }: AppDeps) {
     )
     .get("/events/:eventId", zValidator("param", eventParam), (c) => {
       const { eventId } = c.req.valid("param");
-      const view = eventView(db, eventId, access(c, eventId));
+      const view = eventView(db, eventId, access(c, eventId), new Date());
       return view
         ? c.json(view)
         : c.json({ ok: false, message: "Event not found." }, 404);

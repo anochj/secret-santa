@@ -4,7 +4,7 @@ Start, welcome calls, missed-welcome texts and callbacks, as of 2026-11-10. Deci
 
 ## Topics
 
-`scheduled_contacts` holds per-person topics: `welcome`, `callback`, and `relay` (used by the relay branch). Each has a `due_at`, a `status` (`pending`, `done`, `canceled`, `exhausted`), an `urgency`, and `attempts`, which for a welcome is its step in the plan. Dedupe keys: `welcome:participant:<id>`, `callback:call:<callId>`.
+`scheduled_contacts` holds per-person topics: `welcome`, `callback`, `relay` ([relays.md](relays.md)) and `wishlist_nudge`. Each has a `due_at`, a `status` (`pending`, `done`, `canceled`, `exhausted`), an `urgency`, and `attempts`, which for a welcome is its step in the plan. Dedupe keys: `welcome:participant:<id>`, `callback:call:<callId>`, `wishlist_nudge:participant:<id>`.
 
 - **Start** (`startEvent`, `features/events/events.service.ts`): only from `paired`. Sets the event `active` and queues a welcome for every participant, due now. Organizers run it with the Start button on the event page.
 - **Callbacks** come from post-call extraction (`callback_at`, Toronto local time). Past times and times more than a month out are dropped.
@@ -28,9 +28,19 @@ A failed call start or SMS keeps the step, records `last_error`, and retries in 
 
 We don't detect missed calls. A welcome is simply not done until extraction reports a reveal, or an SMS welcome records one (`onboarded_at`), so when the next step comes due, the last call is treated as missed.
 
+## Wishlist nudges
+
+`wishlistNudgeStep` in `wishlist-nudge-plan.ts` ([decision 0026](../decisions/0026-proactive-topics-and-contact-rules.md)) sizes the plan to the window from `onboarded_at` to a cutoff 3 days before the gift deadline (the event date with no deadline; 25 days with neither). Step 0 is a text at 30% of the window, clamped to 2 to 7 days. Step 1 is a call 20% later, clamped to 2 to 5 days, in the first call slot at or after that. Steps 2 and 3 are retries 2 and 4 days on, each one slot later in the day, rolling to the next day past 18:30. Quiet hours apply, and any step after the cutoff ends the plan. A window under 2 days gets no nudges, and snapping to a slot can push a short event's call past the cutoff, so a 1-week event gets only the text. Property tests: no step after the cutoff or in quiet hours, and calls at least 2 days apart (less an hour for DST).
+
+**Queued** by `queueWishlistNudge` when a welcome finishes, on a call (post-call extraction) or by text (`recordSmsWelcome`), if their list is empty, they haven't said "surprise me", and the plan has a step. Its `created_at` is `onboarded_at`, so the welcome call itself doesn't count as answering it. On their own calls Santa isn't told about the nudge, only that their list is empty, but talking still ends it.
+
+**Each tick**, before anything else, a pending nudge is marked done if they have an item, set `surprise_me_at`, or talked with Santa on a call, either way, started since it was queued (`calls.status = completed`, which post-call extraction sets only when they themself spoke, not a screener or voicemail). When it comes due past the cutoff it's exhausted. A text step sends `WISHLIST_NUDGE_SMS`. A call step goes through `routeChannel` at medium priority: a call is subject to the 2-day gap and caps like any other, and its reasons ask about the wishlist; a text-only route sends one `WISHLIST_FOLLOW_UP_SMS` and skips the retries, since texts aren't missed. Any call while a nudge is pending and its plan is still running (before the cutoff, not settling), due or not, includes the wishlist reason; if they answer, the nudge is done at its next look. A call placed for another topic while a nudge step is due, text or call, also counts as that step. Each step after the first is at least 2 days after the last one actually ran (`wishlistNudgeNext`), so downtime or failed sends don't bunch them up; retry calls are timed from the call that actually ran, 2 days on at a different time of day (`slotAfter`, shared with the welcome plan; on schedule that's the planned slot), and one that would then land after the cutoff is dropped. After the last step the nudge stays pending a day (`NUDGE_SETTLE_MS`) with `attempts` past the plan, so an answered last call ends it done rather than exhausted.
+
+`routeChannel` in `channel.ts` decides call or text from preference and the topic's fixed priority: `sms` texts; `important_only` calls only for high; `call` or not set calls for medium and high; texts only after an exhausted welcome.
+
 ## Caps
 
-`CALLS_PER_PERSON_PER_DAY` (5) and `CALLS_PER_DAY` (300) count outbound calls in the last 24 hours. A person at their cap is looked at again an hour later; at the instance cap, calls wait for a later tick but the tick carries on, so texts (relays, welcome SMS) still go out. Outbound `calls.created_at` is stamped with the scheduler's clock so the caps use the same time as the rows they count.
+`CALLS_PER_PERSON_PER_DAY` (5) and `CALLS_PER_DAY` (300) count outbound calls in the last 24 hours. A person at their cap has their call topics looked at again an hour later; at the instance cap, calls wait for a later tick. Either way the tick carries on, so due texts (relays, welcome SMS, wishlist nudges) still go out, for that person too. Outbound `calls.created_at` is stamped with the scheduler's clock so the caps use the same time as the rows they count.
 
 ## Call gap
 

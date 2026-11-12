@@ -56,6 +56,16 @@ export const extractionSchema = z.object({
     .describe(
       "True only if Santa actually told the caller who they're buying for during this call.",
     ),
+  spoke_with_them: z
+    .boolean()
+    .describe(
+      "True only if the caller themself talked with Santa. False for voicemail, a call-screening assistant, silence, or someone else answering.",
+    ),
+  surprise_me: z
+    .boolean()
+    .describe(
+      "True only if the caller said they'd rather be surprised than make a wishlist.",
+    ),
   /** When they asked Santa to call back: Toronto `YYYY-MM-DDTHH:MM`. */
   callback_at: z
     .string()
@@ -109,8 +119,11 @@ export type ExtractionPlan = {
     quietHoursEnd?: string;
     summary: string;
     onboardedAt?: string;
+    surpriseMeAt?: string;
   };
   callSummary: string;
+  /** Whether the participant themself spoke, for the call's status. */
+  answered: boolean;
   /** A callback they asked for, in the future and within a month. */
   callbackAt: Date | null;
   relays: Extraction["relays"];
@@ -145,6 +158,9 @@ export function planExtraction(input: {
     preferences.quietHoursStart = extraction.quiet_hours.start;
     preferences.quietHoursEnd = extraction.quiet_hours.end;
   }
+  if (extraction.surprise_me) {
+    preferences.surpriseMeAt = input.now.toISOString();
+  }
   if (extraction.revealed && input.canReveal && !input.alreadyOnboarded) {
     preferences.onboardedAt = input.now.toISOString();
   }
@@ -157,6 +173,7 @@ export function planExtraction(input: {
     removeIds,
     preferences,
     callSummary: extraction.call_summary.trim(),
+    answered: extraction.spoke_with_them,
     callbackAt: callbackTime(extraction.callback_at, input.now),
     relays: extraction.relays.filter((r) => r.message.trim()),
   };

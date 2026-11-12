@@ -17,11 +17,12 @@ The tables live in `apps/api/src/db/schema/` (one file per feature) and are the 
 - **Event details are all optional** (date, deadline, location, budget, `theme`, notes), at every status. Dates are UTC ISO timestamps (convention).
 - **`people.language`** is `en` or `ta` (informal Eelam Tamil, calls only), default `en` ([decision 0013](../decisions/0013-participant-language.md)).
 - **`participants.contact_preference` is null unless the organizer presets it**; the welcome call's answer overwrites it. `onboarded_at` marks a finished welcome: the reveal happened on a call ([decision 0020](../decisions/0020-welcome-and-contact-rules.md)) or in an SMS welcome ([decision 0026](../decisions/0026-proactive-topics-and-contact-rules.md)).
+- **`participants.surprise_me_at`** (`0008`) is set when they say they'd rather be surprised than make a wishlist; it stops wishlist nudges ([decision 0026](../decisions/0026-proactive-topics-and-contact-rules.md)).
 - **`pairings.gift_status`** starts at `not_bought`, then `bought`, `delivered`.
 - **`calls.participant_id` is required.** A call from an unknown number gets no `calls` row, so it can never resolve to anyone's identity. Its raw webhook is still saved.
 - **`messages`** require `call_id` exactly when `channel = 'call'`, and allow `sms_sid` only on SMS rows.
 - **`webhook_events` dedupe on `(source, kind, external_id)`.** Twilio sends several status callbacks with the same CallSid, so the call-status handler must use `CallSid:CallStatus` as its external ID.
-- **`scheduled_contacts` holds per-person topics** (`welcome`, `callback`, `relay`) since `0004`–`0005` ([scheduler.md](scheduler.md)). `dedupe_key` is a readable string such as `welcome:participant:12`; `payload` is JSON for kind-specific data.
+- **`scheduled_contacts` holds per-person topics** (`welcome`, `callback`, `relay`, and `wishlist_nudge` since `0008`) since `0004`–`0005` ([scheduler.md](scheduler.md)). `dedupe_key` is a readable string such as `welcome:participant:12`; `payload` is JSON for kind-specific data.
 - **`login_codes` is keyed by phone, not person**, so limits behave the same for every number ([decision 0007](../decisions/0007-sms-otp-admin-auth.md)).
 - **Relay messages reference a pairing** ([decision 0010](../decisions/0010-relay-messages-reference-pairing.md)).
 - **No SMS opt-out column.** Twilio enforces STOP; a blocked send is a channel failure ([decision 0020](../decisions/0020-welcome-and-contact-rules.md)).
@@ -34,6 +35,6 @@ Edit the table file, then run `bun run --filter @secret-santa/api db:generate --
 - **The rename prompt needs a TTY.** If one change both drops and adds a column, drizzle-kit asks whether it's a rename and fails in a non-interactive shell. Generate in two steps: the drop first, then the add.
 - **Rebuilds copy columns that don't exist yet.** Adding a column with a `CHECK` made drizzle-kit rebuild the table and `SELECT` the new column from the old one. Use `ALTER TABLE … ADD … CONSTRAINT "name" CHECK(…)` instead.
 - **Rebuilt `CHECK`s name the temporary table** (`"__new_events"."status"`), which SQLite can't resolve after the rename. Remove the qualifier.
-- **The `PRAGMA foreign_keys` lines do nothing.** Drizzle's migrator runs inside a transaction, where SQLite ignores that pragma. A rebuild then fails if other tables have rows pointing at the rebuilt one. That's fine while the database is empty. Once there's real data, a rebuild migration needs another approach, and should be tested against a copy of the real database.
+- **The `PRAGMA foreign_keys` lines do nothing.** Drizzle's migrator runs inside a transaction, where SQLite ignores that pragma. A rebuild then fails if other tables have rows pointing at the rebuilt one. That's fine while the database is empty. Once there's real data, park the references first: `0008` copies `calls.scheduled_contact_id` into a side table, sets it to null, rebuilds `scheduled_contacts`, then restores it. `PRAGMA defer_foreign_keys` doesn't help (the DROP's deferred violations still fail at COMMIT), and renaming the old table aside rewrites the children's references even with `legacy_alter_table` on. Test a rebuild against a copy of the real database (`sqlite3 data/santa.db ".backup copy.db"`).
 
 After hand-editing, test the upgrade on a database that has rows: apply `0000`, insert data, then apply the rest.

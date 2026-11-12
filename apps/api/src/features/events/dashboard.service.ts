@@ -33,7 +33,12 @@ export function eventsForViewer(db: Db, roles: Roles) {
  * organizer is usually a participant. Wishlist contents are for the
  * superadmin only (decision 0018); nobody gets message contents.
  */
-export function eventView(db: Db, eventId: number, access: EventAccess) {
+export function eventView(
+  db: Db,
+  eventId: number,
+  access: EventAccess,
+  now: Date,
+) {
   const event = findEvent(db, eventId);
   if (!event || access === "none") return undefined;
   const wishlists =
@@ -41,7 +46,7 @@ export function eventView(db: Db, eventId: number, access: EventAccess) {
   return {
     event,
     organizers: listOrganizers(db, eventId),
-    participants: listParticipantProgress(db, eventId).map((p) => ({
+    participants: listParticipantProgress(db, eventId, now).map((p) => ({
       ...p,
       wishlist:
         access === "superadmin"

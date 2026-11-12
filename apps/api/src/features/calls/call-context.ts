@@ -48,7 +48,12 @@ export function unknownCallerVariables(): CallVariables {
 /** Who placed the call, and for Santa's own calls, whether they asked for it. */
 export type CallSituation =
   | { direction: "inbound" }
-  | { direction: "outbound"; callbackRequested: boolean };
+  | {
+      direction: "outbound";
+      callbackRequested: boolean;
+      /** Their wishlist is empty and a nudge is pending (decision 0026). */
+      wishlistNudge?: boolean;
+    };
 
 export type CallContextInput = {
   profile: ParticipantProfile;
@@ -57,7 +62,12 @@ export type CallContextInput = {
   variety: number;
   myWishlist: string[];
   /** Only when the event is active and the caller has a recipient. */
-  recipient: { spokenName: string; wishlist: string[] } | null;
+  recipient: {
+    spokenName: string;
+    wishlist: string[];
+    /** They said they'd rather be surprised than make a list. */
+    surpriseMe: boolean;
+  } | null;
   /** Anonymous messages waiting to be read out, by line from the caller's side. */
   relayNews: { line: "my_santa" | "my_giftee"; body: string }[];
   memory: string;
@@ -76,6 +86,7 @@ export function buildCallVariables(input: CallContextInput): CallVariables {
         ? callReasons({
             needsWelcome,
             callbackRequested: call.callbackRequested,
+            wishlistNudge: call.wishlistNudge ?? false,
             hasRelays: input.relayNews.length > 0,
           })
         : "",
@@ -101,8 +112,10 @@ export function buildCallVariables(input: CallContextInput): CallVariables {
     event_notes: event.notes ?? "none",
     pairing_status: recipient ? "revealed" : "not_started",
     recipient_name: recipient?.spokenName ?? "",
-    recipient_wishlist: recipient ? formatList(recipient.wishlist) : "",
-    my_wishlist: formatList(input.myWishlist),
+    recipient_wishlist: recipient
+      ? formatList(recipient.wishlist, recipient.surpriseMe)
+      : "",
+    my_wishlist: formatList(input.myWishlist, profile.surpriseMeAt !== null),
     contact_method: profile.contactPreference ?? "not set",
     quiet_hours: `${profile.quietHoursStart} to ${profile.quietHoursEnd}`,
     needs_welcome: needsWelcome ? "yes" : "no",
@@ -122,6 +135,7 @@ export function buildCallVariables(input: CallContextInput): CallVariables {
 function callReasons(input: {
   needsWelcome: boolean;
   callbackRequested: boolean;
+  wishlistNudge: boolean;
   hasRelays: boolean;
 }): string {
   const reasons = [
@@ -130,6 +144,8 @@ function callReasons(input: {
     input.callbackRequested &&
       "- They asked Santa to call back around now. What you remember may say why.",
     input.hasRelays && "- You have a message to pass on.",
+    input.wishlistNudge &&
+      "- Their wishlist is still empty. Ask for an idea or two for their Secret Santa, or whether they'd rather be surprised. Ask once, gently.",
   ].filter((reason) => reason !== false);
   return reasons.length > 0 ? reasons.join("\n") : "- To check in.";
 }
@@ -170,8 +186,10 @@ function openingLine(input: {
   return lines[index] as string;
 }
 
-function formatList(items: string[]): string {
-  if (items.length === 0) return "empty";
+function formatList(items: string[], surpriseMe = false): string {
+  if (items.length === 0) {
+    return surpriseMe ? "empty: they'd rather be surprised" : "empty";
+  }
   return items.map((item, i) => `${i + 1}. ${item}`).join("\n");
 }
 

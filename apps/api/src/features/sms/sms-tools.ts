@@ -8,6 +8,7 @@ import {
   updatePreferences,
 } from "../participants/participants.queries";
 import { sendRelay } from "../relay/relay.service";
+import { queueWishlistNudge } from "../scheduler/wishlist-nudge.service";
 import {
   addWishlistItems,
   listWishlist,
@@ -34,6 +35,7 @@ const toolSchemas = {
     urgency: z.enum(urgencies),
   }),
   complete_welcome: z.object({}),
+  set_surprise_me: z.object({}),
 };
 
 type ToolName = keyof typeof toolSchemas;
@@ -53,6 +55,8 @@ const descriptions: Record<ToolName, string> = {
     "Anonymously pass a question or answer to the sender's own Secret Santa (who is secret). message is just the content, short and with no names (\"Size M\"). urgency: high if they need an answer within hours, low if there's no rush, otherwise medium.",
   complete_welcome:
     "Record that the sender has had their welcome, so Santa stops calling them for it. Call it once, only when your reply tells them who they're buying for.",
+  set_surprise_me:
+    "Record that the sender would rather be surprised than make a wishlist. Only if they say so. Santa stops asking for ideas, and their Secret Santa is told.",
 };
 
 export const smsToolDefinitions: LlmTool[] = Object.entries(toolSchemas).map(
@@ -155,6 +159,10 @@ export async function runSmsTool(
         ? "Not sent: pairings aren't out yet."
         : "Not sent: the message mentions the sender's name. Rewrite it without names and try again.";
     }
+    case "set_surprise_me": {
+      updatePreferences(db, participantId, { surpriseMeAt: now.toISOString() });
+      return "Noted: they'd rather be surprised.";
+    }
     case "complete_welcome": {
       const blocker = welcomeBlocker(db, participantId);
       if (blocker === "not_drawn") {
@@ -189,6 +197,7 @@ export function recordSmsWelcome(
 ): void {
   if (welcomeBlocker(db, participantId) !== null) return;
   updatePreferences(db, participantId, { onboardedAt: now.toISOString() });
+  queueWishlistNudge(db, participantId);
 }
 
 function wishlistText(db: Db, participantId: number): string {

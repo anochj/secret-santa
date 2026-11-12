@@ -101,6 +101,7 @@ export function findContactTarget(db: Queryable, participantId: number) {
       quietHoursStart: participants.quietHoursStart,
       quietHoursEnd: participants.quietHoursEnd,
       onboardedAt: participants.onboardedAt,
+      surpriseMeAt: participants.surpriseMeAt,
       contactPreference: participants.contactPreference,
     })
     .from(participants)
@@ -146,6 +147,30 @@ export function isWelcomeExhausted(
         eq(scheduledContacts.participantId, participantId),
         eq(scheduledContacts.kind, "welcome"),
         eq(scheduledContacts.status, "exhausted"),
+      ),
+    )
+    .get();
+  return row !== undefined;
+}
+
+/**
+ * True if they talked with Santa on a call, either way, started at or after
+ * `since`. Post-call extraction marks a call `completed` only when they
+ * themself spoke, not a screener or voicemail.
+ */
+export function hasTalkedOnCallSince(
+  db: Queryable,
+  participantId: number,
+  since: string,
+): boolean {
+  const row = db
+    .select({ id: calls.id })
+    .from(calls)
+    .where(
+      and(
+        eq(calls.participantId, participantId),
+        eq(calls.status, "completed"),
+        gte(calls.createdAt, since),
       ),
     )
     .get();

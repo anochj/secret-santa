@@ -25,6 +25,7 @@ import {
   webhookEvents,
   wishlistItems,
 } from "../../db/schema";
+import { attentionReasons } from "./attention";
 
 export type EventDetails = {
   name: string;
@@ -192,7 +193,11 @@ export function findParticipantInEvent(
  * One row per participant with what the organizer may see: who they are,
  * and progress counts. No wishlist contents, messages or pairings.
  */
-export function listParticipantProgress(db: Queryable, eventId: number) {
+export function listParticipantProgress(
+  db: Queryable,
+  eventId: number,
+  now: Date,
+) {
   const rows = db
     .select({
       id: participants.id,
@@ -204,6 +209,7 @@ export function listParticipantProgress(db: Queryable, eventId: number) {
       quietHoursStart: participants.quietHoursStart,
       quietHoursEnd: participants.quietHoursEnd,
       onboardedAt: participants.onboardedAt,
+      surpriseMeAt: participants.surpriseMeAt,
     })
     .from(participants)
     .innerJoin(people, eq(people.id, participants.personId))
@@ -228,19 +234,55 @@ export function listParticipantProgress(db: Queryable, eventId: number) {
       .from(messages)
       .where(eq(messages.participantId, row.id))
       .get()?.at;
-    const welcome = db
-      .select({
-        attempts: scheduledContacts.attempts,
-        status: scheduledContacts.status,
-      })
-      .from(scheduledContacts)
+    const topic = (kind: "welcome" | "wishlist_nudge") =>
+      db
+        .select({
+          attempts: scheduledContacts.attempts,
+          status: scheduledContacts.status,
+        })
+        .from(scheduledContacts)
+        .where(
+          and(
+            eq(scheduledContacts.participantId, row.id),
+            eq(scheduledContacts.kind, kind),
+          ),
+        )
+        .get();
+    const welcome = topic("welcome");
+    const recentCalls = db
+      .select({ at: calls.createdAt, status: calls.status })
+      .from(calls)
+      .where(
+        and(eq(calls.participantId, row.id), eq(calls.direction, "outbound")),
+      )
+      .orderBy(desc(calls.createdAt))
+      .limit(4)
+      .all();
+    // Their texts and calls where they spoke. A screener's or voicemail's
+    // words are stored as theirs, so call turns don't count by themselves.
+    const lastText = db
+      .select({ at: max(messages.createdAt) })
+      .from(messages)
       .where(
         and(
-          eq(scheduledContacts.participantId, row.id),
-          eq(scheduledContacts.kind, "welcome"),
+          eq(messages.participantId, row.id),
+          eq(messages.sender, "participant"),
+          eq(messages.channel, "sms"),
         ),
       )
-      .get();
+      .get()?.at;
+    const lastTalk = db
+      .select({ at: max(calls.createdAt) })
+      .from(calls)
+      .where(
+        and(eq(calls.participantId, row.id), eq(calls.status, "completed")),
+      )
+      .get()?.at;
+    const lastHeardAt =
+      [lastText, lastTalk]
+        .filter((at): at is string => typeof at === "string")
+        .sort()
+        .at(-1) ?? null;
     const problem = db
       .select({ error: scheduledContacts.lastError })
       .from(scheduledContacts)
@@ -252,14 +294,25 @@ export function listParticipantProgress(db: Queryable, eventId: number) {
         ),
       )
       .get()?.error;
+    const { surpriseMeAt, ...shown } = row;
     return {
-      ...row,
+      ...shown,
       onboarded: row.onboardedAt !== null,
       wishlistCount,
       lastContactAt: lastMessage ?? null,
       welcomeAttempts: welcome?.attempts ?? 0,
       welcomeStatus: welcome?.status ?? null,
       problem: problem ?? null,
+      attention: attentionReasons({
+        onboarded: row.onboardedAt !== null,
+        welcomeStatus: welcome?.status ?? null,
+        nudgeStatus: topic("wishlist_nudge")?.status ?? null,
+        wishlistCount,
+        surpriseMe: surpriseMeAt !== null,
+        recentCalls,
+        lastHeardAt,
+        now,
+      }),
     };
   });
 }
