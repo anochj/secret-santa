@@ -2,7 +2,11 @@ import { z } from "zod";
 import type { Db } from "../../db/client";
 import { contactPreferences, urgencies } from "../../db/schema";
 import type { LlmTool, Sms } from "../../integrations";
-import { updatePreferences } from "../participants/participants.queries";
+import { findRecipientId } from "../pairing/pairing.queries";
+import {
+  findParticipantProfile,
+  updatePreferences,
+} from "../participants/participants.queries";
 import { sendRelay } from "../relay/relay.service";
 import {
   addWishlistItems,
@@ -29,6 +33,7 @@ const toolSchemas = {
     message: z.string().min(1),
     urgency: z.enum(urgencies),
   }),
+  complete_welcome: z.object({}),
 };
 
 type ToolName = keyof typeof toolSchemas;
@@ -46,6 +51,8 @@ const descriptions: Record<ToolName, string> = {
     'Anonymously pass a question or answer to the person the sender is buying for. message is just the content, short and with no names ("What\'s your shirt size?"). urgency: high if they need an answer within hours ("I\'m at the mall right now"), low if there\'s no rush, otherwise medium.',
   message_my_santa:
     "Anonymously pass a question or answer to the sender's own Secret Santa (who is secret). message is just the content, short and with no names (\"Size M\"). urgency: high if they need an answer within hours, low if there's no rush, otherwise medium.",
+  complete_welcome:
+    "Record that the sender has had their welcome, so Santa stops calling them for it. Call it once, only when your reply tells them who they're buying for.",
 };
 
 export const smsToolDefinitions: LlmTool[] = Object.entries(toolSchemas).map(
@@ -72,6 +79,11 @@ export async function runSmsTool(
    * positions refer to it, so two removals in one turn don't shift each other.
    */
   seenWishlist?: WishlistItem[],
+  /**
+   * Called when the model marks the welcome done. The caller records it only
+   * once the reply that reveals the recipient has been sent.
+   */
+  onWelcome?: () => void,
 ): Promise<string> {
   if (!(call.name in toolSchemas)) return `Unknown tool ${call.name}.`;
   const name = call.name as ToolName;
@@ -143,7 +155,40 @@ export async function runSmsTool(
         ? "Not sent: pairings aren't out yet."
         : "Not sent: the message mentions the sender's name. Rewrite it without names and try again.";
     }
+    case "complete_welcome": {
+      const blocker = welcomeBlocker(db, participantId);
+      if (blocker === "not_drawn") {
+        return "Not recorded: names aren't drawn yet, so there's no one to reveal.";
+      }
+      if (blocker === "already") return "They've already had their welcome.";
+      onWelcome?.();
+      return "Welcome will be recorded once your reply is sent.";
+    }
   }
+}
+
+/**
+ * Why the sender's welcome can't be recorded, or null if it can: only their
+ * own, only once there's a recipient to reveal, and never twice (decision
+ * 0026).
+ */
+export function welcomeBlocker(
+  db: Db,
+  participantId: number,
+): "not_drawn" | "already" | null {
+  if (findRecipientId(db, participantId) === undefined) return "not_drawn";
+  if (findParticipantProfile(db, participantId)?.onboardedAt) return "already";
+  return null;
+}
+
+/** Records an SMS welcome, if it still can be. */
+export function recordSmsWelcome(
+  db: Db,
+  participantId: number,
+  now: Date,
+): void {
+  if (welcomeBlocker(db, participantId) !== null) return;
+  updatePreferences(db, participantId, { onboardedAt: now.toISOString() });
 }
 
 function wishlistText(db: Db, participantId: number): string {

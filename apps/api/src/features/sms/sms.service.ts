@@ -1,5 +1,8 @@
 import { z } from "zod";
 import smsPrompt from "../../agents/prompts/sms-agent.md" with { type: "text" };
+import smsWelcomePrompt from "../../agents/prompts/sms-welcome.md" with {
+  type: "text",
+};
 import { runSmsAgent } from "../../agents/sms-agent";
 import type { Db } from "../../db/client";
 import type { Llm, Sms } from "../../integrations";
@@ -18,7 +21,7 @@ import {
   countIncomingSmsCapped,
   insertSms,
 } from "./sms.queries";
-import { runSmsTool, smsToolDefinitions } from "./sms-tools";
+import { recordSmsWelcome, runSmsTool, smsToolDefinitions } from "./sms-tools";
 
 export const UNKNOWN_SENDER_REPLY =
   "Ho ho ho! This is Santa. I don't have you on my list. Ask your organizer to add you!";
@@ -101,7 +104,10 @@ async function answerSms(
   }
 
   // Context first, so its recent entries don't repeat the message itself.
-  const context = renderSmsContext(buildCallContext(db, participantId));
+  const vars = buildCallContext(db, participantId);
+  const context = renderSmsContext(vars);
+  // Texting before the welcome call gets the welcome by text (decision 0026).
+  const welcome = vars.needs_welcome === "yes" ? `\n\n${smsWelcomePrompt}` : "";
   const isNew = insertSms(db, {
     participantId,
     sender: "participant",
@@ -147,11 +153,12 @@ async function answerSms(
 
   // The wishlist at the start of each model turn (see runSmsTool).
   const seen = { turn: -1, wishlist: [] as WishlistItem[] };
+  let welcomed = false;
   let text: string | null;
   try {
     text = await runSmsAgent({
       llm: deps.llm,
-      instructions: `${smsPrompt}\n\n# This person\n\n${context}`,
+      instructions: `${smsPrompt}${welcome}\n\n# This person\n\n${context}`,
       message: body,
       tools: smsToolDefinitions,
       runTool: (call, turn) => {
@@ -166,6 +173,9 @@ async function answerSms(
           call,
           now,
           seen.wishlist,
+          () => {
+            welcomed = true;
+          },
         );
       },
     });
@@ -174,6 +184,9 @@ async function answerSms(
     throw error;
   }
   await reply(text ?? FALLBACK_REPLY);
+  // Only now has the reveal reached them; a failed model run or send leaves
+  // the welcome to do (decision 0026).
+  if (welcomed && text) recordSmsWelcome(db, participantId, now);
 }
 
 /** The same scoped context Santa gets on calls, as text for the SMS agent. */
