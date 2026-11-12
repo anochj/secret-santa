@@ -11,6 +11,7 @@ import {
   WELCOME_PLAN,
   welcomeDueAt,
   welcomeStep,
+  welcomeStepNow,
 } from "./welcome-plan";
 
 const RUNS = 1000;
@@ -191,6 +192,17 @@ describe("welcome plan", () => {
       }
       expect(index).toBe(final);
     }
+  });
+
+  test("a retry held past the cutoff becomes the final SMS, but not the first call", () => {
+    const cutoff = new Date("2026-12-04T12:00:00Z");
+    const after = new Date("2026-12-05T12:00:00Z");
+    const final = WELCOME_PLAN.length - 1;
+    expect(welcomeStepNow(2, after, cutoff)).toBe(final);
+    expect(welcomeStepNow(2, cutoff, cutoff)).toBe(2);
+    expect(welcomeStepNow(2, after, null)).toBe(2);
+    expect(welcomeStepNow(0, after, cutoff)).toBe(0);
+    expect(welcomeStepNow(final, after, cutoff)).toBe(final);
   });
 
   test("without a cutoff the plan runs in full", () => {

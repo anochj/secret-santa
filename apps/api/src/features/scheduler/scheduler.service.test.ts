@@ -274,6 +274,28 @@ describe("runSchedulerTick", () => {
     expect(topic(bala.id)?.status).toBe("exhausted");
   });
 
+  test("a welcome call held past the gift deadline becomes the final SMS", async () => {
+    const { asha } = pairedEvent("active");
+    db.update(events)
+      .set({
+        giftDeadline: new Date(afternoon.getTime() - 3_600_000).toISOString(),
+      })
+      .run();
+    // The second call was due before the deadline but held until after it.
+    insertTopic(db, {
+      participantId: asha.id,
+      kind: "welcome",
+      dedupeKey: "welcome:a",
+      dueAt: new Date(afternoon.getTime() - 2 * 3_600_000),
+    });
+    db.update(scheduledContacts).set({ attempts: 1 }).run();
+    await tick(afternoon);
+
+    expect(fakes.voice.calls).toHaveLength(0);
+    expect(fakes.sms.sent.map((s) => s.body)).toEqual([FINAL_WELCOME_SMS]);
+    expect(topic(asha.id)?.status).toBe("exhausted");
+  });
+
   test("a due callback triggers one call that also counts as a welcome attempt", async () => {
     const { asha } = pairedEvent("active");
     insertTopic(db, {

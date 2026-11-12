@@ -41,6 +41,20 @@ export function welcomeStep(index: number): WelcomeAction | undefined {
 }
 
 /**
+ * Pure: the step to take now for a welcome at step `index`. A retry held
+ * past `cutoff` by quiet hours, caps or failed starts becomes the final SMS
+ * (decision 0026). The first call, at Start, always goes ahead.
+ */
+export function welcomeStepNow(
+  index: number,
+  now: Date,
+  cutoff: Date | null,
+): number {
+  const final = WELCOME_PLAN.length - 1;
+  return index > 0 && index < final && cutoff && now > cutoff ? final : index;
+}
+
+/**
  * Pure: the step to take next once `index` steps are done, or undefined when
  * the plan is used up. A step that would land after `cutoff` (the gift
  * deadline) is dropped in favour of the final SMS (decision 0026).

@@ -20,7 +20,7 @@ import {
   type Topic,
   updateTopic,
 } from "./scheduler.queries";
-import { nextWelcomeStep, welcomeStep } from "./welcome-plan";
+import { nextWelcomeStep, welcomeStep, welcomeStepNow } from "./welcome-plan";
 
 export type CallLimits = { perPersonPerDay: number; perDay: number };
 
@@ -99,9 +99,10 @@ async function contactParticipant(
   }
 
   const pendingWelcome = topics.find((t) => t.kind === "welcome");
-  const welcomeAction = pendingWelcome
-    ? welcomeStep(pendingWelcome.attempts)
-    : undefined;
+  const welcomeIndex = pendingWelcome
+    ? welcomeStepNow(pendingWelcome.attempts, now, cutoff)
+    : 0;
+  const welcomeAction = pendingWelcome ? welcomeStep(welcomeIndex) : undefined;
   let callTopics = due.filter(
     (t) =>
       t.kind === "callback" ||
@@ -178,7 +179,7 @@ async function contactParticipant(
       cancelRelayCalls(tx, participantId, { status: "done" });
       // The call covers the welcome too, even if a callback triggered it.
       if (pendingWelcome && welcomeAction?.action === "call") {
-        advanceWelcome(tx, pendingWelcome, now, quiet, cutoff);
+        advanceWelcome(tx, pendingWelcome, welcomeIndex, now, quiet, cutoff);
       }
     });
     return;
@@ -200,7 +201,7 @@ async function contactParticipant(
       failed(db, [pendingWelcome], error, now);
       return;
     }
-    advanceWelcome(db, pendingWelcome, now, quiet, cutoff);
+    advanceWelcome(db, pendingWelcome, welcomeIndex, now, quiet, cutoff);
   }
   return;
 }
@@ -209,13 +210,15 @@ async function contactParticipant(
 function advanceWelcome(
   db: Parameters<typeof updateTopic>[0],
   welcome: Topic,
+  /** The step just taken. */
+  index: number,
   now: Date,
   quiet: QuietHours,
   cutoff: Date | null,
 ): void {
-  const next = nextWelcomeStep(welcome.attempts + 1, now, quiet, cutoff);
+  const next = nextWelcomeStep(index + 1, now, quiet, cutoff);
   updateTopic(db, welcome.id, {
-    attempts: next?.index ?? welcome.attempts + 1,
+    attempts: next?.index ?? index + 1,
     lastAttemptAt: now.toISOString(),
     lastError: null,
     ...(next
