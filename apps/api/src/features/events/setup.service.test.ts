@@ -8,6 +8,7 @@ import {
   pairings,
   participants,
   people,
+  scheduledContacts,
   wishlistItems,
 } from "../../db/schema";
 import { createTestDb } from "../../test-utils/db";
@@ -233,6 +234,32 @@ describe("what each role sees", () => {
     const json = JSON.stringify(view);
     expect(json).not.toContain("Hiking socks");
     expect(json).not.toMatch(/giver|receiver|recipient/i);
+  });
+
+  test("organizers see who needs them to reach out, and why", () => {
+    const eventId = pairedEvent();
+    const bala = db
+      .select({ id: participants.id })
+      .from(participants)
+      .innerJoin(people, eq(people.id, participants.personId))
+      .where(eq(people.name, "Bala"))
+      .get()?.id as number;
+    db.insert(scheduledContacts)
+      .values({
+        participantId: bala,
+        kind: "welcome",
+        dedupeKey: `welcome:participant:${bala}`,
+        dueAt: new Date().toISOString(),
+        status: "exhausted",
+      })
+      .run();
+    const view = eventView(db, eventId, "organizer");
+    expect(view?.participants.map((p) => [p.name, p.attention])).toEqual([
+      ["Asha", []],
+      ["Bala", ["Couldn't reach them for the welcome"]],
+      ["Chitra", []],
+    ]);
+    expect(JSON.stringify(view)).not.toContain("surprise");
   });
 
   test("the superadmin also sees wishlists, still without pairs", () => {

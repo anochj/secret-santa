@@ -25,6 +25,7 @@ import {
   webhookEvents,
   wishlistItems,
 } from "../../db/schema";
+import { attentionReasons } from "./attention";
 
 export type EventDetails = {
   name: string;
@@ -204,6 +205,7 @@ export function listParticipantProgress(db: Queryable, eventId: number) {
       quietHoursStart: participants.quietHoursStart,
       quietHoursEnd: participants.quietHoursEnd,
       onboardedAt: participants.onboardedAt,
+      surpriseMeAt: participants.surpriseMeAt,
     })
     .from(participants)
     .innerJoin(people, eq(people.id, participants.personId))
@@ -228,19 +230,55 @@ export function listParticipantProgress(db: Queryable, eventId: number) {
       .from(messages)
       .where(eq(messages.participantId, row.id))
       .get()?.at;
-    const welcome = db
-      .select({
-        attempts: scheduledContacts.attempts,
-        status: scheduledContacts.status,
-      })
-      .from(scheduledContacts)
+    const topic = (kind: "welcome" | "wishlist_nudge") =>
+      db
+        .select({
+          attempts: scheduledContacts.attempts,
+          status: scheduledContacts.status,
+        })
+        .from(scheduledContacts)
+        .where(
+          and(
+            eq(scheduledContacts.participantId, row.id),
+            eq(scheduledContacts.kind, kind),
+          ),
+        )
+        .get();
+    const welcome = topic("welcome");
+    const recentCalls = db
+      .select({ id: calls.id, at: calls.createdAt })
+      .from(calls)
       .where(
-        and(
-          eq(scheduledContacts.participantId, row.id),
-          eq(scheduledContacts.kind, "welcome"),
-        ),
+        and(eq(calls.participantId, row.id), eq(calls.direction, "outbound")),
       )
-      .get();
+      .orderBy(desc(calls.createdAt))
+      .limit(3)
+      .all()
+      .map((call) => ({
+        at: call.at,
+        answered:
+          db
+            .select({ id: messages.id })
+            .from(messages)
+            .where(
+              and(
+                eq(messages.callId, call.id),
+                eq(messages.sender, "participant"),
+              ),
+            )
+            .get() !== undefined,
+      }));
+    const lastHeardAt =
+      db
+        .select({ at: max(messages.createdAt) })
+        .from(messages)
+        .where(
+          and(
+            eq(messages.participantId, row.id),
+            eq(messages.sender, "participant"),
+          ),
+        )
+        .get()?.at ?? null;
     const problem = db
       .select({ error: scheduledContacts.lastError })
       .from(scheduledContacts)
@@ -252,14 +290,24 @@ export function listParticipantProgress(db: Queryable, eventId: number) {
         ),
       )
       .get()?.error;
+    const { surpriseMeAt, ...shown } = row;
     return {
-      ...row,
+      ...shown,
       onboarded: row.onboardedAt !== null,
       wishlistCount,
       lastContactAt: lastMessage ?? null,
       welcomeAttempts: welcome?.attempts ?? 0,
       welcomeStatus: welcome?.status ?? null,
       problem: problem ?? null,
+      attention: attentionReasons({
+        onboarded: row.onboardedAt !== null,
+        welcomeStatus: welcome?.status ?? null,
+        nudgeStatus: topic("wishlist_nudge")?.status ?? null,
+        wishlistCount,
+        surpriseMe: surpriseMeAt !== null,
+        recentCalls,
+        lastHeardAt,
+      }),
     };
   });
 }
