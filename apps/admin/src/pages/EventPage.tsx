@@ -1,4 +1,5 @@
 import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { announcementDraft, type DetailsForm } from "../announcement-draft";
 import {
   api,
   type EventView,
@@ -37,6 +38,10 @@ export function EventPage({ eventId, me }: Props) {
     null,
   );
   const param = { eventId: String(eventId) };
+  // What changed in the details, offered as an announcement once started.
+  const [draft, setDraft] = useState<{ text: string; key: number } | null>(
+    null,
+  );
 
   const load = useCallback(async () => {
     const res = await api.events[":eventId"].$get({
@@ -82,7 +87,21 @@ export function EventPage({ eventId, me }: Props) {
       )}
 
       <Actions view={view} run={run} param={param} />
-      <Details view={view} run={run} param={param} />
+      {event.status === "active" && (
+        <Announce
+          key={draft?.key ?? 0}
+          view={view}
+          run={run}
+          param={param}
+          draft={draft?.text ?? ""}
+        />
+      )}
+      <Details
+        view={view}
+        run={run}
+        param={param}
+        onChanged={(text) => setDraft({ text, key: Date.now() })}
+      />
       <Participants view={view} run={run} param={param} setupOpen={setupOpen} />
       <Exclusions view={view} run={run} param={param} setupOpen={setupOpen} />
       <Organizers view={view} run={run} param={param} canAdd={me.superadmin} />
@@ -170,9 +189,77 @@ function Actions({ view, run, param }: SectionProps) {
   );
 }
 
-function Details({ view, run, param }: SectionProps) {
+function Announce({
+  view,
+  run,
+  param,
+  draft,
+}: SectionProps & { draft: string }) {
+  const [body, setBody] = useState(draft);
+  const [to, setTo] = useState("");
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const who =
+      to === ""
+        ? "everyone"
+        : (view.participants.find((p) => String(p.id) === to)?.name ?? "them");
+    if (!window.confirm(`Text this to ${who}, word for word?`)) return;
+    void run(
+      api.events[":eventId"].announcements.$post({
+        param,
+        json: {
+          body: body.trim(),
+          participantId: to === "" ? null : Number(to),
+        },
+      }),
+      "Announcement sent. Anyone in their quiet hours gets it when those end.",
+    ).then((ok) => {
+      if (ok) setBody("");
+    });
+  };
+  return (
+    <form className="card stack" onSubmit={submit}>
+      <h2>Announcement</h2>
+      <p className="hint">
+        Santa texts it word for word, starting "From your organizer:". It's
+        one-way: replies reach Santa, who can't pass them on to you.
+      </p>
+      <label>
+        To
+        <select value={to} onChange={(e) => setTo(e.target.value)}>
+          <option value="">Everyone</option>
+          {view.participants.map((p) => (
+            <option key={p.id} value={String(p.id)}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Message
+        <textarea
+          rows={3}
+          maxLength={600}
+          value={body}
+          onChange={(e) => setBody(e.target.value)}
+          required
+        />
+      </label>
+      <button type="submit" disabled={!body.trim()}>
+        Send announcement
+      </button>
+    </form>
+  );
+}
+
+function Details({
+  view,
+  run,
+  param,
+  onChanged,
+}: SectionProps & { onChanged: (draft: string) => void }) {
   const { event } = view;
-  const [form, setForm] = useState(() => ({
+  const [form, setForm] = useState<DetailsForm>(() => ({
     name: event.name,
     eventDate: torontoDay(event.eventDate),
     giftDeadline: torontoDay(event.giftDeadline),
@@ -181,6 +268,7 @@ function Details({ view, run, param }: SectionProps) {
     theme: event.theme ?? "",
     notes: event.notes ?? "",
   }));
+  const [saved, setSaved] = useState(form);
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) =>
     setForm({ ...form, [key]: e.target.value });
 
@@ -203,7 +291,12 @@ function Details({ view, run, param }: SectionProps) {
         },
       }),
       "Details saved.",
-    );
+    ).then((ok) => {
+      if (!ok) return;
+      const draft = announcementDraft(saved, form);
+      setSaved(form);
+      if (draft && event.status === "active") onChanged(draft);
+    });
   };
 
   return (

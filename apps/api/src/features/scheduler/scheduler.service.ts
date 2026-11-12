@@ -1,5 +1,9 @@
 import type { Db } from "../../db/client";
 import type { Sms, Voice } from "../../integrations";
+import {
+  announcementPayload,
+  announcementSms,
+} from "../announcements/announcements.service";
 import { buildCallContext } from "../calls/calls.service";
 import { renderSantaPrompt } from "../calls/santa-prompt";
 import { markRecipientSeen } from "../participants/participants.queries";
@@ -153,9 +157,12 @@ async function contactParticipant(
     return;
   }
 
-  // Relay texts go out first; they don't wait for a call.
+  // Relay texts and announcements go out first; they don't wait for a call.
   for (const t of due.filter((t) => relayChannel(t) === "sms")) {
     await deliverRelaySms(db, deps.sms, t, now);
+  }
+  for (const t of due.filter((t) => t.kind === "announcement")) {
+    await deliverAnnouncement(db, deps.sms, t, target.phone, now);
   }
 
   const pendingWelcome = topics.find((t) => t.kind === "welcome");
@@ -352,6 +359,39 @@ async function contactParticipant(
     advanceWelcome(db, pendingWelcome, welcomeIndex, now, quiet, cutoff);
   }
   return;
+}
+
+/** One organizer announcement, word for word. A failed send retries later. */
+async function deliverAnnouncement(
+  db: Db,
+  sms: Sms,
+  topic: Topic,
+  to: string,
+  now: Date,
+): Promise<void> {
+  const payload = announcementPayload.safeParse(topic.payload);
+  if (!payload.success) {
+    updateTopic(db, topic.id, { status: "canceled" });
+    return;
+  }
+  try {
+    await sendText(
+      sms,
+      db,
+      topic.participantId,
+      to,
+      announcementSms(payload.data.body),
+      now,
+    );
+  } catch (error) {
+    failed(db, [topic], error, now);
+    return;
+  }
+  updateTopic(db, topic.id, {
+    status: "done",
+    lastAttemptAt: now.toISOString(),
+    lastError: null,
+  });
 }
 
 /** Texts the participant and logs it as Santa's. Throws if the send fails. */

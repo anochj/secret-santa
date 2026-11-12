@@ -3,6 +3,10 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { AppDeps } from "../app";
 import { contactPreferences, languages } from "../db/schema";
+import {
+  ANNOUNCEMENT_MAX_LENGTH,
+  queueAnnouncement,
+} from "../features/announcements/announcements.service";
 import { eventAccess } from "../features/events/access";
 import {
   eventsForViewer,
@@ -262,6 +266,33 @@ export function dashboardRoutes({ db }: AppDeps) {
         409,
       );
     })
+    .post(
+      "/events/:eventId/announcements",
+      zValidator("param", eventParam),
+      zValidator(
+        "json",
+        z.object({
+          body: z.string().max(ANNOUNCEMENT_MAX_LENGTH),
+          /** Null sends to everyone in the event. */
+          participantId: z.number().int().nullable(),
+        }),
+      ),
+      (c) => {
+        const { eventId } = c.req.valid("param");
+        if (access(c, eventId) === "none") {
+          return c.json({ ok: false, message: "Event not found." }, 404);
+        }
+        const result = queueAnnouncement(
+          db,
+          eventId,
+          c.req.valid("json"),
+          new Date(),
+        );
+        return result.ok
+          ? c.json(result)
+          : c.json({ ok: false, message: result.message }, result.status);
+      },
+    )
     .post("/events/:eventId/archive", zValidator("param", eventParam), (c) => {
       const { eventId } = c.req.valid("param");
       if (access(c, eventId) === "none") {

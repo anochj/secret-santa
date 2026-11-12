@@ -4,7 +4,7 @@ Start, welcome calls, missed-welcome texts and callbacks, as of 2026-11-10. Deci
 
 ## Topics
 
-`scheduled_contacts` holds per-person topics: `welcome`, `callback`, `relay` ([relays.md](relays.md)), `wishlist_nudge` and `recipient_update`. Each has a `due_at`, a `status` (`pending`, `done`, `canceled`, `exhausted`), an `urgency`, and `attempts`, which for a welcome is its step in the plan. Dedupe keys: `welcome:participant:<id>`, `callback:call:<callId>`, `wishlist_nudge:participant:<id>`, `recipient_update:participant:<id>:item:<newestItemId>`.
+`scheduled_contacts` holds per-person topics: `welcome`, `callback`, `relay` ([relays.md](relays.md)), `wishlist_nudge`, `recipient_update` and `announcement` ([announcements.md](announcements.md)). Each has a `due_at`, a `status` (`pending`, `done`, `canceled`, `exhausted`), an `urgency`, and `attempts`, which for a welcome is its step in the plan. Dedupe keys: `welcome:participant:<id>`, `callback:call:<callId>`, `wishlist_nudge:participant:<id>`, `recipient_update:participant:<id>:item:<newestItemId>`, `announcement:<uuid>:participant:<id>`.
 
 - **Start** (`startEvent`, `features/events/events.service.ts`): only from `paired`. Sets the event `active` and queues a welcome for every participant, due now. Organizers run it with the Start button on the event page.
 - **Callbacks** come from post-call extraction (`callback_at`, Toronto local time). Past times and times more than a month out are dropped.

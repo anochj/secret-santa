@@ -52,7 +52,7 @@ All P0 code is built and tested with fakes. What's left is the real-phone rehear
 | Scheduler | Contact rules: call gap, router, texts only after an exhausted welcome, welcome stops at the deadline, a text covers waiting topics | 🟨 | Built for today's topics: call gap, texts-only after an exhausted welcome, welcome stops at the deadline, a text covers waiting relay calls and recipient updates. Wishlist nudges use the router (`channel.ts`), and any call covers a pending nudge. Relays still pick their channel when queued. [0026](decisions/0026-proactive-topics-and-contact-rules.md) |
 | Onboarding | Welcome by SMS | 🟨 | Built and tested with fakes ([sms.md](implementation/sms.md)); not tried on a real phone |
 | Reminders | Topics: wishlist nudges, recipient updates, deadline heads-up, goodbye call | 🟨 | Wishlist nudges and recipient updates built ([scheduler.md](implementation/scheduler.md)) |
-| Announcements | Organizer text to everyone or one person | ⬜ | |
+| Announcements | Organizer text to everyone or one person | ✅ | [announcements.md](implementation/announcements.md) |
 | Dashboard | Organizer: "Needs attention" label | 🟨 | Built ([dashboard.md](implementation/dashboard.md)); not looked at in a browser. "Not answering" relies on ElevenLabs sending post-call for missed calls |
 | Voice | Per-person pronunciation alias | ⬜ | |
 | Dashboard | Superadmin: replay failed webhooks | ⬜ | Conversation logs ✂️ ([0018](decisions/0018-shared-instance-roles.md)) |
