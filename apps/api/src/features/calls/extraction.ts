@@ -56,6 +56,11 @@ export const extractionSchema = z.object({
     .describe(
       "True only if Santa actually told the caller who they're buying for during this call.",
     ),
+  surprise_me: z
+    .boolean()
+    .describe(
+      "True only if the caller said they'd rather be surprised than make a wishlist.",
+    ),
   /** When they asked Santa to call back: Toronto `YYYY-MM-DDTHH:MM`. */
   callback_at: z
     .string()
@@ -109,6 +114,7 @@ export type ExtractionPlan = {
     quietHoursEnd?: string;
     summary: string;
     onboardedAt?: string;
+    surpriseMeAt?: string;
   };
   callSummary: string;
   /** A callback they asked for, in the future and within a month. */
@@ -144,6 +150,9 @@ export function planExtraction(input: {
   if (extraction.quiet_hours) {
     preferences.quietHoursStart = extraction.quiet_hours.start;
     preferences.quietHoursEnd = extraction.quiet_hours.end;
+  }
+  if (extraction.surprise_me) {
+    preferences.surpriseMeAt = input.now.toISOString();
   }
   if (extraction.revealed && input.canReveal && !input.alreadyOnboarded) {
     preferences.onboardedAt = input.now.toISOString();

@@ -62,7 +62,12 @@ export type CallContextInput = {
   variety: number;
   myWishlist: string[];
   /** Only when the event is active and the caller has a recipient. */
-  recipient: { spokenName: string; wishlist: string[] } | null;
+  recipient: {
+    spokenName: string;
+    wishlist: string[];
+    /** They said they'd rather be surprised than make a list. */
+    surpriseMe: boolean;
+  } | null;
   /** Anonymous messages waiting to be read out, by line from the caller's side. */
   relayNews: { line: "my_santa" | "my_giftee"; body: string }[];
   memory: string;
@@ -107,8 +112,10 @@ export function buildCallVariables(input: CallContextInput): CallVariables {
     event_notes: event.notes ?? "none",
     pairing_status: recipient ? "revealed" : "not_started",
     recipient_name: recipient?.spokenName ?? "",
-    recipient_wishlist: recipient ? formatList(recipient.wishlist) : "",
-    my_wishlist: formatList(input.myWishlist),
+    recipient_wishlist: recipient
+      ? formatList(recipient.wishlist, recipient.surpriseMe)
+      : "",
+    my_wishlist: formatList(input.myWishlist, profile.surpriseMeAt !== null),
     contact_method: profile.contactPreference ?? "not set",
     quiet_hours: `${profile.quietHoursStart} to ${profile.quietHoursEnd}`,
     needs_welcome: needsWelcome ? "yes" : "no",
@@ -179,8 +186,10 @@ function openingLine(input: {
   return lines[index] as string;
 }
 
-function formatList(items: string[]): string {
-  if (items.length === 0) return "empty";
+function formatList(items: string[], surpriseMe = false): string {
+  if (items.length === 0) {
+    return surpriseMe ? "empty: they'd rather be surprised" : "empty";
+  }
   return items.map((item, i) => `${i + 1}. ${item}`).join("\n");
 }
 

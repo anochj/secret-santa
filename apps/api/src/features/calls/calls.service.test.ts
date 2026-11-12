@@ -20,7 +20,11 @@ import {
 } from "../../integrations/fakes";
 import { createTestDb } from "../../test-utils/db";
 import { callVariableNames, UNKNOWN_CALLER_LINE } from "./call-context";
-import { receiveCallStart, receivePostCall } from "./calls.service";
+import {
+  buildCallContext,
+  receiveCallStart,
+  receivePostCall,
+} from "./calls.service";
 import type { Extraction } from "./extraction";
 
 let db: Db;
@@ -112,6 +116,7 @@ function extraction(overrides: Partial<Extraction> = {}): Extraction {
     contact_method: null,
     quiet_hours: null,
     revealed: false,
+    surprise_me: false,
     callback_at: null,
     relays: [],
     call_summary: "They called Santa.",
@@ -298,6 +303,31 @@ describe("receivePostCall", () => {
     ).toHaveLength(1);
     // The extraction prompt sees only the caller's data, not the recipient's.
     expect(llm.objectRequests[0]?.input).not.toContain("Hiking socks");
+  });
+
+  test("saying they'd rather be surprised is saved and told to their giver", async () => {
+    const { asha, bala } = loopOfThree("active");
+    callStart(bala.phone, "conv_surprise");
+    llm.objects.push(extraction({ surprise_me: true }));
+    await receivePostCall(
+      db,
+      { llm, sms },
+      postCallBody("conv_surprise", []),
+      now,
+    );
+    const row = db
+      .select({ at: participants.surpriseMeAt })
+      .from(participants)
+      .where(eq(participants.id, bala.id))
+      .get();
+    expect(row?.at).toBe(now.toISOString());
+    // Asha gives to Bala.
+    expect(buildCallContext(db, asha.id).recipient_wishlist).toBe(
+      "empty: they'd rather be surprised",
+    );
+    expect(buildCallContext(db, bala.id).my_wishlist).toBe(
+      "empty: they'd rather be surprised",
+    );
   });
 
   test("a reveal marks them onboarded only while the event is active", async () => {

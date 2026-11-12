@@ -40,6 +40,7 @@ export function findParticipantProfile(db: Queryable, participantId: number) {
       quietHoursEnd: participants.quietHoursEnd,
       summary: participants.summary,
       onboardedAt: participants.onboardedAt,
+      surpriseMeAt: participants.surpriseMeAt,
       event: {
         name: events.name,
         status: events.status,
@@ -61,6 +62,17 @@ export function findParticipantProfile(db: Queryable, participantId: number) {
 export type ParticipantProfile = NonNullable<
   ReturnType<typeof findParticipantProfile>
 >;
+
+/** Whether they'd rather be surprised, for their own giver (decision 0026). */
+export function wantsSurprise(db: Queryable, participantId: number): boolean {
+  return (
+    db
+      .select({ at: participants.surpriseMeAt })
+      .from(participants)
+      .where(eq(participants.id, participantId))
+      .get()?.at != null
+  );
+}
 
 /** Only the name, for a giver hearing about their own recipient. */
 export function findSpokenName(
@@ -85,6 +97,7 @@ export function updatePreferences(
     quietHoursEnd?: string;
     summary?: string;
     onboardedAt?: string;
+    surpriseMeAt?: string;
   },
 ): void {
   if (Object.keys(changes).length === 0) return;

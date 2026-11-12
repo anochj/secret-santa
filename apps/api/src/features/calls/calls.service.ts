@@ -13,6 +13,7 @@ import {
   findParticipantProfile,
   findSpokenName,
   updatePreferences,
+  wantsSurprise,
 } from "../participants/participants.queries";
 import { nameTerms, redactNames } from "../relay/relay";
 import { findSenderNames } from "../relay/relay.queries";
@@ -76,6 +77,7 @@ export function buildCallContext(
       ? {
           spokenName: recipientName,
           wishlist: listWishlist(db, recipientId).map(describe),
+          surpriseMe: wantsSurprise(db, recipientId),
         }
       : null;
 
