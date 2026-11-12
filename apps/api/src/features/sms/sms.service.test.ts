@@ -8,6 +8,7 @@ import {
   pairings,
   participants,
   people,
+  scheduledContacts,
   webhookEvents,
   wishlistItems,
 } from "../../db/schema";
@@ -16,6 +17,7 @@ import {
   type FakeIntegrations,
 } from "../../integrations/fakes";
 import { createTestDb } from "../../test-utils/db";
+import { sendRelay } from "../relay/relay.service";
 import {
   FALLBACK_REPLY,
   RESTING_REPLY,
@@ -171,6 +173,55 @@ describe("receiveInboundSms", () => {
     );
     await text(me.phone, "Remove 1 and 2");
     expect(liveItems(me.id)).toEqual(["Hat"]);
+  });
+
+  test("a text from them covers relay calls waiting for them", async () => {
+    const { bala, chitra } = loopOfThree("active");
+    db.update(participants)
+      .set({ contactPreference: "call" })
+      .where(eq(participants.id, chitra.id))
+      .run();
+    await sendRelay(
+      db,
+      fakes.sms,
+      { from: bala.id, to: "my_giftee", body: "Shoe size?", urgency: "low" },
+      new Date(now.getTime() - 60_000),
+    );
+    fakes.llm.turns.push(replyTurn("Ho ho ho! Noted."));
+    await text(chitra.phone, "Add a scarf to my list");
+
+    const call = db
+      .select()
+      .from(scheduledContacts)
+      .where(eq(scheduledContacts.participantId, chitra.id))
+      .all()
+      .find((t) => t.dedupeKey.endsWith(":call"));
+    expect(call?.status).toBe("done");
+  });
+
+  test("a relay call stays when its text hasn't reached them yet", async () => {
+    const { bala, chitra } = loopOfThree("active");
+    db.update(participants)
+      .set({ contactPreference: "call" })
+      .where(eq(participants.id, chitra.id))
+      .run();
+    fakes.sms.failNext = new Error("Twilio down");
+    await sendRelay(
+      db,
+      fakes.sms,
+      { from: bala.id, to: "my_giftee", body: "Shoe size?", urgency: "low" },
+      new Date(now.getTime() - 60_000),
+    );
+    fakes.llm.turns.push(replyTurn("Ho ho ho! Noted."));
+    await text(chitra.phone, "Add a scarf to my list");
+
+    const call = db
+      .select()
+      .from(scheduledContacts)
+      .where(eq(scheduledContacts.participantId, chitra.id))
+      .all()
+      .find((t) => t.dedupeKey.endsWith(":call"));
+    expect(call?.status).toBe("pending");
   });
 
   test("an unknown number gets the fixed reply, no LLM and no stored messages", async () => {

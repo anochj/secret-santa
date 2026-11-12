@@ -1,4 +1,4 @@
-import { and, asc, count, eq, gte, lte } from "drizzle-orm";
+import { and, asc, count, eq, gte, lte, max } from "drizzle-orm";
 import type { Queryable } from "../../db/client";
 import {
   calls,
@@ -96,6 +96,8 @@ export function findContactTarget(db: Queryable, participantId: number) {
       language: people.language,
       eventName: events.name,
       eventStatus: events.status,
+      eventDate: events.eventDate,
+      giftDeadline: events.giftDeadline,
       quietHoursStart: participants.quietHoursStart,
       quietHoursEnd: participants.quietHoursEnd,
       onboardedAt: participants.onboardedAt,
@@ -128,6 +130,44 @@ export function countOutboundCalls(
         ),
       )
       .get()?.n ?? 0
+  );
+}
+
+/** True once a participant's welcome ran out of attempts (decision 0020). */
+export function isWelcomeExhausted(
+  db: Queryable,
+  participantId: number,
+): boolean {
+  const row = db
+    .select({ id: scheduledContacts.id })
+    .from(scheduledContacts)
+    .where(
+      and(
+        eq(scheduledContacts.participantId, participantId),
+        eq(scheduledContacts.kind, "welcome"),
+        eq(scheduledContacts.status, "exhausted"),
+      ),
+    )
+    .get();
+  return row !== undefined;
+}
+
+/** When Santa last called this participant, if ever. */
+export function findLastOutboundCallAt(
+  db: Queryable,
+  participantId: number,
+): string | undefined {
+  return (
+    db
+      .select({ at: max(calls.createdAt) })
+      .from(calls)
+      .where(
+        and(
+          eq(calls.direction, "outbound"),
+          eq(calls.participantId, participantId),
+        ),
+      )
+      .get()?.at ?? undefined
   );
 }
 

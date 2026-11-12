@@ -239,6 +239,63 @@ describe("runSchedulerTick", () => {
     expect(fakes.voice.calls).toHaveLength(6);
   });
 
+  test("on a short event the welcome stops at the gift deadline, then the final SMS", async () => {
+    const { eventId, bala } = pairedEvent();
+    db.update(events)
+      .set({
+        giftDeadline: fromToronto(2026, 12, 4, 23 * 60 + 59).toISOString(),
+      })
+      .run();
+    startEvent(db, eventId, afternoon);
+    db.update(scheduledContacts)
+      .set({ status: "canceled" })
+      .where(eq(scheduledContacts.kind, "welcome"))
+      .run();
+    db.update(scheduledContacts)
+      .set({ status: "pending" })
+      .where(eq(scheduledContacts.participantId, bala.id))
+      .run();
+
+    const kinds: string[] = [];
+    for (let i = 0; i < 20; i++) {
+      const row = topic(bala.id);
+      if (row?.status !== "pending") break;
+      const callsBefore = fakes.voice.calls.length;
+      const smsBefore = fakes.sms.sent.length;
+      await tick(new Date(row.dueAt));
+      if (fakes.voice.calls.length > callsBefore) kinds.push("call");
+      if (fakes.sms.sent.length > smsBefore) kinds.push("sms");
+    }
+
+    // Tuesday 14:00, Wednesday 18:30, then the next call would be Saturday,
+    // past Friday's deadline, so the final SMS comes instead.
+    expect(kinds).toEqual(["call", "call", "sms"]);
+    expect(fakes.sms.sent.map((s) => s.body)).toEqual([FINAL_WELCOME_SMS]);
+    expect(topic(bala.id)?.status).toBe("exhausted");
+  });
+
+  test("a welcome call held past the gift deadline becomes the final SMS", async () => {
+    const { asha } = pairedEvent("active");
+    db.update(events)
+      .set({
+        giftDeadline: new Date(afternoon.getTime() - 3_600_000).toISOString(),
+      })
+      .run();
+    // The second call was due before the deadline but held until after it.
+    insertTopic(db, {
+      participantId: asha.id,
+      kind: "welcome",
+      dedupeKey: "welcome:a",
+      dueAt: new Date(afternoon.getTime() - 2 * 3_600_000),
+    });
+    db.update(scheduledContacts).set({ attempts: 1 }).run();
+    await tick(afternoon);
+
+    expect(fakes.voice.calls).toHaveLength(0);
+    expect(fakes.sms.sent.map((s) => s.body)).toEqual([FINAL_WELCOME_SMS]);
+    expect(topic(asha.id)?.status).toBe("exhausted");
+  });
+
   test("a due callback triggers one call that also counts as a welcome attempt", async () => {
     const { asha } = pairedEvent("active");
     insertTopic(db, {

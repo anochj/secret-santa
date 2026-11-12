@@ -13,7 +13,7 @@ Plays a whole event with one real phone: you're a real participant, and everyone
 - **Each turn** asks the SMS model (`job: "sms"`) to play Santa with the call's own prompt, plus a stand-in `end_call` tool. If the model fails, the line is forgotten, so you can say it again.
 - **Hanging up**, or Santa calling `end_call`, sends a `post_call_transcription` payload through `receivePostCall`, so extraction, callbacks and relays run for real.
 - **Declining** drops the call without post-call processing, like a call nobody answers.
-- **Skip** (`/skip`) sets the fake's pending topics' `due_at` to now and runs one scheduler tick (the same guarded `tick` as the minute loop). Quiet hours and caps still apply.
+- **Skip** (`/skip`) sets the fake's pending topics' `due_at` to now and runs one scheduler tick (the same guarded `tick` as the minute loop). Quiet hours, caps and the 2-day call gap ([0026](../decisions/0026-proactive-topics-and-contact-rules.md)) still apply, so a non-urgent relay call to a fake Santa called recently waits.
 - The TUI (`apps/sim`) polls `GET /state` every second: fake participants with their pending topics, the log, and open calls. It sends everything else as POSTs, using a typed `hc` client from `@secret-santa/api/sim`.
 
 ## Running it

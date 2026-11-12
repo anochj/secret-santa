@@ -6,6 +6,7 @@ import type { Llm, Sms } from "../../integrations";
 import type { CallVariables } from "../calls/call-context";
 import { buildCallContext } from "../calls/calls.service";
 import { findCurrentParticipantIdByPhone } from "../participants/participants.queries";
+import { cancelRelayCalls } from "../relay/relay.service";
 import {
   markWebhookFailed,
   markWebhookProcessed,
@@ -109,6 +110,14 @@ async function answerSms(
     now,
   });
   if (!isNew) return;
+
+  // They're reading the thread, so relay calls whose text already reached
+  // them aren't needed (decision 0026). A text still held or retrying keeps
+  // its call.
+  cancelRelayCalls(db, participantId, {
+    deliveredBy: now.toISOString(),
+    status: "done",
+  });
 
   const reply = async (text: string) => {
     const { sid } = await deps.sms.send({ to: message.From, body: text });

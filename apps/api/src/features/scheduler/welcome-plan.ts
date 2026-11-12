@@ -41,6 +41,39 @@ export function welcomeStep(index: number): WelcomeAction | undefined {
 }
 
 /**
+ * Pure: the step to take now for a welcome at step `index`. A retry held
+ * past `cutoff` by quiet hours, caps or failed starts becomes the final SMS
+ * (decision 0026). The first call, at Start, always goes ahead.
+ */
+export function welcomeStepNow(
+  index: number,
+  now: Date,
+  cutoff: Date | null,
+): number {
+  const final = WELCOME_PLAN.length - 1;
+  return index > 0 && index < final && cutoff && now > cutoff ? final : index;
+}
+
+/**
+ * Pure: the step to take next once `index` steps are done, or undefined when
+ * the plan is used up. A step that would land after `cutoff` (the gift
+ * deadline) is dropped in favour of the final SMS (decision 0026).
+ */
+export function nextWelcomeStep(
+  index: number,
+  lastAttemptAt: Date,
+  quiet: QuietHours,
+  cutoff: Date | null,
+): { index: number; dueAt: Date } | undefined {
+  const dueAt = welcomeDueAt(index, lastAttemptAt, quiet);
+  if (!dueAt) return undefined;
+  const final = WELCOME_PLAN.length - 1;
+  if (!cutoff || dueAt <= cutoff || index >= final) return { index, dueAt };
+  const finalDueAt = welcomeDueAt(final, lastAttemptAt, quiet);
+  return finalDueAt && { index: final, dueAt: finalDueAt };
+}
+
+/**
  * Pure: when step `index` is due, given when the previous step ran. Day gaps
  * land on the next call slot later in the day than the last attempt (rolling
  * to the next day if none is), so a retry is at least `days` later and at a

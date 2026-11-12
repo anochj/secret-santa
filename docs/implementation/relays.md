@@ -25,7 +25,7 @@ Senders: the SMS tools `message_my_giftee` and `message_my_santa`, and `relays` 
 ## Delivery
 
 - **SMS**: "A message from your Secret Santa: …" or "A message from your giftee: …", stored as a Santa SMS with `relay_line` set, so memory labels it `[from your Secret Santa]` ([decision 0022](../decisions/0022-agent-context-window.md)).
-- **Calls**: pending relay call topics feed the `relay_news` call variable, and the voice prompt reads them out. Any call covers them: the scheduler marks them done when it places a call, and post-call processing marks done the ones queued by the time the call started (relay topics stamp `created_at` with the service's clock for this). A relay that arrives during a call stays pending. A due relay call topic makes the scheduler call, like a callback.
+- **Calls**: pending relay call topics feed the `relay_news` call variable, and the voice prompt reads them out. Any call covers them: the scheduler marks them done when it places a call, and post-call processing marks done the ones queued by the time the call started (relay topics stamp `created_at` with the service's clock for this). A relay that arrives during a call stays pending. A due relay call topic makes the scheduler call, like a callback, but a medium or low one waits until 2 days after Santa's last call ([0026](../decisions/0026-proactive-topics-and-contact-rules.md)). A high one calls at once. Someone whose welcome is exhausted gets no relay calls, only the text. Any text from the receiver to Santa also marks done the waiting relay calls whose text already reached them.
 
 ## Known limits
 

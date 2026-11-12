@@ -284,6 +284,87 @@ describe("relay calls", () => {
     expect(pending).toHaveLength(0);
   });
 
+  test("a relay call waits two days after Santa's last call, unless it's urgent", async () => {
+    const { bala, chitra } = loop("active", "call");
+    const hour = 3_600_000;
+    const at = (hours: number) => new Date(afternoon.getTime() + hours * hour);
+    const relay = (body: string, urgency: "medium" | "high", now: Date) =>
+      sendRelay(
+        db,
+        fakes.sms,
+        { from: bala.id, to: "my_giftee", body, urgency },
+        now,
+      );
+    const tick = (now: Date) =>
+      runSchedulerTick(
+        db,
+        {
+          voice: fakes.voice,
+          sms: fakes.sms,
+          limits: { perPersonPerDay: 5, perDay: 300 },
+        },
+        now,
+      );
+
+    await relay("Size? I'm at the mall", "high", afternoon);
+    await tick(afternoon);
+    expect(fakes.voice.calls).toHaveLength(1);
+
+    // Due 4 hours later, but Santa called an hour ago, so it waits.
+    await relay("Favourite colour?", "medium", at(1));
+    await tick(at(5));
+    expect(fakes.voice.calls).toHaveLength(1);
+    const waiting = topicsOf(chitra.id).find(
+      (t) => t.status === "pending" && t.dedupeKey.endsWith(":call"),
+    );
+    expect(waiting?.dueAt).toBe(at(48).toISOString());
+
+    // An urgent one goes now and covers the waiting one too.
+    await relay("Still at the mall, ring size?", "high", at(6));
+    await tick(at(6));
+    expect(fakes.voice.calls).toHaveLength(2);
+    expect(fakes.voice.calls[1]?.dynamicVariables.relay_news).toContain(
+      "Favourite colour?",
+    );
+    expect(
+      topicsOf(chitra.id).filter((t) => t.status === "pending"),
+    ).toHaveLength(0);
+  });
+
+  test("after an exhausted welcome, relays reach them by text only", async () => {
+    const { bala, chitra } = loop("active", "call");
+    db.insert(scheduledContacts)
+      .values({
+        participantId: chitra.id,
+        kind: "welcome",
+        dedupeKey: `welcome:participant:${chitra.id}`,
+        dueAt: afternoon.toISOString(),
+        status: "exhausted",
+        attempts: 8,
+      })
+      .run();
+    await sendRelay(
+      db,
+      fakes.sms,
+      { from: bala.id, to: "my_giftee", body: "Shoe size?", urgency: "high" },
+      afternoon,
+    );
+    await runSchedulerTick(
+      db,
+      {
+        voice: fakes.voice,
+        sms: fakes.sms,
+        limits: { perPersonPerDay: 5, perDay: 300 },
+      },
+      afternoon,
+    );
+
+    expect(fakes.voice.calls).toHaveLength(0);
+    expect(fakes.sms.sent.map((s) => s.to)).toEqual([chitra.phone]);
+    const call = topicsOf(chitra.id).find((t) => t.dedupeKey.endsWith(":call"));
+    expect(call?.status).toBe("canceled");
+  });
+
   test("after a call, only relays queued before it started count as heard", async () => {
     const { bala, chitra } = loop("active", "call");
     const minute = 60_000;

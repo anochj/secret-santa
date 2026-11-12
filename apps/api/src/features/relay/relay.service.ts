@@ -182,20 +182,35 @@ export async function deliverRelaySms(
 export function pendingRelayCalls(
   db: Queryable,
   participantId: number,
-): { topic: Topic; line: RelayLine; body: string }[] {
+): {
+  topic: Topic;
+  line: RelayLine;
+  body: string;
+  deliveredAt: string | null;
+}[] {
   return listPendingTopics(db, participantId).flatMap((topic) => {
     if (topic.kind !== "relay") return [];
     const payload = relayPayload.safeParse(topic.payload);
     if (!payload.success || payload.data.channel !== "call") return [];
     const relay = findRelayMessage(db, payload.data.relayId);
-    return relay ? [{ topic, line: payload.data.line, body: relay.body }] : [];
+    return relay
+      ? [
+          {
+            topic,
+            line: payload.data.line,
+            body: relay.body,
+            deliveredAt: relay.deliveredAt,
+          },
+        ]
+      : [];
   });
 }
 
 /**
  * Closes pending relay calls: with `line`, the ones they've just answered;
  * with `queuedBy`, only those queued by then (the ones a call's context
- * included); otherwise all of them.
+ * included); with `deliveredBy`, only those whose text reached them by then;
+ * otherwise all of them.
  */
 export function cancelRelayCalls(
   db: Queryable,
@@ -203,6 +218,7 @@ export function cancelRelayCalls(
   options: {
     line?: RelayLine;
     queuedBy?: string;
+    deliveredBy?: string;
     status?: "done" | "canceled";
   } = {},
 ): void {
@@ -211,6 +227,13 @@ export function cancelRelayCalls(
     if (
       options.queuedBy !== undefined &&
       pending.topic.createdAt > options.queuedBy
+    ) {
+      continue;
+    }
+    if (
+      options.deliveredBy !== undefined &&
+      (pending.deliveredAt === null ||
+        pending.deliveredAt > options.deliveredBy)
     ) {
       continue;
     }

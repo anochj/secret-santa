@@ -324,7 +324,7 @@ function Participants({
                       {p.onboarded
                         ? "Yes"
                         : p.welcomeStatus === "exhausted"
-                          ? "Gave up after 6 calls"
+                          ? "Couldn't reach them. Please contact them directly"
                           : p.welcomeAttempts > 0
                             ? `Not yet (${p.welcomeAttempts} tries)`
                             : "Not yet"}

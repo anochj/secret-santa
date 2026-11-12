@@ -12,13 +12,15 @@ import { isQuiet, nextAllowed, type QuietHours } from "./quiet-hours";
 import {
   countOutboundCalls,
   findContactTarget,
+  findLastOutboundCallAt,
   insertOutboundCall,
+  isWelcomeExhausted,
   listDueParticipantIds,
   listPendingTopics,
   type Topic,
   updateTopic,
 } from "./scheduler.queries";
-import { welcomeDueAt, welcomeStep } from "./welcome-plan";
+import { nextWelcomeStep, welcomeStep, welcomeStepNow } from "./welcome-plan";
 
 export type CallLimits = { perPersonPerDay: number; perDay: number };
 
@@ -27,6 +29,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const RETRY_AFTER_ERROR_MS = 30 * 60 * 1000;
 /** A person at their daily call cap is looked at again an hour later. */
 const CAP_DELAY_MS = 60 * 60 * 1000;
+/** The least time between two calls Santa decides on (decision 0026). */
+const CALL_GAP_MS = 2 * DAY_MS;
 
 /**
  * Never includes the pairing (decision 0014). Asks to be saved as a contact,
@@ -81,6 +85,9 @@ async function contactParticipant(
     start: target.quietHoursStart,
     end: target.quietHoursEnd,
   };
+  // The welcome plan stops here (decision 0026).
+  const deadline = target.giftDeadline ?? target.eventDate;
+  const cutoff = deadline ? new Date(deadline) : null;
   if (isQuiet(now, quiet)) {
     postpone(db, due, nextAllowed(now, quiet));
     return;
@@ -92,17 +99,40 @@ async function contactParticipant(
   }
 
   const pendingWelcome = topics.find((t) => t.kind === "welcome");
-  const welcomeAction = pendingWelcome
-    ? welcomeStep(pendingWelcome.attempts)
-    : undefined;
-  const wantsCall = due.some(
+  const welcomeIndex = pendingWelcome
+    ? welcomeStepNow(pendingWelcome.attempts, now, cutoff)
+    : 0;
+  const welcomeAction = pendingWelcome ? welcomeStep(welcomeIndex) : undefined;
+  let callTopics = due.filter(
     (t) =>
       t.kind === "callback" ||
       relayChannel(t) === "call" ||
       (t === pendingWelcome && welcomeAction?.action === "call"),
   );
 
-  if (wantsCall) {
+  // Someone Santa never reached for the welcome gets texts only; the
+  // organizer reaches out instead (decision 0026). Relays were texted already.
+  if (!target.onboardedAt && isWelcomeExhausted(db, participantId)) {
+    for (const t of callTopics) {
+      if (relayChannel(t) === "call") {
+        updateTopic(db, t.id, { status: "canceled" });
+      }
+    }
+    callTopics = callTopics.filter((t) => relayChannel(t) !== "call");
+  }
+
+  // Santa leaves two days between calls it decides on (decision 0026).
+  // Callbacks, welcome retries and urgent relays don't wait.
+  if (callTopics.length > 0 && !callTopics.some(skipsCallGap)) {
+    const last = findLastOutboundCallAt(db, participantId);
+    const gapEnds = last && new Date(Date.parse(last) + CALL_GAP_MS);
+    if (gapEnds && gapEnds > now) {
+      postpone(db, callTopics, nextAllowed(gapEnds, quiet));
+      callTopics = [];
+    }
+  }
+
+  if (callTopics.length > 0) {
     const since = new Date(now.getTime() - DAY_MS);
     // At the instance cap the due topics stay due for the next tick.
     if (countOutboundCalls(db, since) >= deps.limits.perDay) return;
@@ -149,7 +179,7 @@ async function contactParticipant(
       cancelRelayCalls(tx, participantId, { status: "done" });
       // The call covers the welcome too, even if a callback triggered it.
       if (pendingWelcome && welcomeAction?.action === "call") {
-        advanceWelcome(tx, pendingWelcome, now, quiet);
+        advanceWelcome(tx, pendingWelcome, welcomeIndex, now, quiet, cutoff);
       }
     });
     return;
@@ -171,7 +201,7 @@ async function contactParticipant(
       failed(db, [pendingWelcome], error, now);
       return;
     }
-    advanceWelcome(db, pendingWelcome, now, quiet);
+    advanceWelcome(db, pendingWelcome, welcomeIndex, now, quiet, cutoff);
   }
   return;
 }
@@ -180,17 +210,19 @@ async function contactParticipant(
 function advanceWelcome(
   db: Parameters<typeof updateTopic>[0],
   welcome: Topic,
+  /** The step just taken. */
+  index: number,
   now: Date,
   quiet: QuietHours,
+  cutoff: Date | null,
 ): void {
-  const attempts = welcome.attempts + 1;
-  const dueAt = welcomeDueAt(attempts, now, quiet);
+  const next = nextWelcomeStep(index + 1, now, quiet, cutoff);
   updateTopic(db, welcome.id, {
-    attempts,
+    attempts: next?.index ?? index + 1,
     lastAttemptAt: now.toISOString(),
     lastError: null,
-    ...(dueAt
-      ? { dueAt: dueAt.toISOString() }
+    ...(next
+      ? { dueAt: next.dueAt.toISOString() }
       : { status: "exhausted" as const }),
   });
 }
@@ -205,6 +237,15 @@ function failed(db: Db, topics: Topic[], error: unknown, now: Date): void {
   for (const t of topics) {
     updateTopic(db, t.id, { dueAt: retryAt, lastError: message });
   }
+}
+
+/** Calls the person asked for, or that can't wait, ignore the call gap. */
+function skipsCallGap(topic: Topic): boolean {
+  return (
+    topic.kind === "callback" ||
+    topic.kind === "welcome" ||
+    (relayChannel(topic) === "call" && topic.urgency === "high")
+  );
 }
 
 function relayChannel(topic: Topic): "sms" | "call" | undefined {

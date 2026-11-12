@@ -6,7 +6,7 @@ Start, welcome calls, missed-welcome texts and callbacks, as of 2026-11-10. Deci
 
 `scheduled_contacts` holds per-person topics: `welcome`, `callback`, and `relay` (used by the relay branch). Each has a `due_at`, a `status` (`pending`, `done`, `canceled`, `exhausted`), an `urgency`, and `attempts`, which for a welcome is its step in the plan. Dedupe keys: `welcome:participant:<id>`, `callback:call:<callId>`.
 
-- **Start** (`startEvent`, `features/events/events.service.ts`): only from `paired`. Sets the event `active` and queues a welcome for every participant, due now. It has no route yet; that comes with the organizer dashboard and auth.
+- **Start** (`startEvent`, `features/events/events.service.ts`): only from `paired`. Sets the event `active` and queues a welcome for every participant, due now. Organizers run it with the Start button on the event page.
 - **Callbacks** come from post-call extraction (`callback_at`, Toronto local time). Past times and times more than a month out are dropped.
 
 ## The tick
@@ -16,20 +16,25 @@ Start, welcome calls, missed-welcome texts and callbacks, as of 2026-11-10. Deci
 1. Archived event: cancel their topics.
 2. Onboarded: their welcome is done.
 3. Inside quiet hours: push the due topics to when quiet hours end. Nothing overrides this, callbacks included.
-4. A due callback, or a welcome whose step is a call, means a call: check the caps, start it with `buildCallContext` (and `language: "ta"` for Tamil speakers), record the outbound `calls` row, mark callbacks done, and advance the welcome. One call covers everything, so a callback also counts as a welcome attempt.
+   Then relay texts go out. If their welcome is exhausted and they still aren't onboarded, relay call topics are canceled: texts only, and the organizer reaches out ([decision 0026](../decisions/0026-proactive-topics-and-contact-rules.md)). Callbacks still call.
+4. A due callback, relay call, or welcome whose step is a call, means a call: check the call gap and the caps, start it with `buildCallContext` (and `language: "ta"` for Tamil speakers), record the outbound `calls` row, mark callbacks done, and advance the welcome. One call covers everything, so a callback also counts as a welcome attempt.
 5. A welcome whose step is an SMS sends it and advances.
 
 A failed call start or SMS keeps the step, records `last_error`, and retries in 30 minutes.
 
 ## Welcome plan
 
-`WELCOME_PLAN` in `welcome-plan.ts`: call; call 1 day later; call 2 days later; the "Santa tried calling you" SMS an hour after that, which also asks them to save the number as Santa so screening lets later calls through ([decision 0023](../decisions/0023-prompt-override-and-screening.md)); three more calls 2 days apart; then the final SMS, and the topic is `exhausted`. Day gaps land on the next of three Toronto slots (11:00, 15:00, 18:30) at least 2 hours later in the day than the last attempt, rolling to the following day if none is, so each retry is at least the gap later and at a different time of day. Then quiet hours are applied.
+`WELCOME_PLAN` in `welcome-plan.ts`: call; call 1 day later; call 2 days later; the "Santa tried calling you" SMS an hour after that, which also asks them to save the number as Santa so screening lets later calls through ([decision 0023](../decisions/0023-prompt-override-and-screening.md)); three more calls 2 days apart; then the final SMS, and the topic is `exhausted`. A step that would land after the gift deadline (or the event date with no deadline) is dropped and the final SMS goes out instead (`nextWelcomeStep`, [decision 0026](../decisions/0026-proactive-topics-and-contact-rules.md)); `attempts` then jumps to the final step. The cutoff is checked again when a step comes due (`welcomeStepNow`), so a retry held past it by quiet hours, caps or failed starts sends the final SMS instead. The first call, at Start, always goes ahead. The dashboard shows an exhausted welcome as "Couldn't reach them". Day gaps land on the next of three Toronto slots (11:00, 15:00, 18:30) at least 2 hours later in the day than the last attempt, rolling to the following day if none is, so each retry is at least the gap later and at a different time of day. Then quiet hours are applied.
 
 We don't detect missed calls. A welcome is simply not done until extraction reports a reveal (`onboarded_at`), so when the next step comes due, the last call is treated as missed.
 
 ## Caps
 
 `CALLS_PER_PERSON_PER_DAY` (5) and `CALLS_PER_DAY` (300) count outbound calls in the last 24 hours. A person at their cap is looked at again an hour later; at the instance cap, calls wait for a later tick but the tick carries on, so texts (relays, welcome SMS) still go out. Outbound `calls.created_at` is stamped with the scheduler's clock so the caps use the same time as the rows they count.
+
+## Call gap
+
+Santa leaves at least 2 days between calls it decides on ([decision 0026](../decisions/0026-proactive-topics-and-contact-rules.md)), measured from the last outbound call of any kind. If every due call topic is subject to the gap and it hasn't passed, they move to when it ends (then quiet hours), and the tick carries on with any texts. Callbacks, welcome retries and high-urgency relays skip it; when one of them places a call, that call covers the waiting topics too. Texts don't count.
 
 ## Time
 

@@ -1,7 +1,7 @@
 # 0014. A smart scheduler is part of P0
 
 - Date: 2026-11-10
-- Status: Accepted. Amended by [0020](0020-welcome-and-contact-rules.md): welcome done and quiet hours.
+- Status: Accepted. Amended by [0020](0020-welcome-and-contact-rules.md): welcome done and quiet hours; and by [0026](0026-proactive-topics-and-contact-rules.md): call gap in place of the daily low-urgency limit, fixed topic priorities.
 
 ## Context
 Start begins the welcome calls ([decision 0012](0012-event-lifecycle.md)), and people miss calls, so retries are needed from day one. Anoch wants proactive calls to work like a manager's check-in: one call that covers everything going on for that person. It should persist when something matters (an empty wishlist close to the deadline) but never spam someone who isn't picking up. People should also be able to say "call me at 7", "call me between 5 and 8" or "call me in a couple of days".
