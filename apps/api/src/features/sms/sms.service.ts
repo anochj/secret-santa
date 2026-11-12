@@ -111,10 +111,11 @@ async function answerSms(
   });
   if (!isNew) return;
 
-  // They're reading the thread, where their relays were texted, so the
-  // calls waiting to read those out aren't needed (decision 0026).
+  // They're reading the thread, so relay calls whose text already reached
+  // them aren't needed (decision 0026). A text still held or retrying keeps
+  // its call.
   cancelRelayCalls(db, participantId, {
-    queuedBy: now.toISOString(),
+    deliveredBy: now.toISOString(),
     status: "done",
   });
 
