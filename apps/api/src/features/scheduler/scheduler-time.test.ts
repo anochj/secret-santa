@@ -6,7 +6,12 @@ import {
   parseTorontoLocal,
   torontoParts,
 } from "./toronto-time";
-import { WELCOME_PLAN, welcomeDueAt, welcomeStep } from "./welcome-plan";
+import {
+  nextWelcomeStep,
+  WELCOME_PLAN,
+  welcomeDueAt,
+  welcomeStep,
+} from "./welcome-plan";
 
 const RUNS = 1000;
 const HOUR = 3_600_000;
@@ -166,6 +171,43 @@ describe("welcome plan", () => {
     expect(fromMorning && formatTorontoLocal(fromMorning)).toBe(
       "2026-12-03T15:00",
     );
+  });
+
+  test("no step but the final SMS lands after the cutoff, and the plan always ends with it", () => {
+    const final = WELCOME_PLAN.length - 1;
+    for (let i = 0; i < RUNS; i++) {
+      const quiet = { start: randomHhmm(), end: randomHhmm() };
+      let at = randomDate();
+      const cutoff = new Date(at.getTime() + Math.random() * 15 * 24 * HOUR);
+      let index = 0;
+      for (;;) {
+        const next = nextWelcomeStep(index + 1, at, quiet, cutoff);
+        if (!next) break;
+        expect(next.index).toBeGreaterThan(index);
+        if (next.index !== final) {
+          expect(next.dueAt.getTime()).toBeLessThanOrEqual(cutoff.getTime());
+        }
+        ({ index, dueAt: at } = next);
+      }
+      expect(index).toBe(final);
+    }
+  });
+
+  test("without a cutoff the plan runs in full", () => {
+    let at = new Date();
+    const steps = [0];
+    for (;;) {
+      const next = nextWelcomeStep(
+        (steps.at(-1) ?? 0) + 1,
+        at,
+        DEFAULT_QUIET,
+        null,
+      );
+      if (!next) break;
+      steps.push(next.index);
+      at = next.dueAt;
+    }
+    expect(steps).toEqual(WELCOME_PLAN.map((_, i) => i));
   });
 
   test("the plan ends after its last step", () => {

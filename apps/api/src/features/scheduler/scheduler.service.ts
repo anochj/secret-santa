@@ -13,14 +13,14 @@ import {
   countOutboundCalls,
   findContactTarget,
   findLastOutboundCallAt,
-  isWelcomeExhausted,
   insertOutboundCall,
+  isWelcomeExhausted,
   listDueParticipantIds,
   listPendingTopics,
   type Topic,
   updateTopic,
 } from "./scheduler.queries";
-import { welcomeDueAt, welcomeStep } from "./welcome-plan";
+import { nextWelcomeStep, welcomeStep } from "./welcome-plan";
 
 export type CallLimits = { perPersonPerDay: number; perDay: number };
 
@@ -85,6 +85,9 @@ async function contactParticipant(
     start: target.quietHoursStart,
     end: target.quietHoursEnd,
   };
+  // The welcome plan stops here (decision 0026).
+  const deadline = target.giftDeadline ?? target.eventDate;
+  const cutoff = deadline ? new Date(deadline) : null;
   if (isQuiet(now, quiet)) {
     postpone(db, due, nextAllowed(now, quiet));
     return;
@@ -175,7 +178,7 @@ async function contactParticipant(
       cancelRelayCalls(tx, participantId, { status: "done" });
       // The call covers the welcome too, even if a callback triggered it.
       if (pendingWelcome && welcomeAction?.action === "call") {
-        advanceWelcome(tx, pendingWelcome, now, quiet);
+        advanceWelcome(tx, pendingWelcome, now, quiet, cutoff);
       }
     });
     return;
@@ -197,7 +200,7 @@ async function contactParticipant(
       failed(db, [pendingWelcome], error, now);
       return;
     }
-    advanceWelcome(db, pendingWelcome, now, quiet);
+    advanceWelcome(db, pendingWelcome, now, quiet, cutoff);
   }
   return;
 }
@@ -208,15 +211,15 @@ function advanceWelcome(
   welcome: Topic,
   now: Date,
   quiet: QuietHours,
+  cutoff: Date | null,
 ): void {
-  const attempts = welcome.attempts + 1;
-  const dueAt = welcomeDueAt(attempts, now, quiet);
+  const next = nextWelcomeStep(welcome.attempts + 1, now, quiet, cutoff);
   updateTopic(db, welcome.id, {
-    attempts,
+    attempts: next?.index ?? welcome.attempts + 1,
     lastAttemptAt: now.toISOString(),
     lastError: null,
-    ...(dueAt
-      ? { dueAt: dueAt.toISOString() }
+    ...(next
+      ? { dueAt: next.dueAt.toISOString() }
       : { status: "exhausted" as const }),
   });
 }

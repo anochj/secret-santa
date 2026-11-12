@@ -96,6 +96,8 @@ export function findContactTarget(db: Queryable, participantId: number) {
       language: people.language,
       eventName: events.name,
       eventStatus: events.status,
+      eventDate: events.eventDate,
+      giftDeadline: events.giftDeadline,
       quietHoursStart: participants.quietHoursStart,
       quietHoursEnd: participants.quietHoursEnd,
       onboardedAt: participants.onboardedAt,
