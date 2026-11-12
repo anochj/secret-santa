@@ -17,12 +17,13 @@ The tables live in `apps/api/src/db/schema/` (one file per feature) and are the 
 - **Event details are all optional** (date, deadline, location, budget, `theme`, notes), at every status. Dates are UTC ISO timestamps (convention).
 - **`people.language`** is `en` or `ta` (informal Eelam Tamil, calls only), default `en` ([decision 0013](../decisions/0013-participant-language.md)).
 - **`participants.contact_preference` is null unless the organizer presets it**; the welcome call's answer overwrites it. `onboarded_at` marks a finished welcome: the reveal happened on a call ([decision 0020](../decisions/0020-welcome-and-contact-rules.md)) or in an SMS welcome ([decision 0026](../decisions/0026-proactive-topics-and-contact-rules.md)).
+- **`participants.recipient_seen_item_id`** (`0009`) is the newest of their recipient's wishlist items they've heard about, by ID; items with a higher ID are new. Null before the welcome, 0 for an empty list. `calls.recipient_seen_item_id` is the same snapshot from that call's context. The migration sets it for anyone already welcomed ([scheduler.md](scheduler.md)).
 - **`participants.surprise_me_at`** (`0008`) is set when they say they'd rather be surprised than make a wishlist; it stops wishlist nudges ([decision 0026](../decisions/0026-proactive-topics-and-contact-rules.md)).
 - **`pairings.gift_status`** starts at `not_bought`, then `bought`, `delivered`.
 - **`calls.participant_id` is required.** A call from an unknown number gets no `calls` row, so it can never resolve to anyone's identity. Its raw webhook is still saved.
 - **`messages`** require `call_id` exactly when `channel = 'call'`, and allow `sms_sid` only on SMS rows.
 - **`webhook_events` dedupe on `(source, kind, external_id)`.** Twilio sends several status callbacks with the same CallSid, so the call-status handler must use `CallSid:CallStatus` as its external ID.
-- **`scheduled_contacts` holds per-person topics** (`welcome`, `callback`, `relay`, and `wishlist_nudge` since `0008`) since `0004`–`0005` ([scheduler.md](scheduler.md)). `dedupe_key` is a readable string such as `welcome:participant:12`; `payload` is JSON for kind-specific data.
+- **`scheduled_contacts` holds per-person topics** (`welcome`, `callback`, `relay`, `wishlist_nudge` since `0008`, `recipient_update` since `0009`) since `0004`–`0005` ([scheduler.md](scheduler.md)). `dedupe_key` is a readable string such as `welcome:participant:12`; `payload` is JSON for kind-specific data.
 - **`login_codes` is keyed by phone, not person**, so limits behave the same for every number ([decision 0007](../decisions/0007-sms-otp-admin-auth.md)).
 - **Relay messages reference a pairing** ([decision 0010](../decisions/0010-relay-messages-reference-pairing.md)).
 - **No SMS opt-out column.** Twilio enforces STOP; a blocked send is a channel failure ([decision 0020](../decisions/0020-welcome-and-contact-rules.md)).

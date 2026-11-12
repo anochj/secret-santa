@@ -53,6 +53,8 @@ export type CallSituation =
       callbackRequested: boolean;
       /** Their wishlist is empty and a nudge is pending (decision 0026). */
       wishlistNudge?: boolean;
+      /** Their recipient added items they haven't heard about (decision 0026). */
+      recipientNews?: boolean;
     };
 
 export type CallContextInput = {
@@ -64,7 +66,8 @@ export type CallContextInput = {
   /** Only when the event is active and the caller has a recipient. */
   recipient: {
     spokenName: string;
-    wishlist: string[];
+    /** `isNew`: added since they were last told about the list. */
+    wishlist: { text: string; isNew: boolean }[];
     /** They said they'd rather be surprised than make a list. */
     surpriseMe: boolean;
   } | null;
@@ -87,6 +90,7 @@ export function buildCallVariables(input: CallContextInput): CallVariables {
             needsWelcome,
             callbackRequested: call.callbackRequested,
             wishlistNudge: call.wishlistNudge ?? false,
+            recipientNews: call.recipientNews ?? false,
             hasRelays: input.relayNews.length > 0,
           })
         : "",
@@ -113,7 +117,10 @@ export function buildCallVariables(input: CallContextInput): CallVariables {
     pairing_status: recipient ? "revealed" : "not_started",
     recipient_name: recipient?.spokenName ?? "",
     recipient_wishlist: recipient
-      ? formatList(recipient.wishlist, recipient.surpriseMe)
+      ? formatList(
+          recipient.wishlist.map((i) => (i.isNew ? `${i.text} (new)` : i.text)),
+          recipient.surpriseMe,
+        )
       : "",
     my_wishlist: formatList(input.myWishlist, profile.surpriseMeAt !== null),
     contact_method: profile.contactPreference ?? "not set",
@@ -136,6 +143,7 @@ function callReasons(input: {
   needsWelcome: boolean;
   callbackRequested: boolean;
   wishlistNudge: boolean;
+  recipientNews: boolean;
   hasRelays: boolean;
 }): string {
   const reasons = [
@@ -146,6 +154,8 @@ function callReasons(input: {
     input.hasRelays && "- You have a message to pass on.",
     input.wishlistNudge &&
       "- Their wishlist is still empty. Ask for an idea or two for their Secret Santa, or whether they'd rather be surprised. Ask once, gently.",
+    input.recipientNews &&
+      "- The person they're buying for added to their wishlist. Tell them what's new: the items marked (new).",
   ].filter((reason) => reason !== false);
   return reasons.length > 0 ? reasons.join("\n") : "- To check in.";
 }

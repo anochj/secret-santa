@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, max } from "drizzle-orm";
 import type { Queryable } from "../../db/client";
 import { wishlistItems } from "../../db/schema";
 
@@ -59,4 +59,18 @@ export function removeWishlistItems(
       ),
     )
     .run();
+}
+
+/**
+ * The newest item ID on a list, removed ones included, or 0 for none. IDs
+ * only grow, so anything added later has a higher one.
+ */
+export function findNewestItemId(db: Queryable, participantId: number): number {
+  return (
+    db
+      .select({ id: max(wishlistItems.id) })
+      .from(wishlistItems)
+      .where(eq(wishlistItems.participantId, participantId))
+      .get()?.id ?? 0
+  );
 }

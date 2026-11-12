@@ -1,4 +1,4 @@
-import { and, asc, count, eq, gte, lte, max } from "drizzle-orm";
+import { and, asc, count, eq, gte, isNotNull, lte, max } from "drizzle-orm";
 import type { Queryable } from "../../db/client";
 import {
   calls,
@@ -80,6 +80,7 @@ export function updateTopic(
     attempts?: number;
     lastAttemptAt?: string;
     lastError?: string | null;
+    payload?: unknown;
   },
 ): void {
   db.update(scheduledContacts)
@@ -102,6 +103,7 @@ export function findContactTarget(db: Queryable, participantId: number) {
       quietHoursEnd: participants.quietHoursEnd,
       onboardedAt: participants.onboardedAt,
       surpriseMeAt: participants.surpriseMeAt,
+      recipientSeenItemId: participants.recipientSeenItemId,
       contactPreference: participants.contactPreference,
     })
     .from(participants)
@@ -203,6 +205,8 @@ export function insertOutboundCall(
     conversationId: string;
     callSid: string;
     scheduledContactId: number;
+    /** The newest recipient item in the call's context. */
+    recipientSeenItemId: number | undefined;
     now: Date;
   },
 ): void {
@@ -213,6 +217,7 @@ export function insertOutboundCall(
       elevenlabsConversationId: input.conversationId,
       twilioCallSid: input.callSid,
       scheduledContactId: input.scheduledContactId,
+      recipientSeenItemId: input.recipientSeenItemId ?? null,
       startedAt: input.now.toISOString(),
       // Stamped by the scheduler, so the daily caps use the same clock.
       createdAt: input.now.toISOString(),
@@ -232,4 +237,35 @@ export function listEventParticipantIds(
     .where(eq(participants.eventId, eventId))
     .all()
     .map((r) => r.id);
+}
+
+/** Welcomed participants of active events: the givers whose recipients may add items. */
+export function listWelcomedInActiveEvents(db: Queryable): number[] {
+  return db
+    .select({ id: participants.id })
+    .from(participants)
+    .innerJoin(events, eq(events.id, participants.eventId))
+    .where(
+      and(eq(events.status, "active"), isNotNull(participants.onboardedAt)),
+    )
+    .all()
+    .map((r) => r.id);
+}
+
+/** Every topic of one kind for a participant, whatever its status. */
+export function listTopicsOfKind(
+  db: Queryable,
+  participantId: number,
+  kind: TopicKind,
+): Topic[] {
+  return db
+    .select()
+    .from(scheduledContacts)
+    .where(
+      and(
+        eq(scheduledContacts.participantId, participantId),
+        eq(scheduledContacts.kind, kind),
+      ),
+    )
+    .all();
 }

@@ -41,6 +41,7 @@ export function findParticipantProfile(db: Queryable, participantId: number) {
       summary: participants.summary,
       onboardedAt: participants.onboardedAt,
       surpriseMeAt: participants.surpriseMeAt,
+      recipientSeenItemId: participants.recipientSeenItemId,
       event: {
         name: events.name,
         status: events.status,
@@ -103,6 +104,23 @@ export function updatePreferences(
   if (Object.keys(changes).length === 0) return;
   db.update(participants)
     .set(changes)
+    .where(eq(participants.id, participantId))
+    .run();
+}
+
+/**
+ * Records that they've heard their recipient's list up to `itemId`. Never
+ * moves back, so a late post-call webhook can't undo a newer text.
+ */
+export function markRecipientSeen(
+  db: Queryable,
+  participantId: number,
+  itemId: number,
+): void {
+  db.update(participants)
+    .set({
+      recipientSeenItemId: sql`max(coalesce(${participants.recipientSeenItemId}, 0), ${itemId})`,
+    })
     .where(eq(participants.id, participantId))
     .run();
 }

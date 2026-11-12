@@ -12,6 +12,7 @@ import {
   findCurrentParticipantIdByPhone,
   findParticipantProfile,
   findSpokenName,
+  markRecipientSeen,
   updatePreferences,
   wantsSurprise,
 } from "../participants/participants.queries";
@@ -22,6 +23,7 @@ import {
   pendingRelayCalls,
   sendRelay,
 } from "../relay/relay.service";
+import { recipientSnapshot } from "../scheduler/recipient-update.service";
 import { insertTopic } from "../scheduler/scheduler.queries";
 import { queueWishlistNudge } from "../scheduler/wishlist-nudge.service";
 import {
@@ -70,13 +72,18 @@ export function buildCallContext(
   if (!profile) return unknownCallerVariables();
 
   const recipientId = findRecipientId(db, participantId);
+  // Nothing is new before the welcome, which reads out the whole list.
+  const seen = profile.onboardedAt ? profile.recipientSeenItemId : null;
   const recipientName =
     recipientId === undefined ? undefined : findSpokenName(db, recipientId);
   const recipient =
     recipientId !== undefined && recipientName !== undefined
       ? {
           spokenName: recipientName,
-          wishlist: listWishlist(db, recipientId).map(describe),
+          wishlist: listWishlist(db, recipientId).map((item) => ({
+            text: describe(item),
+            isNew: seen !== null && item.id > seen,
+          })),
           surpriseMe: wantsSurprise(db, recipientId),
         }
       : null;
@@ -170,6 +177,7 @@ export function receiveCallStart(
       participantId,
       conversationId: payload.conversation_id,
       callSid: payload.call_sid ?? null,
+      recipientSeenItemId: recipientSnapshot(tx, participantId),
       now,
     });
     return callStartResponse(
@@ -319,6 +327,10 @@ export async function processPostCall(
         dedupeKey: `callback:call:${call.id}`,
         dueAt: plan.callbackAt,
       });
+    }
+    // They heard their recipient's list as it was when the call started.
+    if (plan.answered && call.recipientSeenItemId !== null) {
+      markRecipientSeen(tx, call.participantId, call.recipientSeenItemId);
     }
     if (plan.preferences.onboardedAt)
       queueWishlistNudge(tx, call.participantId);

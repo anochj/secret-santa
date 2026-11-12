@@ -226,6 +226,46 @@ describe("receiveInboundSms", () => {
     expect(call?.status).toBe("pending");
   });
 
+  test("Santa's reply covers the new items its context showed", async () => {
+    const { asha, bala } = loopOfThree("active");
+    db.update(participants)
+      .set({
+        onboardedAt: new Date(now.getTime() - 86_400_000).toISOString(),
+        recipientSeenItemId: 0,
+      })
+      .where(eq(participants.id, asha.id))
+      .run();
+    addItem(bala.id, "Scarf");
+    const seen = () =>
+      db
+        .select({ seen: participants.recipientSeenItemId })
+        .from(participants)
+        .where(eq(participants.id, asha.id))
+        .get()?.seen;
+
+    // A failed model run sends the fallback, which tells them nothing.
+    await text(asha.phone, "Hi");
+    expect(seen()).toBe(0);
+
+    // Bala adds gloves while the model is still working on Asha's reply.
+    const runTools = fakes.llm.runTools.bind(fakes.llm);
+    fakes.llm.runTools = async (input) => {
+      addItem(bala.id, "Gloves");
+      return runTools(input);
+    };
+    fakes.llm.turns.push(replyTurn("Bala added a scarf!"));
+    await text(asha.phone, "Hi again");
+    expect(fakes.llm.turnRequests.at(-1)?.instructions).toContain(
+      "1. Scarf (new)",
+    );
+    const scarf = db
+      .select()
+      .from(wishlistItems)
+      .where(eq(wishlistItems.description, "Scarf"))
+      .get();
+    expect(seen()).toBe(scarf?.id);
+  });
+
   test("an unknown number gets the fixed reply, no LLM and no stored messages", async () => {
     await text("+19995550000", "Who has me?");
     expect(fakes.sms.sent.map((m) => m.body)).toEqual([UNKNOWN_SENDER_REPLY]);

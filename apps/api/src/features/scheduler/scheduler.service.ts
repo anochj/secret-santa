@@ -2,6 +2,7 @@ import type { Db } from "../../db/client";
 import type { Sms, Voice } from "../../integrations";
 import { buildCallContext } from "../calls/calls.service";
 import { renderSantaPrompt } from "../calls/santa-prompt";
+import { markRecipientSeen } from "../participants/participants.queries";
 import {
   cancelRelayCalls,
   deliverRelaySms,
@@ -11,6 +12,14 @@ import { insertSms } from "../sms/sms.queries";
 import { listWishlist } from "../wishlist/wishlist.queries";
 import { routeChannel } from "./channel";
 import { isQuiet, nextAllowed, type QuietHours } from "./quiet-hours";
+import {
+  finishRecipientUpdate,
+  isRecipientUpdateCovered,
+  newRecipientItems,
+  queueRecipientUpdates,
+  recipientSnapshot,
+  recipientUpdateSms,
+} from "./recipient-update.service";
 import {
   countOutboundCalls,
   findContactTarget,
@@ -74,6 +83,7 @@ export async function runSchedulerTick(
   deps: { voice: Voice; sms: Sms; limits: CallLimits },
   now: Date,
 ): Promise<void> {
+  queueRecipientUpdates(db, now);
   // Everyone is looked at, even past the instance call cap: their calls wait,
   // but texts (relays, the missed-welcome SMS) still go out.
   for (const participantId of listDueParticipantIds(db, now)) {
@@ -112,6 +122,21 @@ async function contactParticipant(
   if (answeredNudge) {
     updateTopic(db, answeredNudge.id, { status: "done" });
     topics = topics.filter((t) => t !== answeredNudge);
+  }
+  // A talk or text since it was queued already told them (decision 0026).
+  const coveredUpdate = topics.find(
+    (t) =>
+      t.kind === "recipient_update" &&
+      isRecipientUpdateCovered(
+        db,
+        participantId,
+        t,
+        target.recipientSeenItemId,
+      ),
+  );
+  if (coveredUpdate) {
+    updateTopic(db, coveredUpdate.id, { status: "done" });
+    topics = topics.filter((t) => t !== coveredUpdate);
   }
   const due = topics.filter((t) => t.dueAt <= now.toISOString());
   if (due.length === 0) return;
@@ -156,12 +181,23 @@ async function contactParticipant(
         })
       : nudgeStep?.channel;
 
+  const pendingUpdate = topics.find((t) => t.kind === "recipient_update");
+  const updateChannel =
+    pendingUpdate && due.includes(pendingUpdate)
+      ? routeChannel({
+          preference: target.contactPreference,
+          priority: pendingUpdate.urgency,
+          textsOnly: false,
+        })
+      : undefined;
+
   let callTopics = due.filter(
     (t) =>
       t.kind === "callback" ||
       relayChannel(t) === "call" ||
       (t === pendingWelcome && welcomeAction?.action === "call") ||
-      (t === pendingNudge && nudgeChannel === "call"),
+      (t === pendingNudge && nudgeChannel === "call") ||
+      (t === pendingUpdate && updateChannel === "call"),
   );
 
   // Someone Santa never reached for the welcome gets texts only; the
@@ -214,7 +250,9 @@ async function contactParticipant(
       wishlistNudge:
         pendingNudge !== undefined &&
         nudgeStepNow(pendingNudge, target, now) !== undefined,
+      recipientNews: pendingUpdate !== undefined,
     });
+    const recipientSeenItemId = recipientSnapshot(db, participantId);
     let started: { conversationId: string; callSid: string };
     try {
       started = await deps.voice.startCall({
@@ -233,6 +271,7 @@ async function contactParticipant(
         participantId,
         ...started,
         scheduledContactId: (due[0] as Topic).id,
+        recipientSeenItemId,
         now,
       });
       for (const t of due) {
@@ -249,8 +288,30 @@ async function contactParticipant(
       if (pendingNudge && due.includes(pendingNudge)) {
         advanceNudge(tx, pendingNudge, target, now);
       }
+      // Santa brings up the new items: one try, like a relay. If they miss
+      // it, the items stay new until they talk (post-call) or text.
+      if (pendingUpdate) {
+        finishRecipientUpdate(tx, pendingUpdate, recipientSeenItemId ?? 0);
+      }
     });
     return;
+  }
+
+  if (pendingUpdate && updateChannel === "sms") {
+    const items = newRecipientItems(db, participantId);
+    const text = recipientUpdateSms(items);
+    try {
+      await sendText(deps.sms, db, participantId, target.phone, text.body, now);
+    } catch (error) {
+      failed(db, [pendingUpdate], error, now);
+      return;
+    }
+    db.transaction((tx) => {
+      // The whole batch had its one try; only the named items were heard.
+      finishRecipientUpdate(tx, pendingUpdate, items.at(-1)?.id ?? 0);
+      const lastNamed = text.named.at(-1);
+      if (lastNamed) markRecipientSeen(tx, participantId, lastNamed.id);
+    });
   }
 
   if (pendingNudge && nudgeStep && nudgeChannel === "sms") {

@@ -64,6 +64,12 @@ export const participants = sqliteTable(
     onboardedAt: text(),
     /** When they said they'd rather be surprised than make a wishlist (decision 0026). */
     surpriseMeAt: text(),
+    /**
+     * The newest of their recipient's wishlist items they've heard about, by
+     * ID: from the context of a call they talked on or a text they got. Null
+     * before the welcome; 0 when the list was empty (decision 0026).
+     */
+    recipientSeenItemId: integer(),
     createdAt: createdAt(),
   },
   (t) => [

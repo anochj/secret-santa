@@ -16,7 +16,9 @@ import {
   type FakeIntegrations,
 } from "../../integrations/fakes";
 import { createTestDb } from "../../test-utils/db";
+import { buildCallContext } from "../calls/calls.service";
 import { startEvent } from "../events/events.service";
+import { markRecipientSeen } from "../participants/participants.queries";
 import { isQuiet } from "./quiet-hours";
 import { insertTopic } from "./scheduler.queries";
 import {
@@ -647,5 +649,223 @@ describe("wishlist nudges", () => {
       .run();
     queueWishlistNudge(db, bala.id);
     expect(nudge(bala.id)).toBeUndefined();
+  });
+});
+
+describe("recipient updates", () => {
+  const HOUR = 3_600_000;
+  const DAY = 24 * HOUR;
+  /** Asha, welcomed yesterday when Bala's list was empty, buys for Bala. */
+  function welcomedAsha(pref: "call" | "sms" | "important_only" = "call") {
+    const { asha, bala } = pairedEvent("active");
+    db.update(participants)
+      .set({
+        onboardedAt: new Date(afternoon.getTime() - DAY).toISOString(),
+        contactPreference: pref,
+        recipientSeenItemId: 0,
+      })
+      .where(eq(participants.id, asha.id))
+      .run();
+    return { asha, bala };
+  }
+  function addItem(participantId: number, description: string) {
+    return db
+      .insert(wishlistItems)
+      .values({ participantId, description })
+      .returning()
+      .get();
+  }
+  function updates(participantId: number) {
+    return db
+      .select()
+      .from(scheduledContacts)
+      .where(eq(scheduledContacts.participantId, participantId))
+      .all()
+      .filter((t) => t.kind === "recipient_update");
+  }
+  const later = (ms: number) => new Date(afternoon.getTime() + ms);
+
+  test("a burst of new items becomes one call two hours on", async () => {
+    const { asha, bala } = welcomedAsha();
+    const book = addItem(bala.id, "Old book");
+    markRecipientSeen(db, asha.id, book.id);
+    addItem(bala.id, "Socks");
+    await tick(afternoon);
+    const scarf = addItem(bala.id, "Scarf");
+    await tick(later(30 * 60_000));
+    expect(updates(asha.id)).toHaveLength(1);
+    expect(fakes.voice.calls).toHaveLength(0);
+
+    await tick(later(2 * HOUR));
+    expect(fakes.voice.calls).toHaveLength(1);
+    const vars = fakes.voice.calls[0]?.dynamicVariables;
+    expect(vars?.call_reasons).toContain("added to their wishlist");
+    expect(vars?.recipient_wishlist).toBe(
+      "1. Old book\n2. Socks (new)\n3. Scarf (new)",
+    );
+    expect(updates(asha.id)[0]?.status).toBe("done");
+    // The call remembers what its context showed, for post-call.
+    expect(db.select().from(calls).get()?.recipientSeenItemId).toBe(scarf.id);
+  });
+
+  test("a missed call isn't retried, but the items stay new until a later addition", async () => {
+    const { asha, bala } = welcomedAsha();
+    addItem(bala.id, "Socks");
+    await tick(afternoon);
+    await tick(later(2 * HOUR));
+    expect(fakes.voice.calls).toHaveLength(1);
+
+    // Nobody picked up: no post-call talk, so nothing is marked heard.
+    await tick(later(3 * DAY));
+    expect(updates(asha.id)).toHaveLength(1);
+    expect(fakes.voice.calls).toHaveLength(1);
+    expect(buildCallContext(db, asha.id).recipient_wishlist).toBe(
+      "1. Socks (new)",
+    );
+
+    addItem(bala.id, "Gloves");
+    await tick(later(3 * DAY + HOUR));
+    expect(updates(asha.id)).toHaveLength(2);
+    await tick(later(3 * DAY + 3 * HOUR));
+    expect(fakes.voice.calls).toHaveLength(2);
+    expect(fakes.voice.calls[1]?.dynamicVariables.recipient_wishlist).toBe(
+      "1. Socks (new)\n2. Gloves (new)",
+    );
+  });
+
+  test("items added while an update waits share its one try", async () => {
+    const { asha, bala } = welcomedAsha();
+    addItem(bala.id, "Socks");
+    await tick(afternoon);
+    addItem(bala.id, "Scarf");
+    await tick(later(HOUR));
+    await tick(later(2 * HOUR));
+    expect(fakes.voice.calls).toHaveLength(1);
+    // Missed. Days later, with nothing added since, no second call.
+    for (const d of [1, 3, 5]) await tick(later(d * DAY));
+    expect(fakes.voice.calls).toHaveLength(1);
+    expect(updates(asha.id)).toHaveLength(1);
+  });
+
+  test("a text names three items; the rest stay new for next time", async () => {
+    const { asha, bala } = welcomedAsha("sms");
+    for (const item of ["Socks", "Scarf", "Mug", "Gloves"]) {
+      addItem(bala.id, item);
+    }
+    await tick(afternoon);
+    await tick(later(2 * HOUR));
+    expect(fakes.sms.sent.map((m) => m.body)).toEqual([
+      "Santa here! Your giftee added to their wishlist: Socks; Scarf; Mug, and 1 more (ask me about them). Text me if you'd like to ask them anything.",
+    ]);
+    expect(buildCallContext(db, asha.id).recipient_wishlist).toBe(
+      "1. Socks\n2. Scarf\n3. Mug\n4. Gloves (new)",
+    );
+    // That batch had its text; no second one for Gloves alone.
+    await tick(later(5 * HOUR));
+    expect(fakes.sms.sent).toHaveLength(1);
+    expect(updates(asha.id)).toHaveLength(1);
+  });
+
+  test("a giver who prefers texts gets one that never names the recipient", async () => {
+    for (const pref of ["sms", "important_only"] as const) {
+      db = createTestDb();
+      fakes = createFakeIntegrations();
+      const { asha, bala } = welcomedAsha(pref);
+      addItem(bala.id, "Socks");
+      await tick(afternoon);
+      await tick(later(2 * HOUR));
+      expect(fakes.voice.calls).toHaveLength(0);
+      expect(fakes.sms.sent.map((m) => [m.to, m.body])).toEqual([
+        [
+          asha.phone,
+          "Santa here! Your giftee added to their wishlist: Socks. Text me if you'd like to ask them anything.",
+        ],
+      ]);
+      expect(fakes.sms.sent[0]?.body).not.toContain("Bala");
+      expect(updates(asha.id)[0]?.status).toBe("done");
+      expect(buildCallContext(db, asha.id).recipient_wishlist).toBe("1. Socks");
+    }
+  });
+
+  test("talking or texting before it's due covers it", async () => {
+    const { asha, bala } = welcomedAsha();
+    const socks = addItem(bala.id, "Socks");
+    await tick(afternoon);
+    markRecipientSeen(db, asha.id, socks.id);
+    await tick(later(2 * HOUR));
+    expect(fakes.voice.calls).toHaveLength(0);
+    expect(fakes.sms.sent).toHaveLength(0);
+    expect(updates(asha.id)[0]?.status).toBe("done");
+  });
+
+  test("an item removed again leaves nothing to say", async () => {
+    const { asha, bala } = welcomedAsha();
+    const socks = addItem(bala.id, "Socks");
+    await tick(afternoon);
+    db.update(wishlistItems)
+      .set({ deletedAt: afternoon.toISOString() })
+      .where(eq(wishlistItems.id, socks.id))
+      .run();
+    await tick(later(2 * HOUR));
+    expect(fakes.voice.calls).toHaveLength(0);
+    expect(updates(asha.id)[0]?.status).toBe("done");
+  });
+
+  test("the call waits for the two-day gap", async () => {
+    const { asha, bala } = welcomedAsha();
+    const lastCall = new Date(afternoon.getTime() - DAY);
+    db.insert(calls)
+      .values({
+        participantId: asha.id,
+        direction: "outbound",
+        createdAt: lastCall.toISOString(),
+      })
+      .run();
+    addItem(bala.id, "Socks");
+    await tick(afternoon);
+    await tick(later(2 * HOUR));
+    expect(fakes.voice.calls).toHaveLength(0);
+    expect(Date.parse(updates(asha.id)[0]?.dueAt ?? "")).toBeGreaterThanOrEqual(
+      lastCall.getTime() + 2 * DAY,
+    );
+  });
+
+  test("nothing before their welcome, or once the event isn't active", async () => {
+    const { asha, bala } = pairedEvent("active");
+    const socks = addItem(bala.id, "Socks");
+    await tick(afternoon);
+    expect(updates(asha.id)).toHaveLength(0);
+    expect(buildCallContext(db, asha.id).recipient_wishlist).toBe("1. Socks");
+
+    // The welcome read out Socks.
+    db.update(participants)
+      .set({ onboardedAt: later(HOUR).toISOString() })
+      .where(eq(participants.id, asha.id))
+      .run();
+    markRecipientSeen(db, asha.id, socks.id);
+    await tick(later(HOUR));
+    expect(updates(asha.id)).toHaveLength(0);
+
+    db.update(events).set({ status: "paired" }).run();
+    addItem(bala.id, "Scarf");
+    await tick(later(2 * HOUR));
+    expect(updates(asha.id)).toHaveLength(0);
+  });
+
+  test("only their own giver is told", async () => {
+    const { asha, bala } = welcomedAsha();
+    // Everyone is welcomed; only Bala adds something.
+    db.update(participants)
+      .set({
+        onboardedAt: new Date(afternoon.getTime() - DAY).toISOString(),
+        recipientSeenItemId: 0,
+      })
+      .run();
+    addItem(bala.id, "Socks");
+    await tick(afternoon);
+    const queued = db.select().from(scheduledContacts).all();
+    expect(queued.map((t) => [t.participantId, t.kind])).toEqual([
+      [asha.id, "recipient_update"],
+    ]);
   });
 });
