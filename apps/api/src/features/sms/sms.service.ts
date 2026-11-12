@@ -10,9 +10,10 @@ import type { CallVariables } from "../calls/call-context";
 import { buildCallContext } from "../calls/calls.service";
 import {
   findCurrentParticipantIdByPhone,
-  markRecipientTold,
+  markRecipientSeen,
 } from "../participants/participants.queries";
 import { cancelRelayCalls } from "../relay/relay.service";
+import { recipientSnapshot } from "../scheduler/recipient-update.service";
 import {
   markWebhookFailed,
   markWebhookProcessed,
@@ -108,6 +109,7 @@ async function answerSms(
 
   // Context first, so its recent entries don't repeat the message itself.
   const vars = buildCallContext(db, participantId);
+  const recipientSeen = recipientSnapshot(db, participantId);
   const context = renderSmsContext(vars);
   // Texting before the welcome call gets the welcome by text (decision 0026).
   const welcome = vars.needs_welcome === "yes" ? `\n\n${smsWelcomePrompt}` : "";
@@ -187,9 +189,10 @@ async function answerSms(
     throw error;
   }
   await reply(text ?? FALLBACK_REPLY);
-  // Santa's reply covers any new items on their recipient's list (decision 0026).
-  if (text && vars.pairing_status === "revealed") {
-    markRecipientTold(db, participantId, now.toISOString());
+  // Santa's reply covers the new items on their recipient's list that its
+  // context showed (decision 0026).
+  if (text && recipientSeen !== undefined) {
+    markRecipientSeen(db, participantId, recipientSeen);
   }
   // Only now has the reveal reached them; a failed model run or send leaves
   // the welcome to do (decision 0026).

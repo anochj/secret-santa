@@ -32,4 +32,7 @@ CREATE INDEX `scheduled_contacts_due` ON `scheduled_contacts` (`status`,`due_at`
 CREATE INDEX `scheduled_contacts_participant` ON `scheduled_contacts` (`participant_id`,`status`);--> statement-breakpoint
 UPDATE `calls` SET `scheduled_contact_id` = (SELECT `scheduled_contact_id` FROM `__call_topics` WHERE `__call_topics`.`id` = `calls`.`id`) WHERE `id` IN (SELECT `id` FROM `__call_topics`);--> statement-breakpoint
 DROP TABLE `__call_topics`;--> statement-breakpoint
-ALTER TABLE `participants` ADD `recipient_told_at` text;
+ALTER TABLE `calls` ADD `recipient_seen_item_id` integer;--> statement-breakpoint
+ALTER TABLE `participants` ADD `recipient_seen_item_id` integer;--> statement-breakpoint
+-- Anyone already welcomed has heard their recipient's list as it is now.
+UPDATE `participants` SET `recipient_seen_item_id` = coalesce((SELECT max(`wishlist_items`.`id`) FROM `pairings` JOIN `wishlist_items` ON `wishlist_items`.`participant_id` = `pairings`.`receiver_id` WHERE `pairings`.`giver_id` = `participants`.`id`), 0) WHERE `onboarded_at` IS NOT NULL;

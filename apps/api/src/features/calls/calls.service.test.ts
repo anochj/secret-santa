@@ -337,25 +337,23 @@ describe("receivePostCall", () => {
     expect(statusOf("conv_talked")).toBe("completed");
   });
 
-  test("an answered call tells them their recipient's new items; a missed one doesn't", async () => {
+  test("an answered call marks heard only what its context showed", async () => {
     const { asha, bala } = loopOfThree("active");
+    // Welcomed yesterday, when Bala's list was empty.
     db.update(participants)
-      .set({ onboardedAt: new Date(now.getTime() - 86_400_000).toISOString() })
+      .set({
+        onboardedAt: new Date(now.getTime() - 86_400_000).toISOString(),
+        recipientSeenItemId: 0,
+      })
       .where(eq(participants.id, asha.id))
       .run();
-    db.insert(wishlistItems)
-      .values({
-        participantId: bala.id,
-        description: "Scarf",
-        createdAt: new Date(now.getTime() - 3_600_000).toISOString(),
-      })
-      .run();
+    addItem(bala.id, "Scarf");
     // Asha gives to Bala.
     expect(buildCallContext(db, asha.id).recipient_wishlist).toBe(
       "1. Scarf (new)",
     );
-
     const turn = [{ role: "user", message: "Hello?" }];
+
     callStart(asha.phone, "conv_missed");
     llm.objects.push(extraction({ spoke_with_them: false }));
     await receivePostCall(
@@ -369,6 +367,8 @@ describe("receivePostCall", () => {
     );
 
     callStart(asha.phone, "conv_talked");
+    // Added while they talked, so the call never mentioned it.
+    addItem(bala.id, "Gloves");
     llm.objects.push(extraction());
     await receivePostCall(
       db,
@@ -376,15 +376,32 @@ describe("receivePostCall", () => {
       postCallBody("conv_talked", turn),
       now,
     );
-    expect(buildCallContext(db, asha.id).recipient_wishlist).toBe("1. Scarf");
+    expect(buildCallContext(db, asha.id).recipient_wishlist).toBe(
+      "1. Scarf\n2. Gloves (new)",
+    );
     // Bala's own line is untouched.
-    expect(
-      db
-        .select({ at: participants.recipientToldAt })
-        .from(participants)
-        .where(eq(participants.id, bala.id))
-        .get()?.at,
-    ).toBeNull();
+    const balaRow = db
+      .select({ seen: participants.recipientSeenItemId })
+      .from(participants)
+      .where(eq(participants.id, bala.id))
+      .get();
+    expect(balaRow?.seen).toBeNull();
+  });
+
+  test("items added during the welcome call stay new", async () => {
+    const { asha, bala } = loopOfThree("active");
+    callStart(asha.phone, "conv_welcome");
+    addItem(bala.id, "Scarf");
+    llm.objects.push(extraction({ revealed: true }));
+    await receivePostCall(
+      db,
+      { llm, sms },
+      postCallBody("conv_welcome", [{ role: "user", message: "Yes!" }]),
+      now,
+    );
+    expect(buildCallContext(db, asha.id).recipient_wishlist).toBe(
+      "1. Scarf (new)",
+    );
   });
 
   test("saying they'd rather be surprised is saved and told to their giver", async () => {

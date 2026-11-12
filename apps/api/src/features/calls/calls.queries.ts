@@ -9,6 +9,8 @@ export function insertInboundCall(
     participantId: number;
     conversationId: string;
     callSid: string | null;
+    /** The newest recipient item in the call's context. */
+    recipientSeenItemId: number | undefined;
     now: Date;
   },
 ): void {
@@ -16,6 +18,7 @@ export function insertInboundCall(
     .values({
       participantId: input.participantId,
       direction: "inbound",
+      recipientSeenItemId: input.recipientSeenItemId ?? null,
       elevenlabsConversationId: input.conversationId,
       twilioCallSid: input.callSid,
       status: "in_progress",
@@ -39,6 +42,7 @@ export function findCallByConversationId(
       participantId: calls.participantId,
       summary: calls.summary,
       startedAt: calls.startedAt,
+      recipientSeenItemId: calls.recipientSeenItemId,
     })
     .from(calls)
     .where(eq(calls.elevenlabsConversationId, conversationId))

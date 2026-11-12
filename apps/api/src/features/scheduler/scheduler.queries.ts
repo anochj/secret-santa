@@ -102,7 +102,7 @@ export function findContactTarget(db: Queryable, participantId: number) {
       quietHoursEnd: participants.quietHoursEnd,
       onboardedAt: participants.onboardedAt,
       surpriseMeAt: participants.surpriseMeAt,
-      recipientToldAt: participants.recipientToldAt,
+      recipientSeenItemId: participants.recipientSeenItemId,
       contactPreference: participants.contactPreference,
     })
     .from(participants)
@@ -204,6 +204,8 @@ export function insertOutboundCall(
     conversationId: string;
     callSid: string;
     scheduledContactId: number;
+    /** The newest recipient item in the call's context. */
+    recipientSeenItemId: number | undefined;
     now: Date;
   },
 ): void {
@@ -214,6 +216,7 @@ export function insertOutboundCall(
       elevenlabsConversationId: input.conversationId,
       twilioCallSid: input.callSid,
       scheduledContactId: input.scheduledContactId,
+      recipientSeenItemId: input.recipientSeenItemId ?? null,
       startedAt: input.now.toISOString(),
       // Stamped by the scheduler, so the daily caps use the same clock.
       createdAt: input.now.toISOString(),

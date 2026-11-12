@@ -35,6 +35,8 @@ export const calls = sqliteTable(
     status: text({ enum: callStatuses }).notNull().default("initiated"),
     /** The queued contact an outbound call came from, for retry and fallback. */
     scheduledContactId: integer().references(() => scheduledContacts.id),
+    /** The newest recipient item ID in this call's context, if they had one. */
+    recipientSeenItemId: integer(),
     startedAt: text(),
     endedAt: text(),
     /** Short post-call summary; a call is one entry in agent context (decision 0022). */

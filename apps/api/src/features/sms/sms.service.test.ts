@@ -226,36 +226,44 @@ describe("receiveInboundSms", () => {
     expect(call?.status).toBe("pending");
   });
 
-  test("Santa's reply covers new items on their recipient's list", async () => {
+  test("Santa's reply covers the new items its context showed", async () => {
     const { asha, bala } = loopOfThree("active");
     db.update(participants)
-      .set({ onboardedAt: new Date(now.getTime() - 86_400_000).toISOString() })
+      .set({
+        onboardedAt: new Date(now.getTime() - 86_400_000).toISOString(),
+        recipientSeenItemId: 0,
+      })
       .where(eq(participants.id, asha.id))
       .run();
-    db.insert(wishlistItems)
-      .values({
-        participantId: bala.id,
-        description: "Scarf",
-        createdAt: new Date(now.getTime() - 3_600_000).toISOString(),
-      })
-      .run();
-    const toldAt = () =>
+    addItem(bala.id, "Scarf");
+    const seen = () =>
       db
-        .select({ at: participants.recipientToldAt })
+        .select({ seen: participants.recipientSeenItemId })
         .from(participants)
         .where(eq(participants.id, asha.id))
-        .get()?.at;
+        .get()?.seen;
 
     // A failed model run sends the fallback, which tells them nothing.
     await text(asha.phone, "Hi");
-    expect(toldAt()).toBeNull();
+    expect(seen()).toBe(0);
 
+    // Bala adds gloves while the model is still working on Asha's reply.
+    const runTools = fakes.llm.runTools.bind(fakes.llm);
+    fakes.llm.runTools = async (input) => {
+      addItem(bala.id, "Gloves");
+      return runTools(input);
+    };
     fakes.llm.turns.push(replyTurn("Bala added a scarf!"));
     await text(asha.phone, "Hi again");
     expect(fakes.llm.turnRequests.at(-1)?.instructions).toContain(
       "1. Scarf (new)",
     );
-    expect(toldAt()).toBe(now.toISOString());
+    const scarf = db
+      .select()
+      .from(wishlistItems)
+      .where(eq(wishlistItems.description, "Scarf"))
+      .get();
+    expect(seen()).toBe(scarf?.id);
   });
 
   test("an unknown number gets the fixed reply, no LLM and no stored messages", async () => {

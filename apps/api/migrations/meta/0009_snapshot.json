@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "9571848b-3984-4eae-8d7b-7864f53b0890",
+  "id": "fd0fbc43-625f-4e36-a0b6-a35009510d72",
   "prevId": "d7717a45-8f8b-42de-a14c-9989b9e3b398",
   "tables": {
     "login_codes": {
@@ -202,6 +202,13 @@
         },
         "scheduled_contact_id": {
           "name": "scheduled_contact_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "recipient_seen_item_id": {
+          "name": "recipient_seen_item_id",
           "type": "integer",
           "primaryKey": false,
           "notNull": false,
@@ -989,9 +996,9 @@
           "notNull": false,
           "autoincrement": false
         },
-        "recipient_told_at": {
-          "name": "recipient_told_at",
-          "type": "text",
+        "recipient_seen_item_id": {
+          "name": "recipient_seen_item_id",
+          "type": "integer",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false

@@ -107,12 +107,9 @@ export async function runSmsTool(
       const { description, url } = parsed.data as z.infer<
         typeof toolSchemas.add_wishlist_item
       >;
-      addWishlistItems(
-        db,
-        participantId,
-        [{ description: description.trim(), url: url?.trim() || null }],
-        now,
-      );
+      addWishlistItems(db, participantId, [
+        { description: description.trim(), url: url?.trim() || null },
+      ]);
       return `Added. ${wishlistText(db, participantId)}`;
     }
     case "remove_wishlist_item": {

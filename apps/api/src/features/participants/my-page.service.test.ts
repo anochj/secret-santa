@@ -105,17 +105,12 @@ describe("changing my things", () => {
   test("adds to my own list, describing a link-only item from its URL", () => {
     const { bala } = loop("active");
     expect(
-      addMyItem(
-        db,
-        bala,
-        {
-          description: " ",
-          url: "https://shop.example.com/products/blue-wool-scarf?ref=abc",
-        },
-        now,
-      ),
+      addMyItem(db, bala, {
+        description: " ",
+        url: "https://shop.example.com/products/blue-wool-scarf?ref=abc",
+      }),
     ).toEqual({ ok: true });
-    expect(addMyItem(db, bala, { description: "", url: null }, now)).toEqual({
+    expect(addMyItem(db, bala, { description: "", url: null })).toEqual({
       ok: false,
       message: "Describe the gift, or paste a link.",
     });
@@ -143,7 +138,7 @@ describe("changing my things", () => {
         .all(),
     ).toHaveLength(2);
 
-    addMyItem(db, bala, { description: "Book", url: null }, now);
+    addMyItem(db, bala, { description: "Book", url: null });
     const mine = myPage(db, bala)?.wishlist[0]?.id as number;
     removeMyItem(db, bala, mine, now);
     expect(myPage(db, bala)?.wishlist).toEqual([]);

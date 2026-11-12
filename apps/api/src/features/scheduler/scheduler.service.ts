@@ -2,7 +2,7 @@ import type { Db } from "../../db/client";
 import type { Sms, Voice } from "../../integrations";
 import { buildCallContext } from "../calls/calls.service";
 import { renderSantaPrompt } from "../calls/santa-prompt";
-import { markRecipientTold } from "../participants/participants.queries";
+import { markRecipientSeen } from "../participants/participants.queries";
 import {
   cancelRelayCalls,
   deliverRelaySms,
@@ -16,6 +16,7 @@ import {
   isRecipientUpdateCovered,
   newRecipientItems,
   queueRecipientUpdates,
+  recipientSnapshot,
   recipientUpdateSms,
 } from "./recipient-update.service";
 import {
@@ -125,7 +126,12 @@ async function contactParticipant(
   const coveredUpdate = topics.find(
     (t) =>
       t.kind === "recipient_update" &&
-      isRecipientUpdateCovered(db, participantId, t, target.recipientToldAt),
+      isRecipientUpdateCovered(
+        db,
+        participantId,
+        t,
+        target.recipientSeenItemId,
+      ),
   );
   if (coveredUpdate) {
     updateTopic(db, coveredUpdate.id, { status: "done" });
@@ -245,6 +251,7 @@ async function contactParticipant(
         nudgeStepNow(pendingNudge, target, now) !== undefined,
       recipientNews: pendingUpdate !== undefined,
     });
+    const recipientSeenItemId = recipientSnapshot(db, participantId);
     let started: { conversationId: string; callSid: string };
     try {
       started = await deps.voice.startCall({
@@ -263,6 +270,7 @@ async function contactParticipant(
         participantId,
         ...started,
         scheduledContactId: (due[0] as Topic).id,
+        recipientSeenItemId,
         now,
       });
       for (const t of due) {
@@ -279,11 +287,9 @@ async function contactParticipant(
       if (pendingNudge && due.includes(pendingNudge)) {
         advanceNudge(tx, pendingNudge, target, now);
       }
-      // Santa brings up the new items, like a relay: one try, missed or not.
-      if (pendingUpdate) {
-        updateTopic(tx, pendingUpdate.id, { status: "done" });
-        markRecipientTold(tx, participantId, now.toISOString());
-      }
+      // Santa brings up the new items: one try, like a relay. If they miss
+      // it, the items stay new until they talk (post-call) or text.
+      if (pendingUpdate) updateTopic(tx, pendingUpdate.id, { status: "done" });
     });
     return;
   }
@@ -305,7 +311,8 @@ async function contactParticipant(
     }
     db.transaction((tx) => {
       updateTopic(tx, pendingUpdate.id, { status: "done" });
-      markRecipientTold(tx, participantId, now.toISOString());
+      const newest = items.at(-1);
+      if (newest) markRecipientSeen(tx, participantId, newest.id);
     });
   }
 

@@ -69,7 +69,6 @@ export function addMyItem(
   db: Db,
   participantId: number,
   input: { description: string; url: string | null },
-  now: Date,
 ): { ok: true } | { ok: false; message: string } {
   const url = input.url?.trim() || null;
   const description =
@@ -77,7 +76,7 @@ export function addMyItem(
   if (!description) {
     return { ok: false, message: "Describe the gift, or paste a link." };
   }
-  addWishlistItems(db, participantId, [{ description, url }], now);
+  addWishlistItems(db, participantId, [{ description, url }]);
   return { ok: true };
 }
 

@@ -65,10 +65,11 @@ export const participants = sqliteTable(
     /** When they said they'd rather be surprised than make a wishlist (decision 0026). */
     surpriseMeAt: text(),
     /**
-     * When Santa last told them about their recipient's wishlist: a talk, a
-     * text, or a call placed. Items added later are new (decision 0026).
+     * The newest of their recipient's wishlist items they've heard about, by
+     * ID: from the context of a call they talked on or a text they got. Null
+     * before the welcome; 0 when the list was empty (decision 0026).
      */
-    recipientToldAt: text(),
+    recipientSeenItemId: integer(),
     createdAt: createdAt(),
   },
   (t) => [
