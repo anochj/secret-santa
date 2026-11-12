@@ -49,8 +49,11 @@ All P0 code is built and tested with fakes. What's left is the real-phone rehear
 | Area | Requirement | Status | Notes |
 | --- | --- | --- | --- |
 | Calls | Confirmation SMS after extraction | ⬜ | |
-| Scheduler | Channel router for every topic | ⬜ | |
-| Reminders | Topics: wishlist nudges, recipient updates, deadline reminders, changed details | ⬜ | |
+| Scheduler | Contact rules: call gap, router, texts only after an exhausted welcome, welcome stops at the deadline, a text covers waiting topics | 🟨 | Call gap built. [0026](decisions/0026-proactive-topics-and-contact-rules.md) |
+| Onboarding | Welcome by SMS | ⬜ | |
+| Reminders | Topics: wishlist nudges, recipient updates, deadline heads-up, goodbye call | ⬜ | |
+| Announcements | Organizer text to everyone or one person | ⬜ | |
+| Dashboard | Organizer: "Needs attention" label | ⬜ | |
 | Voice | Per-person pronunciation alias | ⬜ | |
 | Dashboard | Superadmin: replay failed webhooks | ⬜ | Conversation logs ✂️ ([0018](decisions/0018-shared-instance-roles.md)) |
 | Dashboard | Organizer: bulk-paste participants | ⬜ | |

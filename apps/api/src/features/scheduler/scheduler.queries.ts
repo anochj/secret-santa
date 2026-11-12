@@ -1,4 +1,4 @@
-import { and, asc, count, eq, gte, lte } from "drizzle-orm";
+import { and, asc, count, eq, gte, lte, max } from "drizzle-orm";
 import type { Queryable } from "../../db/client";
 import {
   calls,
@@ -128,6 +128,25 @@ export function countOutboundCalls(
         ),
       )
       .get()?.n ?? 0
+  );
+}
+
+/** When Santa last called this participant, if ever. */
+export function findLastOutboundCallAt(
+  db: Queryable,
+  participantId: number,
+): string | undefined {
+  return (
+    db
+      .select({ at: max(calls.createdAt) })
+      .from(calls)
+      .where(
+        and(
+          eq(calls.direction, "outbound"),
+          eq(calls.participantId, participantId),
+        ),
+      )
+      .get()?.at ?? undefined
   );
 }
 
