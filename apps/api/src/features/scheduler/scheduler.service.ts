@@ -237,7 +237,9 @@ async function contactParticipant(
       if (pendingWelcome && welcomeAction?.action === "call") {
         advanceWelcome(tx, pendingWelcome, welcomeIndex, now, quiet, cutoff);
       }
-      if (pendingNudge && callTopics.includes(pendingNudge)) {
+      // The call asks about the wishlist, so a due nudge step is covered
+      // even if it was a text.
+      if (pendingNudge && due.includes(pendingNudge)) {
         advanceNudge(tx, pendingNudge, target, now);
       }
     });

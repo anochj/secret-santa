@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import type { Db } from "../../db/client";
 import {
+  calls,
   type EventStatus,
   events,
   messages,
@@ -262,6 +263,48 @@ describe("what each role sees", () => {
       ["Chitra", []],
     ]);
     expect(JSON.stringify(view)).not.toContain("surprise");
+  });
+
+  test("screened calls still count as not answering", () => {
+    const eventId = pairedEvent();
+    const asha = db
+      .select({ id: participants.id })
+      .from(participants)
+      .innerJoin(people, eq(people.id, participants.personId))
+      .where(eq(people.name, "Asha"))
+      .get()?.id as number;
+    for (const day of [1, 3, 5]) {
+      const call = db
+        .insert(calls)
+        .values({
+          participantId: asha,
+          direction: "outbound",
+          status: "no_answer",
+          createdAt: `2026-12-0${day}T20:00:00.000Z`,
+        })
+        .returning()
+        .get();
+      // The screener's words are stored as the participant's.
+      db.insert(messages)
+        .values({
+          participantId: asha,
+          channel: "call",
+          sender: "participant",
+          body: "Who's calling, please?",
+          callId: call.id,
+          createdAt: `2026-12-0${day}T20:01:00.000Z`,
+        })
+        .run();
+    }
+    const view = eventView(
+      db,
+      eventId,
+      "organizer",
+      new Date("2026-12-06T12:00:00.000Z"),
+    );
+    expect(
+      view?.participants.find((p) => p.name === "Asha")?.attention,
+    ).toEqual(["Not answering"]);
   });
 
   test("the superadmin also sees wishlists, still without pairs", () => {

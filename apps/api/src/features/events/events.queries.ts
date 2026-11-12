@@ -258,17 +258,31 @@ export function listParticipantProgress(
       .orderBy(desc(calls.createdAt))
       .limit(4)
       .all();
+    // Their texts and calls where they spoke. A screener's or voicemail's
+    // words are stored as theirs, so call turns don't count by themselves.
+    const lastText = db
+      .select({ at: max(messages.createdAt) })
+      .from(messages)
+      .where(
+        and(
+          eq(messages.participantId, row.id),
+          eq(messages.sender, "participant"),
+          eq(messages.channel, "sms"),
+        ),
+      )
+      .get()?.at;
+    const lastTalk = db
+      .select({ at: max(calls.createdAt) })
+      .from(calls)
+      .where(
+        and(eq(calls.participantId, row.id), eq(calls.status, "completed")),
+      )
+      .get()?.at;
     const lastHeardAt =
-      db
-        .select({ at: max(messages.createdAt) })
-        .from(messages)
-        .where(
-          and(
-            eq(messages.participantId, row.id),
-            eq(messages.sender, "participant"),
-          ),
-        )
-        .get()?.at ?? null;
+      [lastText, lastTalk]
+        .filter((at): at is string => typeof at === "string")
+        .sort()
+        .at(-1) ?? null;
     const problem = db
       .select({ error: scheduledContacts.lastError })
       .from(scheduledContacts)
