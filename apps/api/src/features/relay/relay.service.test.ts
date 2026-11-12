@@ -331,6 +331,40 @@ describe("relay calls", () => {
     ).toHaveLength(0);
   });
 
+  test("after an exhausted welcome, relays reach them by text only", async () => {
+    const { bala, chitra } = loop("active", "call");
+    db.insert(scheduledContacts)
+      .values({
+        participantId: chitra.id,
+        kind: "welcome",
+        dedupeKey: `welcome:participant:${chitra.id}`,
+        dueAt: afternoon.toISOString(),
+        status: "exhausted",
+        attempts: 8,
+      })
+      .run();
+    await sendRelay(
+      db,
+      fakes.sms,
+      { from: bala.id, to: "my_giftee", body: "Shoe size?", urgency: "high" },
+      afternoon,
+    );
+    await runSchedulerTick(
+      db,
+      {
+        voice: fakes.voice,
+        sms: fakes.sms,
+        limits: { perPersonPerDay: 5, perDay: 300 },
+      },
+      afternoon,
+    );
+
+    expect(fakes.voice.calls).toHaveLength(0);
+    expect(fakes.sms.sent.map((s) => s.to)).toEqual([chitra.phone]);
+    const call = topicsOf(chitra.id).find((t) => t.dedupeKey.endsWith(":call"));
+    expect(call?.status).toBe("canceled");
+  });
+
   test("after a call, only relays queued before it started count as heard", async () => {
     const { bala, chitra } = loop("active", "call");
     const minute = 60_000;

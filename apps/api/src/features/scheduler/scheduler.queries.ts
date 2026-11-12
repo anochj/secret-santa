@@ -131,6 +131,25 @@ export function countOutboundCalls(
   );
 }
 
+/** True once a participant's welcome ran out of attempts (decision 0020). */
+export function isWelcomeExhausted(
+  db: Queryable,
+  participantId: number,
+): boolean {
+  const row = db
+    .select({ id: scheduledContacts.id })
+    .from(scheduledContacts)
+    .where(
+      and(
+        eq(scheduledContacts.participantId, participantId),
+        eq(scheduledContacts.kind, "welcome"),
+        eq(scheduledContacts.status, "exhausted"),
+      ),
+    )
+    .get();
+  return row !== undefined;
+}
+
 /** When Santa last called this participant, if ever. */
 export function findLastOutboundCallAt(
   db: Queryable,

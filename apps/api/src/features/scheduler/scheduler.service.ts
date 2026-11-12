@@ -13,6 +13,7 @@ import {
   countOutboundCalls,
   findContactTarget,
   findLastOutboundCallAt,
+  isWelcomeExhausted,
   insertOutboundCall,
   listDueParticipantIds,
   listPendingTopics,
@@ -104,6 +105,17 @@ async function contactParticipant(
       relayChannel(t) === "call" ||
       (t === pendingWelcome && welcomeAction?.action === "call"),
   );
+
+  // Someone Santa never reached for the welcome gets texts only; the
+  // organizer reaches out instead (decision 0026). Relays were texted already.
+  if (!target.onboardedAt && isWelcomeExhausted(db, participantId)) {
+    for (const t of callTopics) {
+      if (relayChannel(t) === "call") {
+        updateTopic(db, t.id, { status: "canceled" });
+      }
+    }
+    callTopics = callTopics.filter((t) => relayChannel(t) !== "call");
+  }
 
   // Santa leaves two days between calls it decides on (decision 0026).
   // Callbacks, welcome retries and urgent relays don't wait.

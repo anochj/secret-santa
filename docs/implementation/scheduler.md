@@ -16,6 +16,7 @@ Start, welcome calls, missed-welcome texts and callbacks, as of 2026-11-10. Deci
 1. Archived event: cancel their topics.
 2. Onboarded: their welcome is done.
 3. Inside quiet hours: push the due topics to when quiet hours end. Nothing overrides this, callbacks included.
+   Then relay texts go out. If their welcome is exhausted and they still aren't onboarded, relay call topics are canceled: texts only, and the organizer reaches out ([decision 0026](../decisions/0026-proactive-topics-and-contact-rules.md)). Callbacks still call.
 4. A due callback, relay call, or welcome whose step is a call, means a call: check the call gap and the caps, start it with `buildCallContext` (and `language: "ta"` for Tamil speakers), record the outbound `calls` row, mark callbacks done, and advance the welcome. One call covers everything, so a callback also counts as a welcome attempt.
 5. A welcome whose step is an SMS sends it and advances.
 
