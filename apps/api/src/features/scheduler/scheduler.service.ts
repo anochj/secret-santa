@@ -13,6 +13,7 @@ import { listWishlist } from "../wishlist/wishlist.queries";
 import { routeChannel } from "./channel";
 import { isQuiet, nextAllowed, type QuietHours } from "./quiet-hours";
 import {
+  finishRecipientUpdate,
   isRecipientUpdateCovered,
   newRecipientItems,
   queueRecipientUpdates,
@@ -289,30 +290,27 @@ async function contactParticipant(
       }
       // Santa brings up the new items: one try, like a relay. If they miss
       // it, the items stay new until they talk (post-call) or text.
-      if (pendingUpdate) updateTopic(tx, pendingUpdate.id, { status: "done" });
+      if (pendingUpdate) {
+        finishRecipientUpdate(tx, pendingUpdate, recipientSeenItemId ?? 0);
+      }
     });
     return;
   }
 
   if (pendingUpdate && updateChannel === "sms") {
     const items = newRecipientItems(db, participantId);
+    const text = recipientUpdateSms(items);
     try {
-      await sendText(
-        deps.sms,
-        db,
-        participantId,
-        target.phone,
-        recipientUpdateSms(items.map((i) => i.description)),
-        now,
-      );
+      await sendText(deps.sms, db, participantId, target.phone, text.body, now);
     } catch (error) {
       failed(db, [pendingUpdate], error, now);
       return;
     }
     db.transaction((tx) => {
-      updateTopic(tx, pendingUpdate.id, { status: "done" });
-      const newest = items.at(-1);
-      if (newest) markRecipientSeen(tx, participantId, newest.id);
+      // The whole batch had its one try; only the named items were heard.
+      finishRecipientUpdate(tx, pendingUpdate, items.at(-1)?.id ?? 0);
+      const lastNamed = text.named.at(-1);
+      if (lastNamed) markRecipientSeen(tx, participantId, lastNamed.id);
     });
   }
 

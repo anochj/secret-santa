@@ -80,6 +80,7 @@ export function updateTopic(
     attempts?: number;
     lastAttemptAt?: string;
     lastError?: string | null;
+    payload?: unknown;
   },
 ): void {
   db.update(scheduledContacts)
@@ -249,4 +250,22 @@ export function listWelcomedInActiveEvents(db: Queryable): number[] {
     )
     .all()
     .map((r) => r.id);
+}
+
+/** Every topic of one kind for a participant, whatever its status. */
+export function listTopicsOfKind(
+  db: Queryable,
+  participantId: number,
+  kind: TopicKind,
+): Topic[] {
+  return db
+    .select()
+    .from(scheduledContacts)
+    .where(
+      and(
+        eq(scheduledContacts.participantId, participantId),
+        eq(scheduledContacts.kind, kind),
+      ),
+    )
+    .all();
 }

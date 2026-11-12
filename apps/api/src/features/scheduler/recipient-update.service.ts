@@ -9,16 +9,23 @@ import {
 } from "../wishlist/wishlist.queries";
 import {
   insertTopic,
-  listPendingTopics,
+  listTopicsOfKind,
   listWelcomedInActiveEvents,
   type Topic,
+  updateTopic,
 } from "./scheduler.queries";
 
 /** A burst of additions becomes one contact (decision 0026). */
 export const RECIPIENT_UPDATE_WAIT_MS = 2 * 60 * 60 * 1000;
 
-/** The newest item an update covers. */
+/**
+ * The newest item an update covers: queued for, then what its call or text
+ * reached for. Items up to it aren't brought up again by a new update.
+ */
 const updatePayload = z.object({ throughItemId: z.number() });
+
+/** How many new items the update text names. */
+const SMS_ITEMS = 3;
 
 /**
  * Where their recipient's list stands, by item ID, for recording what a
@@ -56,17 +63,16 @@ export function newRecipientItems(
  * Run each scheduler tick: queues one update for each giver whose recipient
  * added items they haven't heard about, due two hours on so a burst of
  * additions is one contact. Pull-based, so adding an item never asks who has
- * that person. Keyed by the newest item, so a missed call isn't retried but
- * a later addition brings a new update.
+ * that person. One try per batch: only items newer than every earlier
+ * update's reach queue another, so a missed call isn't retried.
  */
 export function queueRecipientUpdates(db: Queryable, now: Date): void {
   for (const giverId of listWelcomedInActiveEvents(db)) {
-    const pending = listPendingTopics(db, giverId).some(
-      (t) => t.kind === "recipient_update",
-    );
-    if (pending) continue;
+    const earlier = listTopicsOfKind(db, giverId, "recipient_update");
+    if (earlier.some((t) => t.status === "pending")) continue;
+    const reached = Math.max(0, ...earlier.map(throughItemId));
     const newest = newRecipientItems(db, giverId).at(-1);
-    if (!newest) continue;
+    if (!newest || newest.id <= reached) continue;
     insertTopic(db, {
       participantId: giverId,
       kind: "recipient_update",
@@ -89,20 +95,46 @@ export function isRecipientUpdateCovered(
   update: Topic,
   recipientSeenItemId: number | null,
 ): boolean {
-  const through = updatePayload.safeParse(update.payload).data?.throughItemId;
   if (
-    through !== undefined &&
     recipientSeenItemId !== null &&
-    recipientSeenItemId >= through
+    recipientSeenItemId >= throughItemId(update)
   ) {
     return true;
   }
   return newRecipientItems(db, giverId).length === 0;
 }
 
-/** The update by text. Says "your giftee", never a name (decision 0014). */
-export function recipientUpdateSms(items: string[]): string {
-  const shown = items.slice(0, 3).join("; ");
-  const more = items.length > 3 ? `, and ${items.length - 3} more` : "";
-  return `Santa here! Your giftee added to their wishlist: ${shown}${more}. Text me if you'd like to ask them anything.`;
+/** Closes an update that a call or text just went out for, up to `through`. */
+export function finishRecipientUpdate(
+  db: Queryable,
+  update: Topic,
+  through: number,
+): void {
+  updateTopic(db, update.id, {
+    status: "done",
+    payload: { throughItemId: Math.max(throughItemId(update), through) },
+  });
+}
+
+function throughItemId(update: Topic): number {
+  return updatePayload.safeParse(update.payload).data?.throughItemId ?? 0;
+}
+
+/**
+ * The update by text, naming the first few new items. Says "your giftee",
+ * never a name (decision 0014). `named` are the items it names, which are
+ * the only ones it tells them about; the rest stay new.
+ */
+export function recipientUpdateSms(items: WishlistItem[]): {
+  body: string;
+  named: WishlistItem[];
+} {
+  const named = items.slice(0, SMS_ITEMS);
+  const shown = named.map((i) => i.description).join("; ");
+  const rest = items.length - named.length;
+  const more = rest > 0 ? `, and ${rest} more (ask me about them)` : "";
+  return {
+    body: `Santa here! Your giftee added to their wishlist: ${shown}${more}. Text me if you'd like to ask them anything.`,
+    named,
+  };
 }
