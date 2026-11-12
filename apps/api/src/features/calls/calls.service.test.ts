@@ -331,6 +331,15 @@ describe("receivePostCall", () => {
       now,
     );
     expect(onboarded()).toBe(now.toISOString());
+    // Bala's list is empty, so a wishlist nudge is queued (decision 0026).
+    const nudges = db
+      .select()
+      .from(scheduledContacts)
+      .all()
+      .filter((t) => t.kind === "wishlist_nudge");
+    expect(nudges.map((t) => [t.participantId, t.status])).toEqual([
+      [paired.bala.id, "pending"],
+    ]);
   });
 
   test("a callback request queues a callback topic; a past one is ignored", async () => {

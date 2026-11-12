@@ -22,6 +22,7 @@ import {
   sendRelay,
 } from "../relay/relay.service";
 import { insertTopic } from "../scheduler/scheduler.queries";
+import { queueWishlistNudge } from "../scheduler/wishlist-nudge.service";
 import {
   markWebhookFailed,
   markWebhookProcessed,
@@ -311,6 +312,8 @@ export async function processPostCall(
         dueAt: plan.callbackAt,
       });
     }
+    if (plan.preferences.onboardedAt)
+      queueWishlistNudge(tx, call.participantId);
     // Santa read out the relays that were in this call's context: the ones
     // queued by the time the call started, not any that arrived during it.
     if (turns.length > 0 && call.startedAt) {

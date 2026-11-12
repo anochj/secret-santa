@@ -8,6 +8,7 @@ import {
   updatePreferences,
 } from "../participants/participants.queries";
 import { sendRelay } from "../relay/relay.service";
+import { queueWishlistNudge } from "../scheduler/wishlist-nudge.service";
 import {
   addWishlistItems,
   listWishlist,
@@ -189,6 +190,7 @@ export function recordSmsWelcome(
 ): void {
   if (welcomeBlocker(db, participantId) !== null) return;
   updatePreferences(db, participantId, { onboardedAt: now.toISOString() });
+  queueWishlistNudge(db, participantId);
 }
 
 function wishlistText(db: Db, participantId: number): string {

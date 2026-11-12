@@ -5,10 +5,12 @@ import {
   calls,
   type EventStatus,
   events,
+  messages,
   pairings,
   participants,
   people,
   scheduledContacts,
+  wishlistItems,
 } from "../../db/schema";
 import {
   createFakeIntegrations,
@@ -22,8 +24,11 @@ import {
   type CallLimits,
   FINAL_WELCOME_SMS,
   runSchedulerTick,
+  WISHLIST_FOLLOW_UP_SMS,
+  WISHLIST_NUDGE_SMS,
 } from "./scheduler.service";
 import { fromToronto } from "./toronto-time";
+import { queueWishlistNudge } from "./wishlist-nudge.service";
 
 let db: Db;
 let fakes: FakeIntegrations;
@@ -402,5 +407,144 @@ describe("runSchedulerTick", () => {
     await tick(afternoon);
     expect(fakes.voice.calls).toHaveLength(0);
     expect(topic(asha.id)?.status).toBe("canceled");
+  });
+});
+
+describe("wishlist nudges", () => {
+  const DAY = 24 * 3_600_000;
+  /** Bala, welcomed this afternoon, four weeks before the gift deadline. */
+  function welcomedBala(pref: "call" | "sms" | null = "call") {
+    const { asha, bala } = pairedEvent("active");
+    db.update(events)
+      .set({
+        giftDeadline: new Date(afternoon.getTime() + 28 * DAY).toISOString(),
+      })
+      .run();
+    db.update(participants)
+      .set({ onboardedAt: afternoon.toISOString(), contactPreference: pref })
+      .where(eq(participants.id, bala.id))
+      .run();
+    queueWishlistNudge(db, bala.id);
+    return { asha, bala };
+  }
+  function nudge(participantId: number) {
+    return db
+      .select()
+      .from(scheduledContacts)
+      .where(eq(scheduledContacts.participantId, participantId))
+      .all()
+      .find((t) => t.kind === "wishlist_nudge");
+  }
+  /** Ticks at each due time until the nudge is over; what Santa did. */
+  async function runNudge(participantId: number, before?: (n: number) => void) {
+    const done: string[] = [];
+    for (let n = 0; n < 10; n++) {
+      const row = nudge(participantId);
+      if (row?.status !== "pending") break;
+      before?.(n);
+      const callsBefore = fakes.voice.calls.length;
+      const smsBefore = fakes.sms.sent.length;
+      await tick(new Date(row.dueAt));
+      if (fakes.voice.calls.length > callsBefore) done.push("call");
+      if (fakes.sms.sent.length > smsBefore) done.push("sms");
+    }
+    return done;
+  }
+
+  test("an empty list gets a text, then calls, then the nudge is exhausted", async () => {
+    const { bala } = welcomedBala();
+    expect(await runNudge(bala.id)).toEqual(["sms", "call", "call", "call"]);
+    expect(fakes.sms.sent.map((m) => m.body)).toEqual([WISHLIST_NUDGE_SMS]);
+    expect(fakes.voice.calls[0]?.dynamicVariables.call_reasons).toContain(
+      "wishlist is still empty",
+    );
+    expect(nudge(bala.id)?.status).toBe("exhausted");
+  });
+
+  test("adding an item stops it", async () => {
+    const { bala } = welcomedBala();
+    const done = await runNudge(bala.id, (n) => {
+      if (n === 1) {
+        db.insert(wishlistItems)
+          .values({ participantId: bala.id, description: "Socks" })
+          .run();
+      }
+    });
+    expect(done).toEqual(["sms"]);
+    expect(nudge(bala.id)?.status).toBe("done");
+  });
+
+  test("answering one of Santa's calls stops it, even with no items", async () => {
+    const { bala } = welcomedBala();
+    const done = await runNudge(bala.id, (n) => {
+      const call = db.select().from(calls).get();
+      if (n === 2 && call) {
+        db.insert(messages)
+          .values({
+            participantId: bala.id,
+            channel: "call",
+            sender: "participant",
+            body: "I'll think about it",
+            callId: call.id,
+          })
+          .run();
+      }
+    });
+    expect(done).toEqual(["sms", "call"]);
+    expect(nudge(bala.id)?.status).toBe("done");
+  });
+
+  test("saying they'd rather be surprised stops it", async () => {
+    const { bala } = welcomedBala();
+    db.update(participants)
+      .set({ surpriseMeAt: afternoon.toISOString() })
+      .where(eq(participants.id, bala.id))
+      .run();
+    expect(await runNudge(bala.id)).toEqual([]);
+    expect(nudge(bala.id)?.status).toBe("done");
+  });
+
+  test("a text-only person gets one follow-up text instead of calls", async () => {
+    const { bala } = welcomedBala("sms");
+    expect(await runNudge(bala.id)).toEqual(["sms", "sms"]);
+    expect(fakes.sms.sent.map((m) => m.body)).toEqual([
+      WISHLIST_NUDGE_SMS,
+      WISHLIST_FOLLOW_UP_SMS,
+    ]);
+    expect(nudge(bala.id)?.status).toBe("exhausted");
+  });
+
+  test("any call while it's pending brings up the wishlist", async () => {
+    const { bala } = welcomedBala();
+    insertTopic(db, {
+      participantId: bala.id,
+      kind: "callback",
+      dedupeKey: "callback:b",
+      dueAt: new Date(afternoon.getTime() + DAY),
+    });
+    await tick(new Date(afternoon.getTime() + DAY));
+    expect(fakes.voice.calls[0]?.dynamicVariables.call_reasons).toContain(
+      "wishlist is still empty",
+    );
+    // The text isn't due yet, so the nudge keeps its place.
+    expect(nudge(bala.id)?.attempts).toBe(0);
+  });
+
+  test("nothing is queued for someone with items or no time left", () => {
+    const { asha, bala } = pairedEvent("active");
+    db.update(participants).set({ onboardedAt: afternoon.toISOString() }).run();
+    db.insert(wishlistItems)
+      .values({ participantId: asha.id, description: "Mug" })
+      .run();
+    queueWishlistNudge(db, asha.id);
+    expect(nudge(asha.id)).toBeUndefined();
+
+    db.update(events)
+      .set({
+        giftDeadline: new Date(afternoon.getTime() + 4 * DAY).toISOString(),
+      })
+      .run();
+    queueWishlistNudge(db, bala.id);
+    expect(nudge(bala.id)).toBeUndefined();
   });
 });

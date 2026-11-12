@@ -51,7 +51,7 @@ All P0 code is built and tested with fakes. What's left is the real-phone rehear
 | Calls | Confirmation SMS after extraction | ⬜ | |
 | Scheduler | Contact rules: call gap, router, texts only after an exhausted welcome, welcome stops at the deadline, a text covers waiting topics | 🟨 | Built for today's topics: call gap, texts-only after an exhausted welcome, welcome stops at the deadline, a text covers waiting relay calls. The router and "one contact covers all pending" come with the first new topic. [0026](decisions/0026-proactive-topics-and-contact-rules.md) |
 | Onboarding | Welcome by SMS | 🟨 | Built and tested with fakes ([sms.md](implementation/sms.md)); not tried on a real phone |
-| Reminders | Topics: wishlist nudges, recipient updates, deadline heads-up, goodbye call | ⬜ | |
+| Reminders | Topics: wishlist nudges, recipient updates, deadline heads-up, goodbye call | 🟨 | Wishlist nudges built ([scheduler.md](implementation/scheduler.md)) |
 | Announcements | Organizer text to everyone or one person | ⬜ | |
 | Dashboard | Organizer: "Needs attention" label | ⬜ | |
 | Voice | Per-person pronunciation alias | ⬜ | |

@@ -8,11 +8,14 @@ import {
   relayPayload,
 } from "../relay/relay.service";
 import { insertSms } from "../sms/sms.queries";
+import { listWishlist } from "../wishlist/wishlist.queries";
+import { routeChannel } from "./channel";
 import { isQuiet, nextAllowed, type QuietHours } from "./quiet-hours";
 import {
   countOutboundCalls,
   findContactTarget,
   findLastOutboundCallAt,
+  hasAnsweredOutboundCallSince,
   insertOutboundCall,
   isWelcomeExhausted,
   listDueParticipantIds,
@@ -21,6 +24,16 @@ import {
   updateTopic,
 } from "./scheduler.queries";
 import { nextWelcomeStep, welcomeStep, welcomeStepNow } from "./welcome-plan";
+import {
+  type ContactTarget,
+  nudgeDeadline,
+  quietOf,
+} from "./wishlist-nudge.service";
+import {
+  type NudgeStep,
+  wishlistNudgeCutoff,
+  wishlistNudgeStep,
+} from "./wishlist-nudge-plan";
 
 export type CallLimits = { perPersonPerDay: number; perDay: number };
 
@@ -39,6 +52,11 @@ const CALL_GAP_MS = 2 * DAY_MS;
 export function missedWelcomeSms(eventName: string): string {
   return `Ho ho ho! Santa tried calling you about ${eventName}. Call me back on this number whenever you're free! Save it as Santa in your contacts so my calls get through.`;
 }
+/** Wishlist nudges by text (decision 0026). Never a name. */
+export const WISHLIST_NUDGE_SMS =
+  "Ho ho ho! Your Secret Santa would love a few gift ideas. Text me one or two whenever you get a chance, or tell me if you'd rather be surprised.";
+export const WISHLIST_FOLLOW_UP_SMS =
+  'Santa here! Your wishlist is still empty. Text me an idea or two for your Secret Santa, or "surprise me" if you\'d rather not make a list.';
 export const FINAL_WELCOME_SMS =
   "Ho ho ho! I couldn't catch you by phone. Call me any time, or text me \"who do I have?\" to find out who you're buying for.";
 
@@ -78,6 +96,19 @@ async function contactParticipant(
     updateTopic(db, welcome.id, { status: "done" });
     topics = topics.filter((t) => t !== welcome);
   }
+  // A wishlist nudge is answered by an item, "surprise me", or a call of
+  // Santa's they picked up after it was queued (decision 0026).
+  const answeredNudge = topics.find(
+    (t) =>
+      t.kind === "wishlist_nudge" &&
+      (target.surpriseMeAt !== null ||
+        listWishlist(db, participantId).length > 0 ||
+        hasAnsweredOutboundCallSince(db, participantId, t.createdAt)),
+  );
+  if (answeredNudge) {
+    updateTopic(db, answeredNudge.id, { status: "done" });
+    topics = topics.filter((t) => t !== answeredNudge);
+  }
   const due = topics.filter((t) => t.dueAt <= now.toISOString());
   if (due.length === 0) return;
 
@@ -103,11 +134,30 @@ async function contactParticipant(
     ? welcomeStepNow(pendingWelcome.attempts, now, cutoff)
     : 0;
   const welcomeAction = pendingWelcome ? welcomeStep(welcomeIndex) : undefined;
+  let pendingNudge = topics.find((t) => t.kind === "wishlist_nudge");
+  let nudgeStep: NudgeStep | undefined;
+  if (pendingNudge && due.includes(pendingNudge)) {
+    nudgeStep = nudgeStepNow(pendingNudge, target, now);
+    if (!nudgeStep) {
+      updateTopic(db, pendingNudge.id, { status: "exhausted" });
+      pendingNudge = undefined;
+    }
+  }
+  const nudgeChannel =
+    pendingNudge && nudgeStep?.channel === "call"
+      ? routeChannel({
+          preference: target.contactPreference,
+          priority: pendingNudge.urgency,
+          textsOnly: false,
+        })
+      : nudgeStep?.channel;
+
   let callTopics = due.filter(
     (t) =>
       t.kind === "callback" ||
       relayChannel(t) === "call" ||
-      (t === pendingWelcome && welcomeAction?.action === "call"),
+      (t === pendingWelcome && welcomeAction?.action === "call") ||
+      (t === pendingNudge && nudgeChannel === "call"),
   );
 
   // Someone Santa never reached for the welcome gets texts only; the
@@ -151,6 +201,8 @@ async function contactParticipant(
     const variables = buildCallContext(db, participantId, {
       direction: "outbound",
       callbackRequested: due.some((t) => t.kind === "callback"),
+      // One call covers every pending topic, due or not.
+      wishlistNudge: pendingNudge !== undefined,
     });
     let started: { conversationId: string; callSid: string };
     try {
@@ -181,8 +233,31 @@ async function contactParticipant(
       if (pendingWelcome && welcomeAction?.action === "call") {
         advanceWelcome(tx, pendingWelcome, welcomeIndex, now, quiet, cutoff);
       }
+      if (pendingNudge && callTopics.includes(pendingNudge)) {
+        advanceNudge(tx, pendingNudge, target, now);
+      }
     });
     return;
+  }
+
+  if (pendingNudge && nudgeStep && nudgeChannel === "sms") {
+    // Texts aren't missed like calls, so a text-only person gets one
+    // follow-up in place of the call retries.
+    if (nudgeStep.channel === "call" && pendingNudge.attempts >= 2) {
+      updateTopic(db, pendingNudge.id, { status: "exhausted" });
+    } else {
+      const body =
+        pendingNudge.attempts === 0
+          ? WISHLIST_NUDGE_SMS
+          : WISHLIST_FOLLOW_UP_SMS;
+      try {
+        await sendText(deps.sms, db, participantId, target.phone, body, now);
+      } catch (error) {
+        failed(db, [pendingNudge], error, now);
+        return;
+      }
+      advanceNudge(db, pendingNudge, target, now);
+    }
   }
 
   if (
@@ -195,8 +270,7 @@ async function contactParticipant(
         ? missedWelcomeSms(target.eventName)
         : FINAL_WELCOME_SMS;
     try {
-      const { sid } = await deps.sms.send({ to: target.phone, body });
-      insertSms(db, { participantId, sender: "santa", body, smsSid: sid, now });
+      await sendText(deps.sms, db, participantId, target.phone, body, now);
     } catch (error) {
       failed(db, [pendingWelcome], error, now);
       return;
@@ -204,6 +278,64 @@ async function contactParticipant(
     advanceWelcome(db, pendingWelcome, welcomeIndex, now, quiet, cutoff);
   }
   return;
+}
+
+/** Texts the participant and logs it as Santa's. Throws if the send fails. */
+async function sendText(
+  sms: Sms,
+  db: Db,
+  participantId: number,
+  to: string,
+  body: string,
+  now: Date,
+): Promise<void> {
+  const { sid } = await sms.send({ to, body });
+  insertSms(db, { participantId, sender: "santa", body, smsSid: sid, now });
+}
+
+/** The nudge step to take now; undefined once the plan or the time is up. */
+function nudgeStepNow(
+  nudge: Topic,
+  target: ContactTarget,
+  now: Date,
+): NudgeStep | undefined {
+  if (!target.onboardedAt) return undefined;
+  const onboardedAt = new Date(target.onboardedAt);
+  const deadline = nudgeDeadline(target);
+  // A step held past the cutoff by the call gap, caps or retries is dropped.
+  if (now > wishlistNudgeCutoff(onboardedAt, deadline)) return undefined;
+  return wishlistNudgeStep(
+    nudge.attempts,
+    onboardedAt,
+    deadline,
+    quietOf(target),
+  );
+}
+
+/** Moves a nudge to its next step, or marks it exhausted after the last. */
+function advanceNudge(
+  db: Parameters<typeof updateTopic>[0],
+  nudge: Topic,
+  target: ContactTarget,
+  now: Date,
+): void {
+  const attempts = nudge.attempts + 1;
+  const next = target.onboardedAt
+    ? wishlistNudgeStep(
+        attempts,
+        new Date(target.onboardedAt),
+        nudgeDeadline(target),
+        quietOf(target),
+      )
+    : undefined;
+  updateTopic(db, nudge.id, {
+    attempts,
+    lastAttemptAt: now.toISOString(),
+    lastError: null,
+    ...(next
+      ? { dueAt: next.dueAt.toISOString() }
+      : { status: "exhausted" as const }),
+  });
 }
 
 /** Moves a welcome to its next step, or marks it exhausted after the last. */

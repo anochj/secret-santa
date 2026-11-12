@@ -3,6 +3,7 @@ import type { Queryable } from "../../db/client";
 import {
   calls,
   events,
+  messages,
   participants,
   people,
   scheduledContacts,
@@ -101,6 +102,7 @@ export function findContactTarget(db: Queryable, participantId: number) {
       quietHoursStart: participants.quietHoursStart,
       quietHoursEnd: participants.quietHoursEnd,
       onboardedAt: participants.onboardedAt,
+      surpriseMeAt: participants.surpriseMeAt,
       contactPreference: participants.contactPreference,
     })
     .from(participants)
@@ -146,6 +148,32 @@ export function isWelcomeExhausted(
         eq(scheduledContacts.participantId, participantId),
         eq(scheduledContacts.kind, "welcome"),
         eq(scheduledContacts.status, "exhausted"),
+      ),
+    )
+    .get();
+  return row !== undefined;
+}
+
+/**
+ * True if they spoke on one of Santa's calls started at or after `since`.
+ * Missed calls and voicemail leave no participant turns.
+ */
+export function hasAnsweredOutboundCallSince(
+  db: Queryable,
+  participantId: number,
+  since: string,
+): boolean {
+  const row = db
+    .select({ id: messages.id })
+    .from(messages)
+    .innerJoin(calls, eq(calls.id, messages.callId))
+    .where(
+      and(
+        eq(messages.participantId, participantId),
+        eq(messages.channel, "call"),
+        eq(messages.sender, "participant"),
+        eq(calls.direction, "outbound"),
+        gte(calls.createdAt, since),
       ),
     )
     .get();

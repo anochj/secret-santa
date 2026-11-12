@@ -48,7 +48,12 @@ export function unknownCallerVariables(): CallVariables {
 /** Who placed the call, and for Santa's own calls, whether they asked for it. */
 export type CallSituation =
   | { direction: "inbound" }
-  | { direction: "outbound"; callbackRequested: boolean };
+  | {
+      direction: "outbound";
+      callbackRequested: boolean;
+      /** Their wishlist is empty and a nudge is pending (decision 0026). */
+      wishlistNudge?: boolean;
+    };
 
 export type CallContextInput = {
   profile: ParticipantProfile;
@@ -76,6 +81,7 @@ export function buildCallVariables(input: CallContextInput): CallVariables {
         ? callReasons({
             needsWelcome,
             callbackRequested: call.callbackRequested,
+            wishlistNudge: call.wishlistNudge ?? false,
             hasRelays: input.relayNews.length > 0,
           })
         : "",
@@ -122,6 +128,7 @@ export function buildCallVariables(input: CallContextInput): CallVariables {
 function callReasons(input: {
   needsWelcome: boolean;
   callbackRequested: boolean;
+  wishlistNudge: boolean;
   hasRelays: boolean;
 }): string {
   const reasons = [
@@ -130,6 +137,8 @@ function callReasons(input: {
     input.callbackRequested &&
       "- They asked Santa to call back around now. What you remember may say why.",
     input.hasRelays && "- You have a message to pass on.",
+    input.wishlistNudge &&
+      "- Their wishlist is still empty. Ask for an idea or two for their Secret Santa, or whether they'd rather be surprised. Ask once, gently.",
   ].filter((reason) => reason !== false);
   return reasons.length > 0 ? reasons.join("\n") : "- To check in.";
 }
