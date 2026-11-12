@@ -20,6 +20,8 @@ export const topicKinds = [
   "wishlist_nudge",
   "recipient_update",
   "announcement",
+  "deadline_headsup",
+  "goodbye",
 ] as const;
 export type TopicKind = (typeof topicKinds)[number];
 

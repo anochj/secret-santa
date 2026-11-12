@@ -9,9 +9,11 @@ import {
   deliverRelaySms,
   relayPayload,
 } from "../relay/relay.service";
-import { insertSms } from "../sms/sms.queries";
+import { countIncomingSms, insertSms } from "../sms/sms.queries";
 import { listWishlist } from "../wishlist/wishlist.queries";
 import { routeChannel } from "./channel";
+import { goodbyeTimes, HEADS_UP_CALL_LATEST_MS } from "./countdown";
+import { goodbyeSms, headsUpSms, queueCountdown } from "./countdown.service";
 import { isQuiet, nextAllowed, type QuietHours } from "./quiet-hours";
 import {
   finishRecipientUpdate,
@@ -58,6 +60,9 @@ const CAP_DELAY_MS = 60 * 60 * 1000;
 const NUDGE_SETTLE_MS = DAY_MS;
 /** The least time between two calls Santa decides on (decision 0026). */
 const CALL_GAP_MS = 2 * DAY_MS;
+const HOUR_MS = 60 * 60 * 1000;
+/** How long a heads-up call waits for its outcome before the text. */
+const HEADS_UP_SETTLE_MS = 3 * HOUR_MS;
 
 /**
  * Never includes the pairing (decision 0014). Asks to be saved as a contact,
@@ -85,6 +90,7 @@ export async function runSchedulerTick(
   now: Date,
 ): Promise<void> {
   queueRecipientUpdates(db, now);
+  queueCountdown(db, now);
   // Everyone is looked at, even past the instance call cap: their calls wait,
   // but texts (relays, the missed-welcome SMS) still go out.
   for (const participantId of listDueParticipantIds(db, now)) {
@@ -139,6 +145,32 @@ async function contactParticipant(
     updateTopic(db, coveredUpdate.id, { status: "done" });
     topics = topics.filter((t) => t !== coveredUpdate);
   }
+  // The heads-up is covered by any talk or text since it was queued; the
+  // goodbye, by talking on a call since its own call (decision 0026).
+  const giftDeadline = target.giftDeadline
+    ? new Date(target.giftDeadline)
+    : null;
+  const goodbye = target.eventDate
+    ? goodbyeTimes(new Date(target.eventDate))
+    : null;
+  for (const t of topics) {
+    const heard =
+      (t.kind === "deadline_headsup" &&
+        (hasTalkedOnCallSince(db, participantId, t.createdAt) ||
+          countIncomingSms(db, new Date(t.createdAt), participantId) > 0)) ||
+      (t.kind === "goodbye" &&
+        t.lastAttemptAt !== null &&
+        hasTalkedOnCallSince(db, participantId, t.lastAttemptAt));
+    // Too late to matter: past the deadline, or the event has begun.
+    const stale =
+      (t.kind === "deadline_headsup" &&
+        (!giftDeadline || now >= giftDeadline)) ||
+      (t.kind === "goodbye" && (!goodbye || now >= goodbye.endsAt));
+    if (heard || stale) {
+      updateTopic(db, t.id, { status: heard ? "done" : "canceled" });
+    }
+  }
+  topics = listPendingTopics(db, participantId);
   const due = topics.filter((t) => t.dueAt <= now.toISOString());
   if (due.length === 0) return;
 
@@ -195,13 +227,39 @@ async function contactParticipant(
         })
       : undefined;
 
+  // Both use the router at medium: call people get a call (and a text if
+  // they miss it), texters a text. A late heads-up or goodbye is a text.
+  const routed = routeChannel({
+    preference: target.contactPreference,
+    priority: "medium",
+    textsOnly: false,
+  });
+  const pendingHeadsUp = topics.find((t) => t.kind === "deadline_headsup");
+  const headsUpChannel =
+    pendingHeadsUp && due.includes(pendingHeadsUp)
+      ? pendingHeadsUp.attempts === 0 &&
+        giftDeadline !== null &&
+        giftDeadline.getTime() - now.getTime() > HEADS_UP_CALL_LATEST_MS
+        ? routed
+        : "sms"
+      : undefined;
+  const pendingGoodbye = topics.find((t) => t.kind === "goodbye");
+  const goodbyeChannel =
+    pendingGoodbye && due.includes(pendingGoodbye)
+      ? pendingGoodbye.attempts === 0 && goodbye && now < goodbye.missedAt
+        ? routed
+        : "sms"
+      : undefined;
+
   let callTopics = due.filter(
     (t) =>
       t.kind === "callback" ||
       relayChannel(t) === "call" ||
       (t === pendingWelcome && welcomeAction?.action === "call") ||
       (t === pendingNudge && nudgeChannel === "call") ||
-      (t === pendingUpdate && updateChannel === "call"),
+      (t === pendingUpdate && updateChannel === "call") ||
+      (t === pendingHeadsUp && headsUpChannel === "call") ||
+      (t === pendingGoodbye && goodbyeChannel === "call"),
   );
 
   // Someone Santa never reached for the welcome gets texts only; the
@@ -255,6 +313,8 @@ async function contactParticipant(
         pendingNudge !== undefined &&
         nudgeStepNow(pendingNudge, target, now) !== undefined,
       recipientNews: pendingUpdate !== undefined,
+      deadlineHeadsUp: pendingHeadsUp?.attempts === 0,
+      goodbye: pendingGoodbye !== undefined && due.includes(pendingGoodbye),
     });
     const recipientSeenItemId = recipientSnapshot(db, participantId);
     let started: { conversationId: string; callSid: string };
@@ -297,6 +357,27 @@ async function contactParticipant(
       if (pendingUpdate) {
         finishRecipientUpdate(tx, pendingUpdate, recipientSeenItemId ?? 0);
       }
+      // A heads-up or goodbye on this call waits for its outcome, then
+      // texts if they didn't talk.
+      if (pendingHeadsUp && due.includes(pendingHeadsUp)) {
+        updateTopic(tx, pendingHeadsUp.id, {
+          attempts: pendingHeadsUp.attempts + 1,
+          lastAttemptAt: now.toISOString(),
+          lastError: null,
+          dueAt: new Date(now.getTime() + HEADS_UP_SETTLE_MS).toISOString(),
+        });
+      }
+      if (pendingGoodbye && due.includes(pendingGoodbye) && goodbye) {
+        const missedAt = new Date(
+          Math.max(goodbye.missedAt.getTime(), now.getTime() + HOUR_MS),
+        );
+        updateTopic(tx, pendingGoodbye.id, {
+          attempts: pendingGoodbye.attempts + 1,
+          lastAttemptAt: now.toISOString(),
+          lastError: null,
+          dueAt: missedAt.toISOString(),
+        });
+      }
     });
     return;
   }
@@ -316,6 +397,27 @@ async function contactParticipant(
       const lastNamed = text.named.at(-1);
       if (lastNamed) markRecipientSeen(tx, participantId, lastNamed.id);
     });
+  }
+
+  if (pendingHeadsUp && headsUpChannel === "sms" && giftDeadline) {
+    await textOnce(
+      db,
+      deps.sms,
+      pendingHeadsUp,
+      target.phone,
+      headsUpSms(target.eventName, giftDeadline),
+      now,
+    );
+  }
+  if (pendingGoodbye && goodbyeChannel === "sms") {
+    await textOnce(
+      db,
+      deps.sms,
+      pendingGoodbye,
+      target.phone,
+      goodbyeSms(target.eventName, target.location),
+      now,
+    );
   }
 
   if (pendingNudge && nudgeStep && nudgeChannel === "sms") {
@@ -396,6 +498,29 @@ async function deliverAnnouncement(
       lastAttemptAt: now.toISOString(),
       lastError: null,
     });
+  });
+}
+
+/** Texts a topic's one message, then closes it; a failed send retries later. */
+async function textOnce(
+  db: Db,
+  sms: Sms,
+  topic: Topic,
+  to: string,
+  body: string,
+  now: Date,
+): Promise<void> {
+  try {
+    await sendText(sms, db, topic.participantId, to, body, now);
+  } catch (error) {
+    failed(db, [topic], error, now);
+    return;
+  }
+  updateTopic(db, topic.id, {
+    status: "done",
+    attempts: topic.attempts + 1,
+    lastAttemptAt: now.toISOString(),
+    lastError: null,
   });
 }
 
@@ -501,6 +626,7 @@ function skipsCallGap(topic: Topic): boolean {
   return (
     topic.kind === "callback" ||
     topic.kind === "welcome" ||
+    topic.kind === "goodbye" ||
     (relayChannel(topic) === "call" && topic.urgency === "high")
   );
 }

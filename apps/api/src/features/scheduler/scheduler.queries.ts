@@ -99,6 +99,7 @@ export function findContactTarget(db: Queryable, participantId: number) {
       eventStatus: events.status,
       eventDate: events.eventDate,
       giftDeadline: events.giftDeadline,
+      location: events.location,
       quietHoursStart: participants.quietHoursStart,
       quietHoursEnd: participants.quietHoursEnd,
       onboardedAt: participants.onboardedAt,
@@ -268,4 +269,33 @@ export function listTopicsOfKind(
       ),
     )
     .all();
+}
+
+/**
+ * Reopens a canceled topic as new, due at `dueAt`: for a date the organizer
+ * moved away from and then back to. `created_at` restarts at `now`, so only
+ * conversations from here on cover it. Other statuses are left alone.
+ */
+export function reopenCanceledTopic(
+  db: Queryable,
+  dedupeKey: string,
+  dueAt: Date,
+  now: Date,
+): void {
+  db.update(scheduledContacts)
+    .set({
+      status: "pending",
+      dueAt: dueAt.toISOString(),
+      createdAt: now.toISOString(),
+      attempts: 0,
+      lastAttemptAt: null,
+      lastError: null,
+    })
+    .where(
+      and(
+        eq(scheduledContacts.dedupeKey, dedupeKey),
+        eq(scheduledContacts.status, "canceled"),
+      ),
+    )
+    .run();
 }
