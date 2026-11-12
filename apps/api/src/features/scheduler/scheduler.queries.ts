@@ -3,7 +3,6 @@ import type { Queryable } from "../../db/client";
 import {
   calls,
   events,
-  messages,
   participants,
   people,
   scheduledContacts,
@@ -155,24 +154,22 @@ export function isWelcomeExhausted(
 }
 
 /**
- * True if they spoke on one of Santa's calls started at or after `since`.
- * Missed calls and voicemail leave no participant turns.
+ * True if they talked with Santa on a call, either way, started at or after
+ * `since`. Post-call extraction marks a call `completed` only when they
+ * themself spoke, not a screener or voicemail.
  */
-export function hasAnsweredOutboundCallSince(
+export function hasTalkedOnCallSince(
   db: Queryable,
   participantId: number,
   since: string,
 ): boolean {
   const row = db
-    .select({ id: messages.id })
-    .from(messages)
-    .innerJoin(calls, eq(calls.id, messages.callId))
+    .select({ id: calls.id })
+    .from(calls)
     .where(
       and(
-        eq(messages.participantId, participantId),
-        eq(messages.channel, "call"),
-        eq(messages.sender, "participant"),
-        eq(calls.direction, "outbound"),
+        eq(calls.participantId, participantId),
+        eq(calls.status, "completed"),
         gte(calls.createdAt, since),
       ),
     )

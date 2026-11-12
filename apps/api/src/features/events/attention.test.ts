@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { attentionReasons } from "./attention";
 
+const now = new Date("2026-12-06T12:00:00.000Z");
 const base = {
   onboarded: true,
   welcomeStatus: "done" as const,
@@ -9,8 +10,9 @@ const base = {
   surpriseMe: false,
   recentCalls: [],
   lastHeardAt: null,
+  now,
 };
-const missed = (at: string) => ({ at, answered: false });
+const missed = (at: string) => ({ at, status: "no_answer" as const });
 
 describe("attentionReasons", () => {
   test("nothing to flag for someone who's welcomed and has a list", () => {
@@ -65,10 +67,32 @@ describe("attentionReasons", () => {
       attentionReasons({
         ...base,
         recentCalls: [
-          { at: "2026-12-05T20:00:00.000Z", answered: true },
+          { at: "2026-12-05T20:00:00.000Z", status: "completed" },
           ...recentCalls.slice(1),
         ],
       }),
     ).toEqual([]);
+  });
+
+  test("a call still ringing doesn't count until its outcome is in", () => {
+    const earlier = [
+      missed("2026-12-03T20:00:00.000Z"),
+      missed("2026-12-01T20:00:00.000Z"),
+    ];
+    const ringing = {
+      at: "2026-12-06T11:55:00.000Z",
+      status: "initiated" as const,
+    };
+    expect(
+      attentionReasons({ ...base, recentCalls: [ringing, ...earlier] }),
+    ).toEqual([]);
+    // An hour on with no outcome, it didn't connect.
+    expect(
+      attentionReasons({
+        ...base,
+        recentCalls: [ringing, ...earlier],
+        now: new Date("2026-12-06T13:00:00.000Z"),
+      }),
+    ).toEqual(["Not answering"]);
   });
 });

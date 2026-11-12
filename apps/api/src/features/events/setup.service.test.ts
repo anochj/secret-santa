@@ -179,7 +179,9 @@ describe("editing and removing", () => {
         .all()
         .map((p) => p.id),
     ).toEqual([b]);
-    expect(eventView(db, eventId, "organizer")?.exclusions).toEqual([]);
+    expect(eventView(db, eventId, "organizer", new Date())?.exclusions).toEqual(
+      [],
+    );
   });
 
   test("exclusions are stored once, in order, and never with yourself", () => {
@@ -188,9 +190,9 @@ describe("editing and removing", () => {
     const b = add(eventId, "4165550101", "B");
     addExclusion(db, eventId, b, a);
     addExclusion(db, eventId, a, b);
-    expect(eventView(db, eventId, "organizer")?.exclusions).toMatchObject([
-      { aId: a, bId: b },
-    ]);
+    expect(
+      eventView(db, eventId, "organizer", new Date())?.exclusions,
+    ).toMatchObject([{ aId: a, bId: b }]);
     expect(addExclusion(db, eventId, a, a)).toMatchObject({
       ok: false,
       status: 400,
@@ -221,7 +223,7 @@ describe("what each role sees", () => {
 
   test("organizers get counts but no wishlist contents or pairs", () => {
     const eventId = pairedEvent();
-    const view = eventView(db, eventId, "organizer");
+    const view = eventView(db, eventId, "organizer", new Date());
     expect(view?.pairedCount).toBe(3);
     expect(view?.participants.map((p) => p.wishlist)).toEqual([
       null,
@@ -253,7 +255,7 @@ describe("what each role sees", () => {
         status: "exhausted",
       })
       .run();
-    const view = eventView(db, eventId, "organizer");
+    const view = eventView(db, eventId, "organizer", new Date());
     expect(view?.participants.map((p) => [p.name, p.attention])).toEqual([
       ["Asha", []],
       ["Bala", ["Couldn't reach them for the welcome"]],
@@ -264,12 +266,12 @@ describe("what each role sees", () => {
 
   test("the superadmin also sees wishlists, still without pairs", () => {
     const eventId = pairedEvent();
-    const view = eventView(db, eventId, "superadmin");
+    const view = eventView(db, eventId, "superadmin", new Date());
     expect(view?.participants.find((p) => p.name === "Asha")?.wishlist).toEqual(
       [{ description: "Hiking socks", url: null }],
     );
     expect(JSON.stringify(view)).not.toMatch(/giver|receiver|recipient/i);
-    expect(eventView(db, eventId, "none")).toBeUndefined();
+    expect(eventView(db, eventId, "none", new Date())).toBeUndefined();
   });
 
   test("the events list is scoped, and failed webhooks are superadmin-only", () => {

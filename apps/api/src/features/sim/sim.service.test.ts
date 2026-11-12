@@ -172,6 +172,7 @@ function extraction(overrides: Partial<Extraction> = {}): Extraction {
     contact_method: null,
     quiet_hours: null,
     revealed: false,
+    spoke_with_them: true,
     surprise_me: false,
     callback_at: null,
     relays: [],

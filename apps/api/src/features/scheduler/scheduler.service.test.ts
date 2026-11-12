@@ -5,7 +5,6 @@ import {
   calls,
   type EventStatus,
   events,
-  messages,
   pairings,
   participants,
   people,
@@ -480,17 +479,7 @@ describe("wishlist nudges", () => {
     const { bala } = welcomedBala();
     const done = await runNudge(bala.id, (n) => {
       const last = db.select().from(calls).all().at(-1);
-      if (n === 4 && last) {
-        db.insert(messages)
-          .values({
-            participantId: bala.id,
-            channel: "call",
-            sender: "participant",
-            body: "Surprise is fine, maybe",
-            callId: last.id,
-          })
-          .run();
-      }
+      if (n === 4 && last) callOutcome(last.id, "completed");
     });
     expect(done).toEqual(["sms", "call", "call", "call"]);
     expect(nudge(bala.id)?.status).toBe("done");
@@ -509,23 +498,43 @@ describe("wishlist nudges", () => {
     expect(nudge(bala.id)?.status).toBe("done");
   });
 
-  test("answering one of Santa's calls stops it, even with no items", async () => {
+  /** What post-call processing records once extraction has run. */
+  function callOutcome(callId: number, status: "completed" | "no_answer") {
+    db.update(calls).set({ status }).where(eq(calls.id, callId)).run();
+  }
+
+  test("talking with Santa on one of its calls stops it, even with no items", async () => {
     const { bala } = welcomedBala();
     const done = await runNudge(bala.id, (n) => {
       const call = db.select().from(calls).get();
-      if (n === 2 && call) {
-        db.insert(messages)
-          .values({
-            participantId: bala.id,
-            channel: "call",
-            sender: "participant",
-            body: "I'll think about it",
-            callId: call.id,
-          })
-          .run();
-      }
+      if (n === 2 && call) callOutcome(call.id, "completed");
     });
     expect(done).toEqual(["sms", "call"]);
+    expect(nudge(bala.id)?.status).toBe("done");
+  });
+
+  test("a call screener or voicemail doesn't stop it", async () => {
+    const { bala } = welcomedBala();
+    const done = await runNudge(bala.id, () => {
+      for (const call of db.select().from(calls).all()) {
+        callOutcome(call.id, "no_answer");
+      }
+    });
+    expect(done).toEqual(["sms", "call", "call", "call"]);
+    expect(nudge(bala.id)?.status).toBe("exhausted");
+  });
+
+  test("calling Santa themselves and talking stops it too", async () => {
+    const { bala } = welcomedBala();
+    db.insert(calls)
+      .values({
+        participantId: bala.id,
+        direction: "inbound",
+        status: "completed",
+        createdAt: new Date(afternoon.getTime() + DAY).toISOString(),
+      })
+      .run();
+    expect(await runNudge(bala.id)).toEqual([]);
     expect(nudge(bala.id)?.status).toBe("done");
   });
 

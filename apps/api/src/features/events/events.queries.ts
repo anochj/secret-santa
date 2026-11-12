@@ -193,7 +193,11 @@ export function findParticipantInEvent(
  * One row per participant with what the organizer may see: who they are,
  * and progress counts. No wishlist contents, messages or pairings.
  */
-export function listParticipantProgress(db: Queryable, eventId: number) {
+export function listParticipantProgress(
+  db: Queryable,
+  eventId: number,
+  now: Date,
+) {
   const rows = db
     .select({
       id: participants.id,
@@ -246,28 +250,14 @@ export function listParticipantProgress(db: Queryable, eventId: number) {
         .get();
     const welcome = topic("welcome");
     const recentCalls = db
-      .select({ id: calls.id, at: calls.createdAt })
+      .select({ at: calls.createdAt, status: calls.status })
       .from(calls)
       .where(
         and(eq(calls.participantId, row.id), eq(calls.direction, "outbound")),
       )
       .orderBy(desc(calls.createdAt))
-      .limit(3)
-      .all()
-      .map((call) => ({
-        at: call.at,
-        answered:
-          db
-            .select({ id: messages.id })
-            .from(messages)
-            .where(
-              and(
-                eq(messages.callId, call.id),
-                eq(messages.sender, "participant"),
-              ),
-            )
-            .get() !== undefined,
-      }));
+      .limit(4)
+      .all();
     const lastHeardAt =
       db
         .select({ at: max(messages.createdAt) })
@@ -307,6 +297,7 @@ export function listParticipantProgress(db: Queryable, eventId: number) {
         surpriseMe: surpriseMeAt !== null,
         recentCalls,
         lastHeardAt,
+        now,
       }),
     };
   });

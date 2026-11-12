@@ -15,7 +15,7 @@ import {
   countOutboundCalls,
   findContactTarget,
   findLastOutboundCallAt,
-  hasAnsweredOutboundCallSince,
+  hasTalkedOnCallSince,
   insertOutboundCall,
   isWelcomeExhausted,
   listDueParticipantIds,
@@ -100,14 +100,14 @@ async function contactParticipant(
     updateTopic(db, welcome.id, { status: "done" });
     topics = topics.filter((t) => t !== welcome);
   }
-  // A wishlist nudge is answered by an item, "surprise me", or a call of
-  // Santa's they picked up after it was queued (decision 0026).
+  // A wishlist nudge is answered by an item, "surprise me", or talking with
+  // Santa on a call after it was queued (decision 0026).
   const answeredNudge = topics.find(
     (t) =>
       t.kind === "wishlist_nudge" &&
       (target.surpriseMeAt !== null ||
         listWishlist(db, participantId).length > 0 ||
-        hasAnsweredOutboundCallSince(db, participantId, t.createdAt)),
+        hasTalkedOnCallSince(db, participantId, t.createdAt)),
   );
   if (answeredNudge) {
     updateTopic(db, answeredNudge.id, { status: "done" });

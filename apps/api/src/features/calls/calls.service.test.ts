@@ -116,6 +116,7 @@ function extraction(overrides: Partial<Extraction> = {}): Extraction {
     contact_method: null,
     quiet_hours: null,
     revealed: false,
+    spoke_with_them: true,
     surprise_me: false,
     callback_at: null,
     relays: [],
@@ -303,6 +304,37 @@ describe("receivePostCall", () => {
     ).toHaveLength(1);
     // The extraction prompt sees only the caller's data, not the recipient's.
     expect(llm.objectRequests[0]?.input).not.toContain("Hiking socks");
+  });
+
+  test("a call counts as answered only if they themself spoke", async () => {
+    const me = addParticipant(addEvent(), "Priya");
+    const statusOf = (conversationId: string) =>
+      db
+        .select({ status: calls.status })
+        .from(calls)
+        .where(eq(calls.elevenlabsConversationId, conversationId))
+        .get()?.status;
+    const turn = [{ role: "user", message: "Who's calling, please?" }];
+
+    callStart(me.phone, "conv_screened");
+    llm.objects.push(extraction({ spoke_with_them: false }));
+    await receivePostCall(
+      db,
+      { llm, sms },
+      postCallBody("conv_screened", turn),
+      now,
+    );
+    expect(statusOf("conv_screened")).toBe("no_answer");
+
+    callStart(me.phone, "conv_talked");
+    llm.objects.push(extraction({ spoke_with_them: true }));
+    await receivePostCall(
+      db,
+      { llm, sms },
+      postCallBody("conv_talked", turn),
+      now,
+    );
+    expect(statusOf("conv_talked")).toBe("completed");
   });
 
   test("saying they'd rather be surprised is saved and told to their giver", async () => {

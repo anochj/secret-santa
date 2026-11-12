@@ -264,9 +264,13 @@ export async function processPostCall(
       participantId: call.participantId,
       turns,
     });
+    // Extraction decides whether they really spoke; with no turns from
+    // their side it was no answer.
     updateCall(tx, call.id, {
-      status: "completed",
       endedAt: now.toISOString(),
+      ...(turns.some((t) => t.sender === "participant")
+        ? {}
+        : { status: "no_answer" as const }),
     });
   });
   if (call.summary !== null) return;
@@ -304,6 +308,8 @@ export async function processPostCall(
     updatePreferences(tx, call.participantId, plan.preferences);
     updateCall(tx, call.id, {
       summary: plan.callSummary || "Call with Santa.",
+      // A screener or voicemail leaves turns, but isn't them (decision 0026).
+      status: plan.answered ? "completed" : "no_answer",
     });
     if (plan.callbackAt) {
       // Quiet hours still win; the scheduler holds it until they end.

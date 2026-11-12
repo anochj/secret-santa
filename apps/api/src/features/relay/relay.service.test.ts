@@ -394,6 +394,7 @@ describe("relay calls", () => {
       contact_method: null,
       quiet_hours: null,
       revealed: false,
+      spoke_with_them: true,
       surprise_me: false,
       callback_at: null,
       relays: [],
@@ -433,6 +434,7 @@ describe("relay calls", () => {
       contact_method: null,
       quiet_hours: null,
       revealed: false,
+      spoke_with_them: true,
       surprise_me: false,
       callback_at: null,
       relays: [
