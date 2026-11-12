@@ -5,13 +5,15 @@ import {
   insertTopic,
   listPendingTopics,
   listWelcomedInActiveEvents,
+  reopenCanceledTopic,
   updateTopic,
 } from "./scheduler.queries";
 
 /**
  * Run each scheduler tick: keeps each welcomed participant's goodbye and
  * deadline heads-up in step with the event's dates (decision 0026). Keys
- * carry the date, so moving it cancels the old topic and queues a new one.
+ * carry the date, so moving it cancels the old topic and queues a new one;
+ * moving it back reopens the old one.
  */
 export function queueCountdown(db: Queryable, now: Date): void {
   for (const participantId of listWelcomedInActiveEvents(db)) {
@@ -38,6 +40,8 @@ export function queueCountdown(db: Queryable, now: Date): void {
           urgency: "medium",
           now,
         });
+        // A date moved away from and back again.
+        reopenCanceledTopic(db, goodbyeKey, times.at);
       }
     }
 
@@ -63,6 +67,7 @@ export function queueCountdown(db: Queryable, now: Date): void {
         urgency: "low",
         now,
       });
+      reopenCanceledTopic(db, headsUpKey, plan.dueAt);
     }
   }
 }

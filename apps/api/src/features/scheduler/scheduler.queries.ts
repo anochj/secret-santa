@@ -270,3 +270,29 @@ export function listTopicsOfKind(
     )
     .all();
 }
+
+/**
+ * Reopens a canceled topic as new, due at `dueAt`: for a date the organizer
+ * moved away from and then back to. Other statuses are left alone.
+ */
+export function reopenCanceledTopic(
+  db: Queryable,
+  dedupeKey: string,
+  dueAt: Date,
+): void {
+  db.update(scheduledContacts)
+    .set({
+      status: "pending",
+      dueAt: dueAt.toISOString(),
+      attempts: 0,
+      lastAttemptAt: null,
+      lastError: null,
+    })
+    .where(
+      and(
+        eq(scheduledContacts.dedupeKey, dedupeKey),
+        eq(scheduledContacts.status, "canceled"),
+      ),
+    )
+    .run();
+}

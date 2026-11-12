@@ -145,6 +145,23 @@ describe("deadline heads-up", () => {
     expect(topics("deadline_headsup")[0]?.status).toBe("done");
   });
 
+  test("a deadline moved away and back gets its heads-up", async () => {
+    welcomedAsha("sms");
+    await tick(new Date(deadline.getTime() - 10 * 24 * HOUR));
+    db.update(events)
+      .set({
+        giftDeadline: fromToronto(2026, 12, 18, 23 * 60 + 59).toISOString(),
+      })
+      .run();
+    await tick(new Date(deadline.getTime() - 10 * 24 * HOUR + HOUR));
+    db.update(events).set({ giftDeadline: deadline.toISOString() }).run();
+    await tick(new Date(deadline.getTime() - 10 * 24 * HOUR + 2 * HOUR));
+    await tick(headsUpAt);
+    expect(fakes.sms.sent.map((m) => m.body)).toEqual([
+      headsUpSms("Family Christmas", deadline),
+    ]);
+  });
+
   test("texters get one text, including important-only", async () => {
     for (const pref of ["sms", "important_only"] as const) {
       db = createTestDb();
@@ -241,6 +258,18 @@ describe("goodbye", () => {
       "canceled",
       "canceled",
     ]);
+
+    // Back to the first date: its goodbye is on again.
+    db.update(events).set({ eventDate: eventDate.toISOString() }).run();
+    await tick(fromToronto(2026, 12, 1, 15 * 60));
+    expect(topics("goodbye").map((t) => [t.status, t.dueAt])).toEqual([
+      ["pending", goodbyeAt.toISOString()],
+      ["canceled", fromToronto(2026, 12, 26, 15 * 60).toISOString()],
+    ]);
+    await tick(goodbyeAt);
+    expect(fakes.sms.sent.map((m) => m.body)).toContain(
+      goodbyeSms("Family Christmas", "Nana's"),
+    );
   });
 
   test("nothing once the event day has started", async () => {
