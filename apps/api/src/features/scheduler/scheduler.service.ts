@@ -1,5 +1,6 @@
 import type { Db } from "../../db/client";
 import type { Sms, Voice } from "../../integrations";
+import { announcementPayload } from "../announcements/announcements.service";
 import { buildCallContext } from "../calls/calls.service";
 import { renderSantaPrompt } from "../calls/santa-prompt";
 import { markRecipientSeen } from "../participants/participants.queries";
@@ -153,9 +154,12 @@ async function contactParticipant(
     return;
   }
 
-  // Relay texts go out first; they don't wait for a call.
+  // Relay texts and announcements go out first; they don't wait for a call.
   for (const t of due.filter((t) => relayChannel(t) === "sms")) {
     await deliverRelaySms(db, deps.sms, t, now);
+  }
+  for (const t of due.filter((t) => t.kind === "announcement")) {
+    await deliverAnnouncement(db, deps.sms, t, target.phone, now);
   }
 
   const pendingWelcome = topics.find((t) => t.kind === "welcome");
@@ -352,6 +356,47 @@ async function contactParticipant(
     advanceWelcome(db, pendingWelcome, welcomeIndex, now, quiet, cutoff);
   }
   return;
+}
+
+/**
+ * One organizer announcement, word for word with nothing added, logged as
+ * the organizer's so the SMS agent knows who a reply answers (decision
+ * 0026). A failed send retries later.
+ */
+async function deliverAnnouncement(
+  db: Db,
+  sms: Sms,
+  topic: Topic,
+  to: string,
+  now: Date,
+): Promise<void> {
+  const payload = announcementPayload.safeParse(topic.payload);
+  if (!payload.success) {
+    updateTopic(db, topic.id, { status: "canceled" });
+    return;
+  }
+  const { body } = payload.data;
+  let sid: string;
+  try {
+    ({ sid } = await sms.send({ to, body }));
+  } catch (error) {
+    failed(db, [topic], error, now);
+    return;
+  }
+  db.transaction((tx) => {
+    insertSms(tx, {
+      participantId: topic.participantId,
+      sender: "organizer",
+      body,
+      smsSid: sid,
+      now,
+    });
+    updateTopic(tx, topic.id, {
+      status: "done",
+      lastAttemptAt: now.toISOString(),
+      lastError: null,
+    });
+  });
 }
 
 /** Texts the participant and logs it as Santa's. Throws if the send fails. */

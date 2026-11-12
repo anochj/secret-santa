@@ -23,7 +23,7 @@ The tables live in `apps/api/src/db/schema/` (one file per feature) and are the 
 - **`calls.participant_id` is required.** A call from an unknown number gets no `calls` row, so it can never resolve to anyone's identity. Its raw webhook is still saved.
 - **`messages`** require `call_id` exactly when `channel = 'call'`, and allow `sms_sid` only on SMS rows.
 - **`webhook_events` dedupe on `(source, kind, external_id)`.** Twilio sends several status callbacks with the same CallSid, so the call-status handler must use `CallSid:CallStatus` as its external ID.
-- **`scheduled_contacts` holds per-person topics** (`welcome`, `callback`, `relay`, `wishlist_nudge` since `0008`, `recipient_update` since `0009`) since `0004`–`0005` ([scheduler.md](scheduler.md)). `dedupe_key` is a readable string such as `welcome:participant:12`; `payload` is JSON for kind-specific data.
+- **`scheduled_contacts` holds per-person topics** (`welcome`, `callback`, `relay`, `wishlist_nudge` since `0008`, `recipient_update` since `0009`, `announcement` since `0010`) since `0004`–`0005` ([scheduler.md](scheduler.md)). `dedupe_key` is a readable string such as `welcome:participant:12`; `payload` is JSON for kind-specific data.
 - **`login_codes` is keyed by phone, not person**, so limits behave the same for every number ([decision 0007](../decisions/0007-sms-otp-admin-auth.md)).
 - **Relay messages reference a pairing** ([decision 0010](../decisions/0010-relay-messages-reference-pairing.md)).
 - **No SMS opt-out column.** Twilio enforces STOP; a blocked send is a channel failure ([decision 0020](../decisions/0020-welcome-and-contact-rules.md)).

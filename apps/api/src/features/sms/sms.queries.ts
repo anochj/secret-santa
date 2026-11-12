@@ -7,7 +7,7 @@ export function insertSms(
   db: Queryable,
   input: {
     participantId: number;
-    sender: "participant" | "santa";
+    sender: "participant" | "santa" | "organizer";
     body: string;
     smsSid: string | null;
     relayLine?: RelayLine;
