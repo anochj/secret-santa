@@ -105,7 +105,7 @@ describe("deadline heads-up", () => {
     await tick(headsUpAt);
     expect(fakes.voice.calls).toHaveLength(1);
     expect(fakes.voice.calls[0]?.dynamicVariables.call_reasons).toContain(
-      "gift deadline is about a week away",
+      "heads-up about the gift deadline",
     );
     expect(fakes.sms.sent).toHaveLength(0);
 
@@ -146,7 +146,7 @@ describe("deadline heads-up", () => {
   });
 
   test("a deadline moved away and back gets its heads-up", async () => {
-    welcomedAsha("sms");
+    const asha = welcomedAsha("sms");
     await tick(new Date(deadline.getTime() - 10 * 24 * HOUR));
     db.update(events)
       .set({
@@ -154,6 +154,18 @@ describe("deadline heads-up", () => {
       })
       .run();
     await tick(new Date(deadline.getTime() - 10 * 24 * HOUR + HOUR));
+    // A text while the other deadline was set doesn't cover this one.
+    db.insert(messages)
+      .values({
+        participantId: asha.id,
+        channel: "sms",
+        sender: "participant",
+        body: "thanks!",
+        createdAt: new Date(
+          deadline.getTime() - 10 * 24 * HOUR + 90 * 60_000,
+        ).toISOString(),
+      })
+      .run();
     db.update(events).set({ giftDeadline: deadline.toISOString() }).run();
     await tick(new Date(deadline.getTime() - 10 * 24 * HOUR + 2 * HOUR));
     await tick(headsUpAt);

@@ -273,17 +273,20 @@ export function listTopicsOfKind(
 
 /**
  * Reopens a canceled topic as new, due at `dueAt`: for a date the organizer
- * moved away from and then back to. Other statuses are left alone.
+ * moved away from and then back to. `created_at` restarts at `now`, so only
+ * conversations from here on cover it. Other statuses are left alone.
  */
 export function reopenCanceledTopic(
   db: Queryable,
   dedupeKey: string,
   dueAt: Date,
+  now: Date,
 ): void {
   db.update(scheduledContacts)
     .set({
       status: "pending",
       dueAt: dueAt.toISOString(),
+      createdAt: now.toISOString(),
       attempts: 0,
       lastAttemptAt: null,
       lastError: null,

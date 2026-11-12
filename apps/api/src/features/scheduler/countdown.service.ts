@@ -41,7 +41,7 @@ export function queueCountdown(db: Queryable, now: Date): void {
           now,
         });
         // A date moved away from and back again.
-        reopenCanceledTopic(db, goodbyeKey, times.at);
+        reopenCanceledTopic(db, goodbyeKey, times.at, now);
       }
     }
 
@@ -67,7 +67,7 @@ export function queueCountdown(db: Queryable, now: Date): void {
         urgency: "low",
         now,
       });
-      reopenCanceledTopic(db, headsUpKey, plan.dueAt);
+      reopenCanceledTopic(db, headsUpKey, plan.dueAt, now);
     }
   }
 }

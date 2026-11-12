@@ -55,7 +55,7 @@ export type CallSituation =
       wishlistNudge?: boolean;
       /** Their recipient added items they haven't heard about (decision 0026). */
       recipientNews?: boolean;
-      /** The gift deadline is about a week away (decision 0026). */
+      /** A heads-up about the gift deadline is waiting (decision 0026). */
       deadlineHeadsUp?: boolean;
       /** The day before the event: the last call (decision 0026). */
       goodbye?: boolean;
@@ -165,7 +165,7 @@ function callReasons(input: {
     input.recipientNews &&
       "- The person they're buying for added to their wishlist. Tell them what's new: the items marked (new).",
     input.deadlineHeadsUp &&
-      "- A heads-up: the gift deadline is about a week away. Mention it once, lightly; no pressure.",
+      "- A heads-up about the gift deadline (below). Mention it once, lightly; no pressure.",
     input.goodbye &&
       '- The event is tomorrow, and this is your last call. Go over the event details and anything they still need, then say goodbye in your own words, along the lines of: "I\'ll still be here before the event, but I had fun being your Santa this year!"',
   ].filter((reason) => reason !== false);
