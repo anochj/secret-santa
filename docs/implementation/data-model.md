@@ -16,7 +16,7 @@ The tables live in `apps/api/src/db/schema/` (one file per feature) and are the 
 - **Event status is `draft → paired → active → archived`** ([decision 0012](../decisions/0012-event-lifecycle.md)). There's no `onboarding` status: pairing doesn't wait for onboarding, and pairings stay hidden until `active`.
 - **Event details are all optional** (date, deadline, location, budget, `theme`, notes), at every status. Dates are UTC ISO timestamps (convention).
 - **`people.language`** is `en` or `ta` (informal Eelam Tamil, calls only), default `en` ([decision 0013](../decisions/0013-participant-language.md)).
-- **`participants.contact_preference` is null unless the organizer presets it**; the welcome call's answer overwrites it. `onboarded_at` marks a finished welcome: the reveal happened on a call ([decision 0020](../decisions/0020-welcome-and-contact-rules.md)).
+- **`participants.contact_preference` is null unless the organizer presets it**; the welcome call's answer overwrites it. `onboarded_at` marks a finished welcome: the reveal happened on a call ([decision 0020](../decisions/0020-welcome-and-contact-rules.md)) or in an SMS welcome ([decision 0026](../decisions/0026-proactive-topics-and-contact-rules.md)).
 - **`pairings.gift_status`** starts at `not_bought`, then `bought`, `delivered`.
 - **`calls.participant_id` is required.** A call from an unknown number gets no `calls` row, so it can never resolve to anyone's identity. Its raw webhook is still saved.
 - **`messages`** require `call_id` exactly when `channel = 'call'`, and allow `sms_sid` only on SMS rows.

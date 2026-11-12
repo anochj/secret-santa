@@ -1,5 +1,8 @@
 import { z } from "zod";
 import smsPrompt from "../../agents/prompts/sms-agent.md" with { type: "text" };
+import smsWelcomePrompt from "../../agents/prompts/sms-welcome.md" with {
+  type: "text",
+};
 import { runSmsAgent } from "../../agents/sms-agent";
 import type { Db } from "../../db/client";
 import type { Llm, Sms } from "../../integrations";
@@ -101,7 +104,10 @@ async function answerSms(
   }
 
   // Context first, so its recent entries don't repeat the message itself.
-  const context = renderSmsContext(buildCallContext(db, participantId));
+  const vars = buildCallContext(db, participantId);
+  const context = renderSmsContext(vars);
+  // Texting before the welcome call gets the welcome by text (decision 0026).
+  const welcome = vars.needs_welcome === "yes" ? `\n\n${smsWelcomePrompt}` : "";
   const isNew = insertSms(db, {
     participantId,
     sender: "participant",
@@ -151,7 +157,7 @@ async function answerSms(
   try {
     text = await runSmsAgent({
       llm: deps.llm,
-      instructions: `${smsPrompt}\n\n# This person\n\n${context}`,
+      instructions: `${smsPrompt}${welcome}\n\n# This person\n\n${context}`,
       message: body,
       tools: smsToolDefinitions,
       runTool: (call, turn) => {
