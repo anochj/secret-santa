@@ -55,6 +55,10 @@ export type CallSituation =
       wishlistNudge?: boolean;
       /** Their recipient added items they haven't heard about (decision 0026). */
       recipientNews?: boolean;
+      /** The gift deadline is about a week away (decision 0026). */
+      deadlineHeadsUp?: boolean;
+      /** The day before the event: the last call (decision 0026). */
+      goodbye?: boolean;
     };
 
 export type CallContextInput = {
@@ -91,6 +95,8 @@ export function buildCallVariables(input: CallContextInput): CallVariables {
             callbackRequested: call.callbackRequested,
             wishlistNudge: call.wishlistNudge ?? false,
             recipientNews: call.recipientNews ?? false,
+            deadlineHeadsUp: call.deadlineHeadsUp ?? false,
+            goodbye: call.goodbye ?? false,
             hasRelays: input.relayNews.length > 0,
           })
         : "",
@@ -144,6 +150,8 @@ function callReasons(input: {
   callbackRequested: boolean;
   wishlistNudge: boolean;
   recipientNews: boolean;
+  deadlineHeadsUp: boolean;
+  goodbye: boolean;
   hasRelays: boolean;
 }): string {
   const reasons = [
@@ -156,6 +164,10 @@ function callReasons(input: {
       "- Their wishlist is still empty. Ask for an idea or two for their Secret Santa, or whether they'd rather be surprised. Ask once, gently.",
     input.recipientNews &&
       "- The person they're buying for added to their wishlist. Tell them what's new: the items marked (new).",
+    input.deadlineHeadsUp &&
+      "- A heads-up: the gift deadline is about a week away. Mention it once, lightly; no pressure.",
+    input.goodbye &&
+      '- The event is tomorrow, and this is your last call. Go over the event details and anything they still need, then say goodbye in your own words, along the lines of: "I\'ll still be here before the event, but I had fun being your Santa this year!"',
   ].filter((reason) => reason !== false);
   return reasons.length > 0 ? reasons.join("\n") : "- To check in.";
 }

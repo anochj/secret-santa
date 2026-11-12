@@ -99,6 +99,7 @@ export function findContactTarget(db: Queryable, participantId: number) {
       eventStatus: events.status,
       eventDate: events.eventDate,
       giftDeadline: events.giftDeadline,
+      location: events.location,
       quietHoursStart: participants.quietHoursStart,
       quietHoursEnd: participants.quietHoursEnd,
       onboardedAt: participants.onboardedAt,

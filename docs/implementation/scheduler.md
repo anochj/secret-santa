@@ -4,7 +4,7 @@ Start, welcome calls, missed-welcome texts and callbacks, as of 2026-11-10. Deci
 
 ## Topics
 
-`scheduled_contacts` holds per-person topics: `welcome`, `callback`, `relay` ([relays.md](relays.md)), `wishlist_nudge`, `recipient_update` and `announcement` ([announcements.md](announcements.md)). Each has a `due_at`, a `status` (`pending`, `done`, `canceled`, `exhausted`), an `urgency`, and `attempts`, which for a welcome is its step in the plan. Dedupe keys: `welcome:participant:<id>`, `callback:call:<callId>`, `wishlist_nudge:participant:<id>`, `recipient_update:participant:<id>:item:<newestItemId>`, `announcement:<uuid>:participant:<id>`.
+`scheduled_contacts` holds per-person topics: `welcome`, `callback`, `relay` ([relays.md](relays.md)), `wishlist_nudge`, `recipient_update`, `announcement` ([announcements.md](announcements.md)), `deadline_headsup` and `goodbye`. Each has a `due_at`, a `status` (`pending`, `done`, `canceled`, `exhausted`), an `urgency`, and `attempts`, which for a welcome is its step in the plan. Dedupe keys: `welcome:participant:<id>`, `callback:call:<callId>`, `wishlist_nudge:participant:<id>`, `recipient_update:participant:<id>:item:<newestItemId>`, `announcement:<uuid>:participant:<id>`.
 
 - **Start** (`startEvent`, `features/events/events.service.ts`): only from `paired`. Sets the event `active` and queues a welcome for every participant, due now. Organizers run it with the Start button on the event page.
 - **Callbacks** come from post-call extraction (`callback_at`, Toronto local time). Past times and times more than a month out are dropped.
@@ -47,6 +47,14 @@ At contact time an update is done without contacting them if they've heard up to
 Context marks new items: `recipient_wishlist` shows them with " (new)" on calls and texts, and the call and SMS prompts say to mention them briefly.
 
 `routeChannel` in `channel.ts` decides call or text from preference and the topic's fixed priority: `sms` texts; `important_only` calls only for high; `call` or not set calls for medium and high; texts only after an exhausted welcome.
+
+## Deadline heads-up and goodbye
+
+`countdown.ts` (pure) and `countdown.service.ts` ([decision 0026](../decisions/0026-proactive-topics-and-contact-rules.md)). Each tick, `queueCountdown` goes through the welcomed participants of active events and keeps both topics in step with the event's dates. Their dedupe keys carry the date (`goodbye:participant:<id>:<eventDate>`, `deadline_headsup:participant:<id>:<giftDeadline>`), so when the organizer moves a date the old pending topic is canceled and a new one queued; clearing the date cancels it.
+
+**Heads-up** (low): queued 10 days before the gift deadline, due at 15:00 seven days before. None without a deadline, when the deadline is within 3 days of the goodbye, or when they were welcomed less than a week before the deadline (the decision says "after Start"; welcome time is what's stored, and it's when they heard the deadline). Any call they talk on or any text they send after it's queued covers it. Any call Santa places while it's pending carries the reason. When due it goes through the router at medium, not low, so `call` people get a call (Anoch's choice) and `sms` and `important_only` people a text. The call is subject to the 2-day gap; 3 hours after it (`HEADS_UP_SETTLE_MS`), if they didn't talk, `headsUpSms` goes out. A call still held within 2 days of the deadline becomes the text, and nothing goes out after the deadline.
+
+**Goodbye** (medium): 15:00 Toronto the day before the event date, exempt from the call gap (caps still apply). `call` people get the goodbye call, whose reasons say it's the last call: go over the event details and anything pending, then say goodbye. If they didn't talk on it, `goodbyeSms` goes out at 18:30. `sms` and `important_only` people get `goodbyeSms` at 15:00 instead (Anoch's choice). Any call placed while it's due counts as the goodbye call. A goodbye still due after 18:30 is a text, and nothing goes out once the event day starts.
 
 ## Caps
 
