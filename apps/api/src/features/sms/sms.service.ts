@@ -8,7 +8,10 @@ import type { Db } from "../../db/client";
 import type { Llm, Sms } from "../../integrations";
 import type { CallVariables } from "../calls/call-context";
 import { buildCallContext } from "../calls/calls.service";
-import { findCurrentParticipantIdByPhone } from "../participants/participants.queries";
+import {
+  findCurrentParticipantIdByPhone,
+  markRecipientTold,
+} from "../participants/participants.queries";
 import { cancelRelayCalls } from "../relay/relay.service";
 import {
   markWebhookFailed,
@@ -184,6 +187,10 @@ async function answerSms(
     throw error;
   }
   await reply(text ?? FALLBACK_REPLY);
+  // Santa's reply covers any new items on their recipient's list (decision 0026).
+  if (text && vars.pairing_status === "revealed") {
+    markRecipientTold(db, participantId, now.toISOString());
+  }
   // Only now has the reveal reached them; a failed model run or send leaves
   // the welcome to do (decision 0026).
   if (welcomed && text) recordSmsWelcome(db, participantId, now);

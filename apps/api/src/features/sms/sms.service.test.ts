@@ -226,6 +226,38 @@ describe("receiveInboundSms", () => {
     expect(call?.status).toBe("pending");
   });
 
+  test("Santa's reply covers new items on their recipient's list", async () => {
+    const { asha, bala } = loopOfThree("active");
+    db.update(participants)
+      .set({ onboardedAt: new Date(now.getTime() - 86_400_000).toISOString() })
+      .where(eq(participants.id, asha.id))
+      .run();
+    db.insert(wishlistItems)
+      .values({
+        participantId: bala.id,
+        description: "Scarf",
+        createdAt: new Date(now.getTime() - 3_600_000).toISOString(),
+      })
+      .run();
+    const toldAt = () =>
+      db
+        .select({ at: participants.recipientToldAt })
+        .from(participants)
+        .where(eq(participants.id, asha.id))
+        .get()?.at;
+
+    // A failed model run sends the fallback, which tells them nothing.
+    await text(asha.phone, "Hi");
+    expect(toldAt()).toBeNull();
+
+    fakes.llm.turns.push(replyTurn("Bala added a scarf!"));
+    await text(asha.phone, "Hi again");
+    expect(fakes.llm.turnRequests.at(-1)?.instructions).toContain(
+      "1. Scarf (new)",
+    );
+    expect(toldAt()).toBe(now.toISOString());
+  });
+
   test("an unknown number gets the fixed reply, no LLM and no stored messages", async () => {
     await text("+19995550000", "Who has me?");
     expect(fakes.sms.sent.map((m) => m.body)).toEqual([UNKNOWN_SENDER_REPLY]);

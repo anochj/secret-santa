@@ -41,6 +41,7 @@ export function findParticipantProfile(db: Queryable, participantId: number) {
       summary: participants.summary,
       onboardedAt: participants.onboardedAt,
       surpriseMeAt: participants.surpriseMeAt,
+      recipientToldAt: participants.recipientToldAt,
       event: {
         name: events.name,
         status: events.status,
@@ -103,6 +104,23 @@ export function updatePreferences(
   if (Object.keys(changes).length === 0) return;
   db.update(participants)
     .set(changes)
+    .where(eq(participants.id, participantId))
+    .run();
+}
+
+/**
+ * Records that they were told about their recipient's wishlist as of `at`.
+ * Never moves back, so a late post-call webhook can't undo a newer text.
+ */
+export function markRecipientTold(
+  db: Queryable,
+  participantId: number,
+  at: string,
+): void {
+  db.update(participants)
+    .set({
+      recipientToldAt: sql`max(coalesce(${participants.recipientToldAt}, ''), ${at})`,
+    })
     .where(eq(participants.id, participantId))
     .run();
 }

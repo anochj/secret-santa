@@ -12,6 +12,7 @@ import {
   findCurrentParticipantIdByPhone,
   findParticipantProfile,
   findSpokenName,
+  markRecipientTold,
   updatePreferences,
   wantsSurprise,
 } from "../participants/participants.queries";
@@ -22,6 +23,7 @@ import {
   pendingRelayCalls,
   sendRelay,
 } from "../relay/relay.service";
+import { recipientNewsSince } from "../scheduler/recipient-update.service";
 import { insertTopic } from "../scheduler/scheduler.queries";
 import { queueWishlistNudge } from "../scheduler/wishlist-nudge.service";
 import {
@@ -70,13 +72,17 @@ export function buildCallContext(
   if (!profile) return unknownCallerVariables();
 
   const recipientId = findRecipientId(db, participantId);
+  const newsSince = recipientNewsSince(profile);
   const recipientName =
     recipientId === undefined ? undefined : findSpokenName(db, recipientId);
   const recipient =
     recipientId !== undefined && recipientName !== undefined
       ? {
           spokenName: recipientName,
-          wishlist: listWishlist(db, recipientId).map(describe),
+          wishlist: listWishlist(db, recipientId).map((item) => ({
+            text: describe(item),
+            isNew: newsSince !== null && item.createdAt > newsSince,
+          })),
           surpriseMe: wantsSurprise(db, recipientId),
         }
       : null;
@@ -296,14 +302,15 @@ export async function processPostCall(
   });
 
   const plan = db.transaction((tx) => {
+    const canReveal = findRecipientId(tx, call.participantId) !== undefined;
     const plan = planExtraction({
       extraction,
       wishlist,
-      canReveal: findRecipientId(tx, call.participantId) !== undefined,
+      canReveal,
       alreadyOnboarded: profile.onboardedAt !== null,
       now,
     });
-    addWishlistItems(tx, call.participantId, plan.add);
+    addWishlistItems(tx, call.participantId, plan.add, now);
     removeWishlistItems(tx, call.participantId, plan.removeIds, now);
     updatePreferences(tx, call.participantId, plan.preferences);
     updateCall(tx, call.id, {
@@ -319,6 +326,10 @@ export async function processPostCall(
         dedupeKey: `callback:call:${call.id}`,
         dueAt: plan.callbackAt,
       });
+    }
+    // They heard their recipient's list as it was when the call started.
+    if (plan.answered && canReveal && call.startedAt) {
+      markRecipientTold(tx, call.participantId, call.startedAt);
     }
     if (plan.preferences.onboardedAt)
       queueWishlistNudge(tx, call.participantId);

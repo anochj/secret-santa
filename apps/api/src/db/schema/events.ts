@@ -64,6 +64,11 @@ export const participants = sqliteTable(
     onboardedAt: text(),
     /** When they said they'd rather be surprised than make a wishlist (decision 0026). */
     surpriseMeAt: text(),
+    /**
+     * When Santa last told them about their recipient's wishlist: a talk, a
+     * text, or a call placed. Items added later are new (decision 0026).
+     */
+    recipientToldAt: text(),
     createdAt: createdAt(),
   },
   (t) => [

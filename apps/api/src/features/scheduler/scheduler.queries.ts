@@ -1,4 +1,4 @@
-import { and, asc, count, eq, gte, lte, max } from "drizzle-orm";
+import { and, asc, count, eq, gte, isNotNull, lte, max } from "drizzle-orm";
 import type { Queryable } from "../../db/client";
 import {
   calls,
@@ -102,6 +102,7 @@ export function findContactTarget(db: Queryable, participantId: number) {
       quietHoursEnd: participants.quietHoursEnd,
       onboardedAt: participants.onboardedAt,
       surpriseMeAt: participants.surpriseMeAt,
+      recipientToldAt: participants.recipientToldAt,
       contactPreference: participants.contactPreference,
     })
     .from(participants)
@@ -230,6 +231,19 @@ export function listEventParticipantIds(
     .select({ id: participants.id })
     .from(participants)
     .where(eq(participants.eventId, eventId))
+    .all()
+    .map((r) => r.id);
+}
+
+/** Welcomed participants of active events: the givers whose recipients may add items. */
+export function listWelcomedInActiveEvents(db: Queryable): number[] {
+  return db
+    .select({ id: participants.id })
+    .from(participants)
+    .innerJoin(events, eq(events.id, participants.eventId))
+    .where(
+      and(eq(events.status, "active"), isNotNull(participants.onboardedAt)),
+    )
     .all()
     .map((r) => r.id);
 }

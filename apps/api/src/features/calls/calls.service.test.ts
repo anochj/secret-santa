@@ -337,6 +337,56 @@ describe("receivePostCall", () => {
     expect(statusOf("conv_talked")).toBe("completed");
   });
 
+  test("an answered call tells them their recipient's new items; a missed one doesn't", async () => {
+    const { asha, bala } = loopOfThree("active");
+    db.update(participants)
+      .set({ onboardedAt: new Date(now.getTime() - 86_400_000).toISOString() })
+      .where(eq(participants.id, asha.id))
+      .run();
+    db.insert(wishlistItems)
+      .values({
+        participantId: bala.id,
+        description: "Scarf",
+        createdAt: new Date(now.getTime() - 3_600_000).toISOString(),
+      })
+      .run();
+    // Asha gives to Bala.
+    expect(buildCallContext(db, asha.id).recipient_wishlist).toBe(
+      "1. Scarf (new)",
+    );
+
+    const turn = [{ role: "user", message: "Hello?" }];
+    callStart(asha.phone, "conv_missed");
+    llm.objects.push(extraction({ spoke_with_them: false }));
+    await receivePostCall(
+      db,
+      { llm, sms },
+      postCallBody("conv_missed", turn),
+      now,
+    );
+    expect(buildCallContext(db, asha.id).recipient_wishlist).toBe(
+      "1. Scarf (new)",
+    );
+
+    callStart(asha.phone, "conv_talked");
+    llm.objects.push(extraction());
+    await receivePostCall(
+      db,
+      { llm, sms },
+      postCallBody("conv_talked", turn),
+      now,
+    );
+    expect(buildCallContext(db, asha.id).recipient_wishlist).toBe("1. Scarf");
+    // Bala's own line is untouched.
+    expect(
+      db
+        .select({ at: participants.recipientToldAt })
+        .from(participants)
+        .where(eq(participants.id, bala.id))
+        .get()?.at,
+    ).toBeNull();
+  });
+
   test("saying they'd rather be surprised is saved and told to their giver", async () => {
     const { asha, bala } = loopOfThree("active");
     callStart(bala.phone, "conv_surprise");

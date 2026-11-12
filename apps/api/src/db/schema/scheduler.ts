@@ -18,6 +18,7 @@ export const topicKinds = [
   "callback",
   "relay",
   "wishlist_nudge",
+  "recipient_update",
 ] as const;
 export type TopicKind = (typeof topicKinds)[number];
 

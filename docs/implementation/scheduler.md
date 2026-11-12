@@ -4,7 +4,7 @@ Start, welcome calls, missed-welcome texts and callbacks, as of 2026-11-10. Deci
 
 ## Topics
 
-`scheduled_contacts` holds per-person topics: `welcome`, `callback`, `relay` ([relays.md](relays.md)) and `wishlist_nudge`. Each has a `due_at`, a `status` (`pending`, `done`, `canceled`, `exhausted`), an `urgency`, and `attempts`, which for a welcome is its step in the plan. Dedupe keys: `welcome:participant:<id>`, `callback:call:<callId>`, `wishlist_nudge:participant:<id>`.
+`scheduled_contacts` holds per-person topics: `welcome`, `callback`, `relay` ([relays.md](relays.md)), `wishlist_nudge` and `recipient_update`. Each has a `due_at`, a `status` (`pending`, `done`, `canceled`, `exhausted`), an `urgency`, and `attempts`, which for a welcome is its step in the plan. Dedupe keys: `welcome:participant:<id>`, `callback:call:<callId>`, `wishlist_nudge:participant:<id>`, `recipient_update:participant:<id>:item:<firstNewItemId>`.
 
 - **Start** (`startEvent`, `features/events/events.service.ts`): only from `paired`. Sets the event `active` and queues a welcome for every participant, due now. Organizers run it with the Start button on the event page.
 - **Callbacks** come from post-call extraction (`callback_at`, Toronto local time). Past times and times more than a month out are dropped.
@@ -36,11 +36,21 @@ We don't detect missed calls. A welcome is simply not done until extraction repo
 
 **Each tick**, before anything else, a pending nudge is marked done if they have an item, set `surprise_me_at`, or talked with Santa on a call, either way, started since it was queued (`calls.status = completed`, which post-call extraction sets only when they themself spoke, not a screener or voicemail). When it comes due past the cutoff it's exhausted. A text step sends `WISHLIST_NUDGE_SMS`. A call step goes through `routeChannel` at medium priority: a call is subject to the 2-day gap and caps like any other, and its reasons ask about the wishlist; a text-only route sends one `WISHLIST_FOLLOW_UP_SMS` and skips the retries, since texts aren't missed. Any call while a nudge is pending and its plan is still running (before the cutoff, not settling), due or not, includes the wishlist reason; if they answer, the nudge is done at its next look. A call placed for another topic while a nudge step is due, text or call, also counts as that step. Each step after the first is at least 2 days after the last one actually ran (`wishlistNudgeNext`), so downtime or failed sends don't bunch them up; retry calls are timed from the call that actually ran, 2 days on at a different time of day (`slotAfter`, shared with the welcome plan; on schedule that's the planned slot), and one that would then land after the cutoff is dropped. After the last step the nudge stays pending a day (`NUDGE_SETTLE_MS`) with `attempts` past the plan, so an answered last call ends it done rather than exhausted.
 
+## Recipient updates
+
+`recipient-update.service.ts` ([decision 0026](../decisions/0026-proactive-topics-and-contact-rules.md)) tells a giver when their recipient adds to their wishlist. It's pull-based, so adding an item never asks who has that person ([decision 0001](../decisions/0001-secrecy-by-architecture.md)): each tick, `queueRecipientUpdates` goes through the welcomed participants of active events, looks up each one's own recipient (`findRecipientId`, `WHERE giver_id = me`), and compares that person's live items with `participants.recipient_told_at`. Items added after it, or after `onboarded_at` if that's later, are new. If there are any and no update is pending, it queues one at medium priority, due 2 hours after the first new item, so a burst of additions becomes one contact. The topic has no payload.
+
+`recipient_told_at` moves forward (never back) when they were told: a call Santa placed while an update was pending, a call they answered (`completed`, set to the call's `started_at`), any reply from the SMS agent once the recipient is revealed, or the update text itself. A missed call counts, like relay calls: one try, then the new items wait for their next talk, where they're still marked new.
+
+At contact time an update is done without contacting them if they were told since it was queued, or if the new items were removed again. Otherwise `routeChannel` picks the channel: `call` people get a call, subject to the 2-day gap and caps like any other, whose reasons say their recipient added something; `sms` and `important_only` people get `recipientUpdateSms`, which lists up to three new items and says "your giftee", never a name. Any call while an update is pending, due or not, covers it.
+
+Context marks new items: `recipient_wishlist` shows them with " (new)" on calls and texts, and the call and SMS prompts say to mention them briefly. Before the welcome nothing is marked, since the welcome reads out the whole list.
+
 `routeChannel` in `channel.ts` decides call or text from preference and the topic's fixed priority: `sms` texts; `important_only` calls only for high; `call` or not set calls for medium and high; texts only after an exhausted welcome.
 
 ## Caps
 
-`CALLS_PER_PERSON_PER_DAY` (5) and `CALLS_PER_DAY` (300) count outbound calls in the last 24 hours. A person at their cap has their call topics looked at again an hour later; at the instance cap, calls wait for a later tick. Either way the tick carries on, so due texts (relays, welcome SMS, wishlist nudges) still go out, for that person too. Outbound `calls.created_at` is stamped with the scheduler's clock so the caps use the same time as the rows they count.
+`CALLS_PER_PERSON_PER_DAY` (5) and `CALLS_PER_DAY` (300) count outbound calls in the last 24 hours. A person at their cap has their call topics looked at again an hour later; at the instance cap, calls wait for a later tick. Either way the tick carries on, so due texts (relays, welcome SMS, wishlist nudges, recipient updates) still go out, for that person too. Outbound `calls.created_at` is stamped with the scheduler's clock so the caps use the same time as the rows they count.
 
 ## Call gap
 

@@ -6,6 +6,8 @@ export type WishlistItem = {
   id: number;
   description: string;
   url: string | null;
+  /** UTC ISO. Items added after the giver was last told are new (decision 0026). */
+  createdAt: string;
 };
 
 /** Live items, oldest first, so positions stay stable as items are added. */
@@ -18,6 +20,7 @@ export function listWishlist(
       id: wishlistItems.id,
       description: wishlistItems.description,
       url: wishlistItems.url,
+      createdAt: wishlistItems.createdAt,
     })
     .from(wishlistItems)
     .where(
@@ -34,10 +37,13 @@ export function addWishlistItems(
   db: Queryable,
   participantId: number,
   items: { description: string; url: string | null }[],
+  now: Date,
 ): void {
   if (items.length === 0) return;
+  // The caller's clock, so "added since they were told" compares like with like.
+  const createdAt = now.toISOString();
   db.insert(wishlistItems)
-    .values(items.map((item) => ({ participantId, ...item })))
+    .values(items.map((item) => ({ participantId, ...item, createdAt })))
     .run();
 }
 

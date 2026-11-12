@@ -4,3 +4,5 @@
 {{recipient_wishlist}}
 
 Share it when they ask. If it's empty, suggest they send {{recipient_name}} a question through Santa.
+
+Items marked (new) were added since {{name}} last heard about the list. Mention those briefly once, early in the call, without the "(new)" label.

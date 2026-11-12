@@ -64,6 +64,13 @@
       "when": 1794447304605,
       "tag": "0008_wishlist_nudge",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1794465442481,
+      "tag": "0009_recipient_updates",
+      "breakpoints": true
     }
   ]
 }

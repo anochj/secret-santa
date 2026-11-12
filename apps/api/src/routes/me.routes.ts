@@ -70,6 +70,7 @@ export function meRoutes({ db }: AppDeps) {
           db,
           c.get("participantId"),
           c.req.valid("json"),
+          new Date(),
         );
         return c.json(result, result.ok ? 200 : 400);
       },
