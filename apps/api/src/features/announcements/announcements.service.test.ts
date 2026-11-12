@@ -14,9 +14,10 @@ import {
   type FakeIntegrations,
 } from "../../integrations/fakes";
 import { createTestDb } from "../../test-utils/db";
+import { buildCallContext } from "../calls/calls.service";
 import { runSchedulerTick } from "../scheduler/scheduler.service";
 import { fromToronto } from "../scheduler/toronto-time";
-import { announcementSms, queueAnnouncement } from "./announcements.service";
+import { queueAnnouncement } from "./announcements.service";
 
 let db: Db;
 let fakes: FakeIntegrations;
@@ -76,18 +77,21 @@ describe("announcements", () => {
 
     await tick(afternoon);
     expect(fakes.sms.sent.map((m) => [m.to, m.body])).toEqual([
-      [asha.phone, `From your organizer: ${body}`],
-      [bala.phone, `From your organizer: ${body}`],
+      [asha.phone, body],
+      [bala.phone, body],
     ]);
     expect(fakes.voice.calls).toHaveLength(0);
-    // In their thread as Santa's text, so the SMS agent sees what they reply to.
+    // In their thread as the organizer's, so the SMS agent knows who a reply answers.
     expect(
       db
         .select({ sender: messages.sender, body: messages.body })
         .from(messages)
         .where(eq(messages.participantId, asha.id))
         .all(),
-    ).toEqual([{ sender: "santa", body: announcementSms(body) }]);
+    ).toEqual([{ sender: "organizer", body }]);
+    expect(buildCallContext(db, asha.id).memory).toContain(
+      `SMS] Organizer: ${body}`,
+    );
     expect(
       db
         .select()

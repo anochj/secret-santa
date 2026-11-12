@@ -11,14 +11,6 @@ export const ANNOUNCEMENT_MAX_LENGTH = 600;
 
 export const announcementPayload = z.object({ body: z.string() });
 
-/**
- * The organizer's words exactly, marked as theirs so nobody takes them for
- * Santa's, and one-way (decision 0026).
- */
-export function announcementSms(body: string): string {
-  return `From your organizer: ${body}`;
-}
-
 export type AnnouncementResult =
   | { ok: true; queued: number }
   | { ok: false; status: 400 | 404 | 409; message: string };

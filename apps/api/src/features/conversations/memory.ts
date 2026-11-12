@@ -2,7 +2,7 @@ export type MemoryEntry =
   | {
       kind: "sms";
       at: string;
-      sender: "participant" | "santa";
+      sender: "participant" | "santa" | "organizer";
       body: string;
       relayLine: "my_santa" | "my_giftee" | null;
     }
@@ -16,7 +16,9 @@ export function renderMemory(
   const lines = entries.map((entry) => {
     const day = entry.at.slice(0, 10);
     if (entry.kind === "call") return `[${day} call] ${entry.summary}`;
-    const who = entry.sender === "santa" ? "Santa" : "They";
+    const who = { santa: "Santa", organizer: "Organizer", participant: "They" }[
+      entry.sender
+    ];
     // Labelled so the agent knows which line a reply belongs on (decision 0022).
     const line = entry.relayLine
       ? entry.relayLine === "my_santa"

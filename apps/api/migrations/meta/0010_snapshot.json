@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "06361524-ab95-4197-81ab-fc92377dfea0",
+  "id": "19d34cb3-0372-4e6d-91e4-f3d4ff025ae6",
   "prevId": "fd0fbc43-625f-4e36-a0b6-a35009510d72",
   "tables": {
     "login_codes": {
@@ -434,7 +434,7 @@
         },
         "messages_sender": {
           "name": "messages_sender",
-          "value": "\"messages\".\"sender\" IN ('participant', 'santa')"
+          "value": "\"messages\".\"sender\" IN ('participant', 'santa', 'organizer')"
         },
         "messages_call_id_iff_call": {
           "name": "messages_call_id_iff_call",

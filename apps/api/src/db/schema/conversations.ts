@@ -55,7 +55,8 @@ export const messageChannels = ["sms", "call"] as const;
 /** Which anonymous line a relay row belongs to, from this participant's side (decision 0022). */
 export const relayLines = ["my_santa", "my_giftee"] as const;
 export type RelayLine = (typeof relayLines)[number];
-export const messageSenders = ["participant", "santa"] as const;
+/** `organizer` is an announcement, texted word for word (decision 0026). */
+export const messageSenders = ["participant", "santa", "organizer"] as const;
 
 /** One log for SMS and call turns, shared across channels. */
 export const messages = sqliteTable(

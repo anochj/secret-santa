@@ -221,8 +221,9 @@ function Announce({
     <form className="card stack" onSubmit={submit}>
       <h2>Announcement</h2>
       <p className="hint">
-        Santa texts it word for word, starting "From your organizer:". It's
-        one-way: replies reach Santa, who can't pass them on to you.
+        Santa texts it from its own number exactly as you write it, so say it's
+        from you. It's one-way: replies reach Santa, who can't pass them on to
+        you.
       </p>
       <label>
         To
