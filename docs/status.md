@@ -49,7 +49,7 @@ All P0 code is built and tested with fakes. What's left is the real-phone rehear
 | Area | Requirement | Status | Notes |
 | --- | --- | --- | --- |
 | Calls | Confirmation SMS after extraction | ⬜ | |
-| Scheduler | Contact rules: call gap, router, texts only after an exhausted welcome, welcome stops at the deadline, a text covers waiting topics | 🟨 | Call gap, texts-only after an exhausted welcome, welcome stops at the deadline built. [0026](decisions/0026-proactive-topics-and-contact-rules.md) |
+| Scheduler | Contact rules: call gap, router, texts only after an exhausted welcome, welcome stops at the deadline, a text covers waiting topics | 🟨 | Built for today's topics: call gap, texts-only after an exhausted welcome, welcome stops at the deadline, a text covers waiting relay calls. The router and "one contact covers all pending" come with the first new topic. [0026](decisions/0026-proactive-topics-and-contact-rules.md) |
 | Onboarding | Welcome by SMS | ⬜ | |
 | Reminders | Topics: wishlist nudges, recipient updates, deadline heads-up, goodbye call | ⬜ | |
 | Announcements | Organizer text to everyone or one person | ⬜ | |
