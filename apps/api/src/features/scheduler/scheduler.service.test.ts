@@ -519,6 +519,29 @@ describe("wishlist nudges", () => {
     expect(nudge(bala.id)?.attempts).toBe(1);
   });
 
+  test("a call after the plan's last step doesn't ask again", async () => {
+    const { bala } = welcomedBala();
+    for (let n = 0; n < 4; n++) {
+      await tick(new Date(Date.parse(nudge(bala.id)?.dueAt ?? "")));
+    }
+    // Settling after the last call, a callback comes due.
+    expect(nudge(bala.id)).toMatchObject({ status: "pending", attempts: 4 });
+    const during = new Date(
+      Date.parse(nudge(bala.id)?.dueAt ?? "") - 3_600_000,
+    );
+    insertTopic(db, {
+      participantId: bala.id,
+      kind: "callback",
+      dedupeKey: "callback:b",
+      dueAt: during,
+    });
+    await tick(during);
+    expect(fakes.voice.calls).toHaveLength(4);
+    expect(
+      fakes.voice.calls.at(-1)?.dynamicVariables.call_reasons,
+    ).not.toContain("wishlist");
+  });
+
   test("adding an item stops it", async () => {
     const { bala } = welcomedBala();
     const done = await runNudge(bala.id, (n) => {

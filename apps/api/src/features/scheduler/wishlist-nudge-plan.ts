@@ -64,9 +64,9 @@ const MIN_STEP_GAP = 2 * DAY;
 /**
  * Pure: step `index` after the previous step ran at `lastAttemptAt`. Its
  * planned time, but never sooner than 2 days after the last step, so a late
- * step doesn't bring the next one right after it. A pushed call still lands
- * on a slot at a different time of day. Undefined if it lands after the
- * cutoff.
+ * step doesn't bring the next one right after it. Retry calls are timed
+ * from the call that actually ran, so they always change the time of day.
+ * Undefined if it lands after the cutoff.
  */
 export function wishlistNudgeNext(
   index: number,
@@ -81,15 +81,20 @@ export function wishlistNudgeNext(
     new Date(lastAttemptAt.getTime() + MIN_STEP_GAP),
     quiet,
   );
-  if (step.dueAt >= earliest) return step;
-  let dueAt = earliest;
-  if (step.channel === "call") {
-    // Still a call slot, at a different time of day from the last try.
+  let dueAt = step.dueAt;
+  if (step.channel === "call" && index > 1) {
+    // A retry follows the call that actually ran: 2 days on, at another
+    // time of day. On schedule, that's the planned slot.
     const rotated = slotAfter(lastAttemptAt, MIN_STEP_GAP / DAY);
     dueAt = nextAllowed(
       rotated >= earliest ? rotated : callSlot(earliest, 0),
       quiet,
     );
+  } else if (dueAt < earliest) {
+    dueAt =
+      step.channel === "call"
+        ? nextAllowed(callSlot(earliest, 0), quiet)
+        : earliest;
   }
   return dueAt <= wishlistNudgeCutoff(onboardedAt, deadline)
     ? { ...step, dueAt }

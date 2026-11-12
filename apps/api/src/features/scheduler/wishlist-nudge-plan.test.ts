@@ -146,12 +146,27 @@ describe("delayed nudge calls", () => {
             torontoParts(last).minutes,
           );
         }
-        // Sometimes down for whole days, so the step runs late.
+        // Sometimes down for a while, so the step runs late.
         last = new Date(
-          next.dueAt.getTime() + Math.floor(Math.random() * 4) * DAY,
+          next.dueAt.getTime() +
+            (Math.random() < 0.5 ? 0 : Math.random() * 3 * DAY),
         );
       }
     }
+  });
+
+  test("the example from review: the first call 3.5 hours late", () => {
+    const onboarded = fromToronto(2026, 12, 1, 14 * 60);
+    const deadline = fromToronto(2026, 12, 29, 14 * 60);
+    const ranAt = fromToronto(2026, 12, 13, 18 * 60 + 30);
+    const next = wishlistNudgeNext(
+      2,
+      onboarded,
+      deadline,
+      DEFAULT_QUIET,
+      ranAt,
+    );
+    expect(next && formatTorontoLocal(next.dueAt)).toBe("2026-12-16T11:00");
   });
 
   test("the example from review: a text 15 days late", () => {
@@ -172,9 +187,9 @@ describe("delayed nudge calls", () => {
       last = next.dueAt;
     }
     expect(times).toEqual([
-      "2026-12-18T18:30",
-      "2026-12-21T11:00",
-      "2026-12-23T15:00",
+      "2026-12-18T15:00",
+      "2026-12-20T18:30",
+      "2026-12-23T11:00",
     ]);
   });
 });

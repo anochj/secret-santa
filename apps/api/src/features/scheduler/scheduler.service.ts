@@ -209,8 +209,11 @@ async function contactParticipant(
     const variables = buildCallContext(db, participantId, {
       direction: "outbound",
       callbackRequested: due.some((t) => t.kind === "callback"),
-      // One call covers every pending topic, due or not.
-      wishlistNudge: pendingNudge !== undefined,
+      // One call covers every pending topic, due or not, while the plan
+      // is still running and before the cutoff.
+      wishlistNudge:
+        pendingNudge !== undefined &&
+        nudgeStepNow(pendingNudge, target, now) !== undefined,
     });
     let started: { conversationId: string; callSid: string };
     try {
