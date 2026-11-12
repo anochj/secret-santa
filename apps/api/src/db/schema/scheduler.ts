@@ -13,7 +13,12 @@ import { participants } from "./events";
  * What Santa has to bring up with someone (decision 0014). One contact
  * covers every pending topic for that person.
  */
-export const topicKinds = ["welcome", "callback", "relay"] as const;
+export const topicKinds = [
+  "welcome",
+  "callback",
+  "relay",
+  "wishlist_nudge",
+] as const;
 export type TopicKind = (typeof topicKinds)[number];
 
 export const urgencies = ["low", "medium", "high"] as const;

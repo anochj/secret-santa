@@ -62,6 +62,8 @@ export const participants = sqliteTable(
     /** Rolling cross-channel memory. Never copied into a new event. */
     summary: text(),
     onboardedAt: text(),
+    /** When they said they'd rather be surprised than make a wishlist (decision 0026). */
+    surpriseMeAt: text(),
     createdAt: createdAt(),
   },
   (t) => [

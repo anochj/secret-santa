@@ -57,6 +57,13 @@
       "when": 1794355877700,
       "tag": "0007_event_organizers",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1794447304605,
+      "tag": "0008_wishlist_nudge",
+      "breakpoints": true
     }
   ]
 }
