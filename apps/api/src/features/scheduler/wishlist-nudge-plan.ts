@@ -1,6 +1,6 @@
 import { nextAllowed, type QuietHours } from "./quiet-hours";
 import { fromToronto, torontoParts } from "./toronto-time";
-import { CALL_SLOTS } from "./welcome-plan";
+import { CALL_SLOTS, slotAfter } from "./welcome-plan";
 
 const DAY = 24 * 60 * 60 * 1000;
 /** Nudges stop this long before the gift deadline, when a list is too late to help. */
@@ -64,8 +64,9 @@ const MIN_STEP_GAP = 2 * DAY;
 /**
  * Pure: step `index` after the previous step ran at `lastAttemptAt`. Its
  * planned time, but never sooner than 2 days after the last step, so a late
- * step doesn't bring the next one right after it; undefined if that lands
- * after the cutoff.
+ * step doesn't bring the next one right after it. A pushed call still lands
+ * on a slot at a different time of day. Undefined if it lands after the
+ * cutoff.
  */
 export function wishlistNudgeNext(
   index: number,
@@ -81,8 +82,17 @@ export function wishlistNudgeNext(
     quiet,
   );
   if (step.dueAt >= earliest) return step;
-  return earliest <= wishlistNudgeCutoff(onboardedAt, deadline)
-    ? { ...step, dueAt: earliest }
+  let dueAt = earliest;
+  if (step.channel === "call") {
+    // Still a call slot, at a different time of day from the last try.
+    const rotated = slotAfter(lastAttemptAt, MIN_STEP_GAP / DAY);
+    dueAt = nextAllowed(
+      rotated >= earliest ? rotated : callSlot(earliest, 0),
+      quiet,
+    );
+  }
+  return dueAt <= wishlistNudgeCutoff(onboardedAt, deadline)
+    ? { ...step, dueAt }
     : undefined;
 }
 

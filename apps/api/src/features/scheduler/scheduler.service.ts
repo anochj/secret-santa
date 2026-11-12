@@ -188,20 +188,24 @@ async function contactParticipant(
 
   if (callTopics.length > 0) {
     const since = new Date(now.getTime() - DAY_MS);
-    // At the instance cap the due topics stay due for the next tick.
-    if (countOutboundCalls(db, since) >= deps.limits.perDay) return;
-    if (
+    // At the instance cap the call topics stay due for the next tick; at
+    // the person's cap they wait an hour. Either way, due texts still go.
+    if (countOutboundCalls(db, since) >= deps.limits.perDay) {
+      callTopics = [];
+    } else if (
       countOutboundCalls(db, since, participantId) >=
       deps.limits.perPersonPerDay
     ) {
       postpone(
         db,
-        due,
+        callTopics,
         nextAllowed(new Date(now.getTime() + CAP_DELAY_MS), quiet),
       );
-      return;
+      callTopics = [];
     }
+  }
 
+  if (callTopics.length > 0) {
     const variables = buildCallContext(db, participantId, {
       direction: "outbound",
       callbackRequested: due.some((t) => t.kind === "callback"),

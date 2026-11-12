@@ -93,9 +93,18 @@ export function welcomeDueAt(
       quiet,
     );
   }
-  const last = torontoParts(lastAttemptAt);
-  const later = CALL_SLOTS.find((s) => s >= last.minutes + SLOT_SHIFT_MINUTES);
+  return nextAllowed(slotAfter(lastAttemptAt, step.gap.days), quiet);
+}
+
+/**
+ * Pure: the call slot `days` days after `last`, at least 2 hours later in
+ * the day than it was, rolling to the next day's first slot if none is. So a
+ * retry is at least `days` later and at a different time of day.
+ */
+export function slotAfter(last: Date, days: number): Date {
+  const p = torontoParts(last);
+  const later = CALL_SLOTS.find((s) => s >= p.minutes + SLOT_SHIFT_MINUTES);
   const slot = later ?? (CALL_SLOTS[0] as number);
-  const day = last.day + step.gap.days + (later === undefined ? 1 : 0);
-  return nextAllowed(fromToronto(last.year, last.month, day, slot), quiet);
+  const day = p.day + days + (later === undefined ? 1 : 0);
+  return fromToronto(p.year, p.month, day, slot);
 }

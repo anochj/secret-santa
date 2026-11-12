@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { routeChannel } from "./channel";
 import { isQuiet } from "./quiet-hours";
-import { formatTorontoLocal, fromToronto } from "./toronto-time";
+import { formatTorontoLocal, fromToronto, torontoParts } from "./toronto-time";
 import {
   type NudgeStep,
   wishlistNudgeCutoff,
@@ -122,6 +122,60 @@ describe("wishlistNudgeNext", () => {
       expect(next.dueAt.getTime()).toBeLessThanOrEqual(cutoff.getTime());
       expect(isQuiet(next.dueAt, quiet)).toBe(false);
     }
+  });
+});
+
+describe("delayed nudge calls", () => {
+  test("still rotate the time of day", () => {
+    const final = 3;
+    for (let i = 0; i < RUNS; i++) {
+      const at = new Date(Date.UTC(2026, 0, 1) + Math.random() * 730 * DAY);
+      const deadline = new Date(at.getTime() + (20 + Math.random() * 40) * DAY);
+      let last = wishlistNudgeStep(0, at, deadline, DEFAULT_QUIET)?.dueAt;
+      for (let index = 1; last && index <= final; index++) {
+        const next = wishlistNudgeNext(
+          index,
+          at,
+          deadline,
+          DEFAULT_QUIET,
+          last,
+        );
+        if (!next) break;
+        if (index > 1) {
+          expect(torontoParts(next.dueAt).minutes).not.toBe(
+            torontoParts(last).minutes,
+          );
+        }
+        // Sometimes down for whole days, so the step runs late.
+        last = new Date(
+          next.dueAt.getTime() + Math.floor(Math.random() * 4) * DAY,
+        );
+      }
+    }
+  });
+
+  test("the example from review: a text 15 days late", () => {
+    const onboarded = fromToronto(2026, 12, 1, 14 * 60);
+    const deadline = fromToronto(2026, 12, 29, 14 * 60);
+    const times: string[] = [];
+    let last = fromToronto(2026, 12, 16, 14 * 60);
+    for (let index = 1; index <= 3; index++) {
+      const next = wishlistNudgeNext(
+        index,
+        onboarded,
+        deadline,
+        DEFAULT_QUIET,
+        last,
+      );
+      if (!next) break;
+      times.push(formatTorontoLocal(next.dueAt));
+      last = next.dueAt;
+    }
+    expect(times).toEqual([
+      "2026-12-18T18:30",
+      "2026-12-21T11:00",
+      "2026-12-23T15:00",
+    ]);
   });
 });
 

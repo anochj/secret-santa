@@ -503,6 +503,22 @@ describe("wishlist nudges", () => {
     expect(fakes.sms.sent).toHaveLength(0);
   });
 
+  test("a capped call doesn't hold back a due nudge text", async () => {
+    const { bala } = welcomedBala();
+    const textDue = new Date(nudge(bala.id)?.dueAt ?? "");
+    insertTopic(db, {
+      participantId: bala.id,
+      kind: "callback",
+      dedupeKey: "callback:b",
+      dueAt: textDue,
+    });
+    limits = { perPersonPerDay: 0, perDay: 300 };
+    await tick(textDue);
+    expect(fakes.voice.calls).toHaveLength(0);
+    expect(fakes.sms.sent.map((m) => m.body)).toEqual([WISHLIST_NUDGE_SMS]);
+    expect(nudge(bala.id)?.attempts).toBe(1);
+  });
+
   test("adding an item stops it", async () => {
     const { bala } = welcomedBala();
     const done = await runNudge(bala.id, (n) => {
