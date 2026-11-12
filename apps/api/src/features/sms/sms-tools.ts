@@ -79,6 +79,11 @@ export async function runSmsTool(
    * positions refer to it, so two removals in one turn don't shift each other.
    */
   seenWishlist?: WishlistItem[],
+  /**
+   * Called when the model marks the welcome done. The caller records it only
+   * once the reply that reveals the recipient has been sent.
+   */
+  onWelcome?: () => void,
 ): Promise<string> {
   if (!(call.name in toolSchemas)) return `Unknown tool ${call.name}.`;
   const name = call.name as ToolName;
@@ -151,18 +156,39 @@ export async function runSmsTool(
         : "Not sent: the message mentions the sender's name. Rewrite it without names and try again.";
     }
     case "complete_welcome": {
-      // Only the sender's own welcome, and only once there's a recipient to
-      // reveal (decision 0026).
-      if (findRecipientId(db, participantId) === undefined) {
+      const blocker = welcomeBlocker(db, participantId);
+      if (blocker === "not_drawn") {
         return "Not recorded: names aren't drawn yet, so there's no one to reveal.";
       }
-      if (findParticipantProfile(db, participantId)?.onboardedAt) {
-        return "They've already had their welcome.";
-      }
-      updatePreferences(db, participantId, { onboardedAt: now.toISOString() });
-      return "Welcome recorded.";
+      if (blocker === "already") return "They've already had their welcome.";
+      onWelcome?.();
+      return "Welcome will be recorded once your reply is sent.";
     }
   }
+}
+
+/**
+ * Why the sender's welcome can't be recorded, or null if it can: only their
+ * own, only once there's a recipient to reveal, and never twice (decision
+ * 0026).
+ */
+export function welcomeBlocker(
+  db: Db,
+  participantId: number,
+): "not_drawn" | "already" | null {
+  if (findRecipientId(db, participantId) === undefined) return "not_drawn";
+  if (findParticipantProfile(db, participantId)?.onboardedAt) return "already";
+  return null;
+}
+
+/** Records an SMS welcome, if it still can be. */
+export function recordSmsWelcome(
+  db: Db,
+  participantId: number,
+  now: Date,
+): void {
+  if (welcomeBlocker(db, participantId) !== null) return;
+  updatePreferences(db, participantId, { onboardedAt: now.toISOString() });
 }
 
 function wishlistText(db: Db, participantId: number): string {

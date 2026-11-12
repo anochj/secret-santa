@@ -21,7 +21,7 @@ import {
   countIncomingSmsCapped,
   insertSms,
 } from "./sms.queries";
-import { runSmsTool, smsToolDefinitions } from "./sms-tools";
+import { recordSmsWelcome, runSmsTool, smsToolDefinitions } from "./sms-tools";
 
 export const UNKNOWN_SENDER_REPLY =
   "Ho ho ho! This is Santa. I don't have you on my list. Ask your organizer to add you!";
@@ -153,6 +153,7 @@ async function answerSms(
 
   // The wishlist at the start of each model turn (see runSmsTool).
   const seen = { turn: -1, wishlist: [] as WishlistItem[] };
+  let welcomed = false;
   let text: string | null;
   try {
     text = await runSmsAgent({
@@ -172,6 +173,9 @@ async function answerSms(
           call,
           now,
           seen.wishlist,
+          () => {
+            welcomed = true;
+          },
         );
       },
     });
@@ -180,6 +184,9 @@ async function answerSms(
     throw error;
   }
   await reply(text ?? FALLBACK_REPLY);
+  // Only now has the reveal reached them; a failed model run or send leaves
+  // the welcome to do (decision 0026).
+  if (welcomed && text) recordSmsWelcome(db, participantId, now);
 }
 
 /** The same scoped context Santa gets on calls, as text for the SMS agent. */

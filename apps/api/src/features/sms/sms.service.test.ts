@@ -391,7 +391,9 @@ describe("welcome by text", () => {
     await text(bala.phone, "hi santa, what's this about?");
 
     expect(fakes.llm.turnRequests[0]?.instructions).toContain("# The welcome");
-    expect(toolOutputs()).toEqual(["Welcome recorded."]);
+    expect(toolOutputs()).toEqual([
+      "Welcome will be recorded once your reply is sent.",
+    ]);
     expect(onboardedAt(bala.id)).toBe(now.toISOString());
 
     await runSchedulerTick(
@@ -441,6 +443,24 @@ describe("welcome by text", () => {
 
     expect(onboardedAt(bala.id)).toBe(now.toISOString());
     expect(onboardedAt(asha.id)).toBeNull();
+  });
+
+  test("a welcome isn't recorded if the reply never goes out", async () => {
+    const { bala } = loopOfThree("active");
+    // The model fails after calling the tool.
+    fakes.llm.turns.push(toolTurn("complete_welcome", {}));
+    await text(bala.phone, "hi santa");
+    expect(fakes.sms.sent.map((m) => m.body)).toEqual([FALLBACK_REPLY]);
+    expect(onboardedAt(bala.id)).toBeNull();
+
+    // The reply is written, but Twilio rejects it.
+    fakes.llm.turns.push(
+      toolTurn("complete_welcome", {}),
+      replyTurn("You're buying for Chitra!"),
+    );
+    fakes.sms.failNext = new Error("Twilio down");
+    await text(bala.phone, "hi again");
+    expect(onboardedAt(bala.id)).toBeNull();
   });
 
   test("an earlier welcome keeps its time", async () => {
