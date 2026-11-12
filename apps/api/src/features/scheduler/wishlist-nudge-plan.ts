@@ -9,6 +9,8 @@ const STOP_BEFORE_DEADLINE = 3 * DAY;
 const DEFAULT_WINDOW = 25 * DAY;
 /** Call retries after the first nudge call. */
 const RETRIES = 2;
+/** Steps in a full plan: the text, the first call and its retries. */
+export const WISHLIST_NUDGE_STEPS = 2 + RETRIES;
 
 export type NudgeStep = { channel: "sms" | "call"; dueAt: Date };
 
@@ -54,6 +56,34 @@ export function wishlistNudgeStep(
           ),
         };
   return step.dueAt <= cutoff ? step : undefined;
+}
+
+/** The least time between two nudge steps, however late the last one ran. */
+const MIN_STEP_GAP = 2 * DAY;
+
+/**
+ * Pure: step `index` after the previous step ran at `lastAttemptAt`. Its
+ * planned time, but never sooner than 2 days after the last step, so a late
+ * step doesn't bring the next one right after it; undefined if that lands
+ * after the cutoff.
+ */
+export function wishlistNudgeNext(
+  index: number,
+  onboardedAt: Date,
+  deadline: Date | null,
+  quiet: QuietHours,
+  lastAttemptAt: Date,
+): NudgeStep | undefined {
+  const step = wishlistNudgeStep(index, onboardedAt, deadline, quiet);
+  if (!step) return undefined;
+  const earliest = nextAllowed(
+    new Date(lastAttemptAt.getTime() + MIN_STEP_GAP),
+    quiet,
+  );
+  if (step.dueAt >= earliest) return step;
+  return earliest <= wishlistNudgeCutoff(onboardedAt, deadline)
+    ? { ...step, dueAt: earliest }
+    : undefined;
 }
 
 /**

@@ -5,6 +5,7 @@ import { formatTorontoLocal, fromToronto } from "./toronto-time";
 import {
   type NudgeStep,
   wishlistNudgeCutoff,
+  wishlistNudgeNext,
   wishlistNudgeStep,
 } from "./wishlist-nudge-plan";
 
@@ -100,6 +101,26 @@ describe("wishlist nudge plan", () => {
           else expect(gap).toBeGreaterThanOrEqual(2 * DAY - HOUR);
         }
       });
+    }
+  });
+});
+
+describe("wishlistNudgeNext", () => {
+  test("a late step pushes the next one 2 days out, never past the cutoff", () => {
+    for (let i = 0; i < RUNS; i++) {
+      const quiet = { start: randomHhmm(), end: randomHhmm() };
+      const at = new Date(Date.UTC(2026, 0, 1) + Math.random() * 730 * DAY);
+      const deadline = new Date(at.getTime() + Math.random() * 70 * DAY);
+      const cutoff = wishlistNudgeCutoff(at, deadline);
+      const index = 1 + Math.floor(Math.random() * 3);
+      const last = new Date(at.getTime() + Math.random() * 30 * DAY);
+      const next = wishlistNudgeNext(index, at, deadline, quiet, last);
+      if (!next) continue;
+      expect(next.dueAt.getTime()).toBeGreaterThanOrEqual(
+        last.getTime() + 2 * DAY,
+      );
+      expect(next.dueAt.getTime()).toBeLessThanOrEqual(cutoff.getTime());
+      expect(isQuiet(next.dueAt, quiet)).toBe(false);
     }
   });
 });

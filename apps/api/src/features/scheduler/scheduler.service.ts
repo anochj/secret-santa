@@ -31,7 +31,9 @@ import {
 } from "./wishlist-nudge.service";
 import {
   type NudgeStep,
+  WISHLIST_NUDGE_STEPS,
   wishlistNudgeCutoff,
+  wishlistNudgeNext,
   wishlistNudgeStep,
 } from "./wishlist-nudge-plan";
 
@@ -42,6 +44,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const RETRY_AFTER_ERROR_MS = 30 * 60 * 1000;
 /** A person at their daily call cap is looked at again an hour later. */
 const CAP_DELAY_MS = 60 * 60 * 1000;
+/** How long a finished nudge waits for its last call's transcript. */
+const NUDGE_SETTLE_MS = DAY_MS;
 /** The least time between two calls Santa decides on (decision 0026). */
 const CALL_GAP_MS = 2 * DAY_MS;
 
@@ -312,7 +316,11 @@ function nudgeStepNow(
   );
 }
 
-/** Moves a nudge to its next step, or marks it exhausted after the last. */
+/**
+ * Moves a nudge to its next step. After the last one it stays pending a day
+ * longer, so a call they answer is seen (the transcript comes later) and the
+ * nudge ends done rather than exhausted.
+ */
 function advanceNudge(
   db: Parameters<typeof updateTopic>[0],
   nudge: Topic,
@@ -321,20 +329,22 @@ function advanceNudge(
 ): void {
   const attempts = nudge.attempts + 1;
   const next = target.onboardedAt
-    ? wishlistNudgeStep(
+    ? wishlistNudgeNext(
         attempts,
         new Date(target.onboardedAt),
         nudgeDeadline(target),
         quietOf(target),
+        now,
       )
     : undefined;
   updateTopic(db, nudge.id, {
-    attempts,
+    // Past the plan, so the next look can only settle it.
+    attempts: next ? attempts : WISHLIST_NUDGE_STEPS,
     lastAttemptAt: now.toISOString(),
     lastError: null,
-    ...(next
-      ? { dueAt: next.dueAt.toISOString() }
-      : { status: "exhausted" as const }),
+    dueAt: (
+      next?.dueAt ?? new Date(now.getTime() + NUDGE_SETTLE_MS)
+    ).toISOString(),
   });
 }
 

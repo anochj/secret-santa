@@ -461,6 +461,41 @@ describe("wishlist nudges", () => {
     expect(nudge(bala.id)?.status).toBe("exhausted");
   });
 
+  test("a late first text still leaves 2 days before the first call", async () => {
+    const { bala } = welcomedBala();
+    // Down for 10 days: the text goes out after the first call was planned.
+    const late = new Date(afternoon.getTime() + 15 * DAY);
+    await tick(late);
+    expect(fakes.sms.sent.map((m) => m.body)).toEqual([WISHLIST_NUDGE_SMS]);
+    const next = nudge(bala.id);
+    expect(next?.status).toBe("pending");
+    expect(Date.parse(next?.dueAt ?? "")).toBeGreaterThanOrEqual(
+      late.getTime() + 2 * DAY,
+    );
+    await tick(new Date(late.getTime() + 60_000));
+    expect(fakes.voice.calls).toHaveLength(0);
+  });
+
+  test("answering the last call ends it done, not exhausted", async () => {
+    const { bala } = welcomedBala();
+    const done = await runNudge(bala.id, (n) => {
+      const last = db.select().from(calls).all().at(-1);
+      if (n === 4 && last) {
+        db.insert(messages)
+          .values({
+            participantId: bala.id,
+            channel: "call",
+            sender: "participant",
+            body: "Surprise is fine, maybe",
+            callId: last.id,
+          })
+          .run();
+      }
+    });
+    expect(done).toEqual(["sms", "call", "call", "call"]);
+    expect(nudge(bala.id)?.status).toBe("done");
+  });
+
   test("adding an item stops it", async () => {
     const { bala } = welcomedBala();
     const done = await runNudge(bala.id, (n) => {
