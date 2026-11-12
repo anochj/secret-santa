@@ -28,6 +28,12 @@ A failed call start or SMS keeps the step, records `last_error`, and retries in 
 
 We don't detect missed calls. A welcome is simply not done until extraction reports a reveal, or an SMS welcome records one (`onboarded_at`), so when the next step comes due, the last call is treated as missed.
 
+## Wishlist nudges
+
+`wishlistNudgeStep` in `wishlist-nudge-plan.ts` ([decision 0026](../decisions/0026-proactive-topics-and-contact-rules.md)) sizes the plan to the window from `onboarded_at` to a cutoff 3 days before the gift deadline (the event date with no deadline; 25 days with neither). Step 0 is a text at 30% of the window, clamped to 2 to 7 days. Step 1 is a call 20% later, clamped to 2 to 5 days, in the first call slot at or after that. Steps 2 and 3 are retries 2 and 4 days on, each one slot later in the day, rolling to the next day past 18:30. Quiet hours apply, and any step after the cutoff ends the plan. A window under 2 days gets no nudges, and snapping to a slot can push a short event's call past the cutoff, so a 1-week event gets only the text. Property tests: no step after the cutoff or in quiet hours, and calls at least 2 days apart (less an hour for DST).
+
+`routeChannel` in `channel.ts` decides call or text from preference and the topic's fixed priority: `sms` texts; `important_only` calls only for high; `call` or not set calls for medium and high; texts only after an exhausted welcome.
+
 ## Caps
 
 `CALLS_PER_PERSON_PER_DAY` (5) and `CALLS_PER_DAY` (300) count outbound calls in the last 24 hours. A person at their cap is looked at again an hour later; at the instance cap, calls wait for a later tick but the tick carries on, so texts (relays, welcome SMS) still go out. Outbound `calls.created_at` is stamped with the scheduler's clock so the caps use the same time as the rows they count.

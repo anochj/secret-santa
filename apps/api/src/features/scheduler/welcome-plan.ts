@@ -27,7 +27,7 @@ export const WELCOME_PLAN: Step[] = [
 ];
 
 /** Toronto times Santa aims for on retries: late morning, afternoon, evening. */
-const CALL_SLOTS = [11 * 60, 15 * 60, 18 * 60 + 30];
+export const CALL_SLOTS = [11 * 60, 15 * 60, 18 * 60 + 30];
 
 /** A retry slot must be at least this much later in the day than the last try. */
 const SLOT_SHIFT_MINUTES = 120;
