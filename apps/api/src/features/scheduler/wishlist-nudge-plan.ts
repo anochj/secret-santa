@@ -107,7 +107,11 @@ export function wishlistNudgeNext(
  * last slot, so no two calls land at the same time of day.
  */
 function callSlot(earliest: Date, retry: number): Date {
-  const p = torontoParts(earliest);
+  // Slots are whole minutes, so round up: 15:00:30 must not get 15:00.
+  const minute = 60_000;
+  const p = torontoParts(
+    new Date(Math.ceil(earliest.getTime() / minute) * minute),
+  );
   const first = CALL_SLOTS.findIndex((s) => s >= p.minutes);
   const slot = first === -1 ? 0 : first;
   const day = p.day + (first === -1 ? 1 : 0);
