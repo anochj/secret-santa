@@ -19,6 +19,7 @@ export function createIntegrations(env: Env): Integrations {
       apiKey: env.ELEVENLABS_API_KEY,
       agentId: env.ELEVENLABS_AGENT_ID,
       phoneNumberId: env.ELEVENLABS_PHONE_NUMBER_ID,
+      dictionaryId: env.ELEVENLABS_PRONUNCIATION_DICTIONARY_ID,
     }),
     llm: createOpenAiLlm({
       apiKey: env.OPENAI_API_KEY,

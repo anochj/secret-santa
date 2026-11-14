@@ -23,7 +23,16 @@ export interface Voice {
     /** Overrides the agent's language, e.g. "ta" (needs the Security tab setting). */
     language?: string;
   }): Promise<{ conversationId: string; callSid: string }>;
+
+  /**
+   * Replaces every rule in Santa's pronunciation dictionary and points the
+   * agent at the new version. An empty list detaches the dictionary.
+   */
+  setPronunciations(rules: PronunciationRule[]): Promise<void>;
 }
+
+/** Santa's voice says `alias` wherever it reads `name`. */
+export type PronunciationRule = { name: string; alias: string };
 
 /** Which job is asking, so each job's model comes from env (decision 0017). */
 export type LlmJob = "sms" | "extraction";

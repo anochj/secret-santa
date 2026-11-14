@@ -20,6 +20,7 @@ The MVP is done when a rehearsal on real phones passes: you plus 2 or 3 testers,
   - Security tab: allow the System prompt override (every call) and the language override (Tamil).
   - Call-start webhook: `<PUBLIC_BASE_URL>/webhooks/elevenlabs/call-start`, with a custom header `x-santa-secret: <ELEVENLABS_CALL_START_SECRET>`.
   - Post-call webhook: `<PUBLIC_BASE_URL>/webhooks/elevenlabs/post-call`, HMAC secret `ELEVENLABS_WEBHOOK_SECRET`.
+  - Pronunciation dictionary created and in `ELEVENLABS_PRONUNCIATION_DICTIONARY_ID` ([local-setup.md](local-setup.md) step 4.6); the API key can write dictionaries and agents.
 - Write the Eelam Tamil opening in `apps/api/src/features/calls/call-context.ts` and check the two scripted welcome lines in `santa-voice/welcome.md`.
 
 ## 3. Run it
@@ -50,3 +51,4 @@ Run it once by yourself first, in sim mode: your real phone plus fake participan
 - Whether ElevenLabs calls our call-start webhook for outbound calls too ([scheduler.md](implementation/scheduler.md)). If it does, outbound calls are logged as inbound and don't count toward the caps.
 - Post-call extraction on real transcripts, especially Tamil. If Luna gets items or relays wrong, switch `LLM_MODEL_EXTRACTION` to Terra ([decision 0017](decisions/0017-openai-only.md)).
 - `webhook_events` rows with an error after each test call.
+- After saving a participant's pronunciation: the agent's Voice settings show the dictionary, and the prompt, first message, voice and tools are unchanged (the API rewrites the agent's config, [decision 0027](decisions/0027-pronunciation-dictionary-and-keywords.md)). Then a call says that name the new way, and the API log has no "Pronunciation sync failed".

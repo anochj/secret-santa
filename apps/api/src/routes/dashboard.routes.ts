@@ -26,6 +26,7 @@ import {
   type SetupResult,
 } from "../features/events/setup.service";
 import { runPairing } from "../features/pairing/pairing.service";
+import { createPronunciationSync } from "../features/people/pronunciation.service";
 import { fromToronto } from "../features/scheduler/toronto-time";
 import { type AuthEnv, requireSession } from "../middleware/session-auth";
 
@@ -77,8 +78,10 @@ const pairingMessages: Record<string, string> = {
   event_locked: "Pairings are locked once the event has started.",
 };
 
-export function dashboardRoutes({ db }: AppDeps) {
+export function dashboardRoutes({ db, integrations }: AppDeps) {
   const app = new Hono<AuthEnv>().use(requireSession(db));
+  // Runs after any change to a person; not awaited (decision 0027).
+  const syncPronunciations = createPronunciationSync(db, integrations.voice);
 
   /** 404 for events the viewer doesn't manage, so they can't tell they exist. */
   const access = (
@@ -157,7 +160,9 @@ export function dashboardRoutes({ db }: AppDeps) {
             403,
           );
         }
-        return reply(c, addOrganizer(db, eventId, c.req.valid("json")));
+        const result = addOrganizer(db, eventId, c.req.valid("json"));
+        if (result.ok) void syncPronunciations();
+        return reply(c, result);
       },
     )
     .post(
@@ -175,7 +180,9 @@ export function dashboardRoutes({ db }: AppDeps) {
         if (access(c, eventId) === "none") {
           return c.json({ ok: false, message: "Event not found." }, 404);
         }
-        return reply(c, addParticipant(db, eventId, c.req.valid("json")));
+        const result = addParticipant(db, eventId, c.req.valid("json"));
+        if (result.ok) void syncPronunciations();
+        return reply(c, result);
       },
     )
     .patch(
@@ -195,10 +202,14 @@ export function dashboardRoutes({ db }: AppDeps) {
         if (access(c, eventId) === "none") {
           return c.json({ ok: false, message: "Event not found." }, 404);
         }
-        return reply(
-          c,
-          editParticipant(db, eventId, participantId, c.req.valid("json")),
+        const result = editParticipant(
+          db,
+          eventId,
+          participantId,
+          c.req.valid("json"),
         );
+        if (result.ok) void syncPronunciations();
+        return reply(c, result);
       },
     )
     .delete(

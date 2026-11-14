@@ -11,6 +11,7 @@ function voiceReturning(status: number, body: unknown) {
     apiKey: "key",
     agentId: "agent_1",
     phoneNumberId: "phnum_1",
+    dictionaryId: "dict_1",
     fetch: fakeFetch,
   });
   return { voice, requests };
@@ -89,5 +90,115 @@ describe("createElevenLabsVoice", () => {
         conversation_id: "conv_1",
       }).voice.startCall(call),
     ).rejects.toThrow();
+  });
+});
+
+/** Answers by method and path, and records each request. */
+function voiceWithAgent(conversationConfig: unknown) {
+  const requests: { method: string; path: string; body: unknown }[] = [];
+  const fakeFetch = (async (url: string, init: RequestInit) => {
+    const path = url.replace("https://api.elevenlabs.io/v1", "");
+    const method = init.method ?? "GET";
+    requests.push({
+      method,
+      path,
+      body: init.body ? JSON.parse(String(init.body)) : undefined,
+    });
+    const body =
+      method === "POST"
+        ? { id: "dict_1", version_id: "v2", version_rules_num: 1 }
+        : method === "GET"
+          ? { agent_id: "agent_1", conversation_config: conversationConfig }
+          : { agent_id: "agent_1" };
+    return new Response(JSON.stringify(body), { status: 200 });
+  }) as unknown as typeof fetch;
+  const voice = createElevenLabsVoice({
+    apiKey: "key",
+    agentId: "agent_1",
+    phoneNumberId: "phnum_1",
+    dictionaryId: "dict_1",
+    fetch: fakeFetch,
+  });
+  return { voice, requests };
+}
+
+describe("setPronunciations", () => {
+  const config = {
+    agent: { first_message: "{{first_message}}" },
+    tts: {
+      voice_id: "santa",
+      pronunciation_dictionary_locators: [
+        { pronunciation_dictionary_id: "dict_1", version_id: "v1" },
+        { pronunciation_dictionary_id: "other", version_id: "x" },
+      ],
+    },
+  };
+
+  test("replaces the rules, then points the agent at the new version and keeps the rest", async () => {
+    const { voice, requests } = voiceWithAgent(config);
+    await voice.setPronunciations([{ name: "Thushy", alias: "Thoo-shee" }]);
+
+    expect(requests.map((r) => `${r.method} ${r.path}`)).toEqual([
+      "POST /pronunciation-dictionaries/dict_1/set-rules",
+      "GET /convai/agents/agent_1",
+      "PATCH /convai/agents/agent_1",
+    ]);
+    expect(requests[0]?.body).toEqual({
+      rules: [
+        { string_to_replace: "Thushy", type: "alias", alias: "Thoo-shee" },
+      ],
+    });
+    expect(requests[2]?.body).toEqual({
+      conversation_config: {
+        agent: { first_message: "{{first_message}}" },
+        tts: {
+          voice_id: "santa",
+          pronunciation_dictionary_locators: [
+            { pronunciation_dictionary_id: "other", version_id: "x" },
+            { pronunciation_dictionary_id: "dict_1", version_id: "v2" },
+          ],
+        },
+      },
+    });
+  });
+
+  test("an empty list detaches the dictionary without touching its rules", async () => {
+    const { voice, requests } = voiceWithAgent(config);
+    await voice.setPronunciations([]);
+
+    expect(requests.map((r) => r.method)).toEqual(["GET", "PATCH"]);
+    expect(requests[1]?.body).toEqual({
+      conversation_config: {
+        ...config,
+        tts: {
+          voice_id: "santa",
+          pronunciation_dictionary_locators: [
+            { pronunciation_dictionary_id: "other", version_id: "x" },
+          ],
+        },
+      },
+    });
+  });
+
+  test("works for an agent with no dictionaries yet", async () => {
+    const { voice, requests } = voiceWithAgent({ agent: {} });
+    await voice.setPronunciations([{ name: "Thushy", alias: "Thoo-shee" }]);
+    expect(requests[2]?.body).toEqual({
+      conversation_config: {
+        agent: {},
+        tts: {
+          pronunciation_dictionary_locators: [
+            { pronunciation_dictionary_id: "dict_1", version_id: "v2" },
+          ],
+        },
+      },
+    });
+  });
+
+  test("throws on an HTTP error", async () => {
+    const { voice } = voiceReturning(401, { detail: "bad key" });
+    await expect(
+      voice.setPronunciations([{ name: "A", alias: "B" }]),
+    ).rejects.toThrow(/401/);
   });
 });

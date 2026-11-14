@@ -71,7 +71,7 @@ P0 is the usable MVP, P1 completes the proactive Santa, and P2 is stretch. Build
 | Area | Requirement | Priority |
 | --- | --- | --- |
 | Calls | Inbound calls: the Twilio number routes to the ElevenLabs Santa agent, and the caller is identified by phone number. Unknown numbers get one fixed line and nothing else | P0 |
-| Calls | Call-start context: the server injects the caller's name and pronunciation, event details and notes, their own wishlist, their recipient and that wishlist (once active), the rolling summary and the last 20 entries ([decision 0022](decisions/0022-agent-context-window.md)) | P0 |
+| Calls | Call-start context: the server injects the caller's name, event details and notes, their own wishlist, their recipient and that wishlist (once active), the rolling summary and the last 20 entries ([decision 0022](decisions/0022-agent-context-window.md)) | P0 |
 | Calls | Post-call processing: save the transcript, extract writes (wishlist items, preferences, callback requests, relays, whether the reveal happened) with an LLM, write the call summary and update the rolling summary | P0 |
 | Calls | Voicemail: Santa recognises the greeting and hangs up silently, using ElevenLabs' built-in end-call tool ([decision 0015](decisions/0015-call-control-tools.md)) | P0 |
 | Onboarding | Welcome call asks contact method (call, sms, important\_only; the organizer may preset it, the answer wins) and quiet hours, then reveals the recipient. Everyone gets it ([decision 0020](decisions/0020-welcome-and-contact-rules.md)) | P0 |
@@ -95,7 +95,7 @@ P0 is the usable MVP, P1 completes the proactive Santa, and P2 is stretch. Build
 | Reminders | Topics: wishlist nudges sized to the time left, new items from your recipient, one deadline heads-up, a goodbye call the day before the event. No gift-buying reminders | P1 |
 | Announcements | Organizer sends a verbatim, one-way text to everyone or one person; editing details after Start offers one | P1 |
 | Dashboard | Organizer: a "Needs attention" label per participant (couldn't reach, wishlist empty, not answering) | P1 |
-| Voice | Per-person pronunciation alias applied to Santa's voice | P1 |
+| Voice | Per-person pronunciation alias applied to Santa's voice, through one ElevenLabs pronunciation dictionary the API keeps in sync ([decision 0027](decisions/0027-pronunciation-dictionary-and-keywords.md)) | P1 |
 | Dashboard | Superadmin: replay failed webhooks | P1 |
 | Dashboard | Organizer: bulk-paste participants (`Name, phone` per line) | P1 |
 | Gifts | Track gift status (bought, delivered) | P2 |
@@ -144,7 +144,7 @@ SQLite with fourteen tables. The key split is people (humans, kept across years)
 
 | Table | Holds | Key rules |
 | --- | --- | --- |
-| people | Name, E.164 phone, pronunciation alias, language, superadmin flag (`is_admin`) | Shared across events; no role but the superadmin can list them. Phone unique; pronunciation nullable, read as `COALESCE(pronunciation, name)`; language `en` or `ta` (informal Eelam Tamil, calls only) |
+| people | Name, E.164 phone, pronunciation alias, language, superadmin flag (`is_admin`) | Shared across events; no role but the superadmin can list them. Phone unique; pronunciation nullable, used only by the voice dictionary, so Santa's context always has the real name ([decision 0027](decisions/0027-pronunciation-dictionary-and-keywords.md)); language `en` or `ta` (informal Eelam Tamil, calls only) |
 | events | Name, status, event date, gift deadline, location, budget, theme, notes | Status: draft, paired, active, archived ([decision 0012](decisions/0012-event-lifecycle.md)); every detail optional. Events don't link to each other. Notes feed Santa's prompt |
 | participants | Person in an event: contact preference, quiet hours, rolling summary (never carried across events) | One row per person per event; a phone is in at most one non-archived event; quiet hours are Toronto `HH:MM` and may wrap midnight |
 | event\_organizers | Who organizes which event | Organizers needn't be participants ([decision 0018](decisions/0018-shared-instance-roles.md)) |

@@ -14,6 +14,7 @@ const env = parseEnv({
   ELEVENLABS_PHONE_NUMBER_ID: "phone",
   ELEVENLABS_WEBHOOK_SECRET: "whsec",
   ELEVENLABS_CALL_START_SECRET: "start-secret",
+  ELEVENLABS_PRONUNCIATION_DICTIONARY_ID: "dict",
   OPENAI_API_KEY: "sk",
 });
 

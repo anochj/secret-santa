@@ -85,6 +85,8 @@ export function withSim(
         state.record({ kind: "call_ringing", phone: input.to, conversationId });
         return { conversationId, callSid: `CAsim${crypto.randomUUID()}` };
       },
+      // The dictionary is the real agent's, fake participants or not.
+      setPronunciations: (rules) => real.voice.setPronunciations(rules),
     },
   };
 }

@@ -10,8 +10,8 @@ import { renderMemory } from "../conversations/memory";
 import { findRecipientId } from "../pairing/pairing.queries";
 import {
   findCurrentParticipantIdByPhone,
+  findName,
   findParticipantProfile,
-  findSpokenName,
   markRecipientSeen,
   updatePreferences,
   wantsSurprise,
@@ -75,11 +75,11 @@ export function buildCallContext(
   // Nothing is new before the welcome, which reads out the whole list.
   const seen = profile.onboardedAt ? profile.recipientSeenItemId : null;
   const recipientName =
-    recipientId === undefined ? undefined : findSpokenName(db, recipientId);
+    recipientId === undefined ? undefined : findName(db, recipientId);
   const recipient =
     recipientId !== undefined && recipientName !== undefined
       ? {
-          spokenName: recipientName,
+          name: recipientName,
           wishlist: listWishlist(db, recipientId).map((item) => ({
             text: describe(item),
             isNew: seen !== null && item.id > seen,
