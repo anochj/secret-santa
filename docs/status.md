@@ -54,7 +54,7 @@ All P0 code is built and tested with fakes. What's left is the real-phone rehear
 | Reminders | Topics: wishlist nudges, recipient updates, deadline heads-up, goodbye call | ✅ | [scheduler.md](implementation/scheduler.md) |
 | Announcements | Organizer text to everyone or one person | ✅ | [announcements.md](implementation/announcements.md) |
 | Dashboard | Organizer: "Needs attention" label | 🟨 | Built ([dashboard.md](implementation/dashboard.md)); not looked at in a browser. "Not answering" relies on ElevenLabs sending post-call for missed calls |
-| Voice | Per-person pronunciation alias | 🟨 | Built and tested with fakes: one ElevenLabs dictionary synced on every person change, and Santa gets real names ([0027](decisions/0027-pronunciation-dictionary-and-keywords.md)). Not tried against the real agent |
+| Voice | Per-person pronunciation alias | 🟨 | Built and tested with fakes: one ElevenLabs dictionary synced on every person change, and Santa gets real names ([0027](decisions/0027-pronunciation-dictionary-and-keywords.md)). Names also go out as ASR keywords on every call. Not tried against the real agent |
 | Dashboard | Superadmin: replay failed webhooks | ⬜ | Conversation logs ✂️ ([0018](decisions/0018-shared-instance-roles.md)) |
 | Dashboard | Organizer: bulk-paste participants | ⬜ | |
 

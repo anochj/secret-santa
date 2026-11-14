@@ -17,7 +17,7 @@ The MVP is done when a rehearsal on real phones passes: you plus 2 or 3 testers,
   - System tools `end_call`, `voicemail_detection` (empty voicemail message) and `language_detection`.
   - Voice: a model with expressive mode (audio tags), since the reveal line uses `[whispers]`.
   - Maximum conversation duration 900 seconds.
-  - Security tab: allow the System prompt override (every call) and the language override (Tamil).
+  - Security tab: allow the System prompt override (every call), the language override (Tamil) and the ASR keywords override (names).
   - Call-start webhook: `<PUBLIC_BASE_URL>/webhooks/elevenlabs/call-start`, with a custom header `x-santa-secret: <ELEVENLABS_CALL_START_SECRET>`.
   - Post-call webhook: `<PUBLIC_BASE_URL>/webhooks/elevenlabs/post-call`, HMAC secret `ELEVENLABS_WEBHOOK_SECRET`.
   - Pronunciation dictionary created and in `ELEVENLABS_PRONUNCIATION_DICTIONARY_ID` ([local-setup.md](local-setup.md) step 4.6); the API key can write dictionaries and agents.
@@ -52,3 +52,4 @@ Run it once by yourself first, in sim mode: your real phone plus fake participan
 - Post-call extraction on real transcripts, especially Tamil. If Luna gets items or relays wrong, switch `LLM_MODEL_EXTRACTION` to Terra ([decision 0017](decisions/0017-openai-only.md)).
 - `webhook_events` rows with an error after each test call.
 - After saving a participant's pronunciation: the agent's Voice settings show the dictionary, and the prompt, first message, voice and tools are unchanged (the API rewrites the agent's config, [decision 0027](decisions/0027-pronunciation-dictionary-and-keywords.md)). Then a call says that name the new way, and the API log has no "Pronunciation sync failed".
+- An unusual name in a call's transcript (ElevenLabs conversation history) is spelled as on the dashboard. If not, check the ASR keywords toggle.

@@ -73,6 +73,28 @@ describe("createElevenLabsVoice", () => {
     });
   });
 
+  test("passes ASR keywords when given", async () => {
+    const { voice, requests } = voiceReturning(200, {
+      success: true,
+      message: "ok",
+      conversation_id: "conv_1",
+      callSid: "CA1",
+    });
+    await voice.startCall({
+      to: "+1",
+      dynamicVariables: {},
+      prompt: "p",
+      keywords: ["Priya", "Bala"],
+    });
+    const body = JSON.parse(String(requests[0]?.init.body));
+    expect(
+      body.conversation_initiation_client_data.conversation_config_override,
+    ).toEqual({
+      agent: { prompt: { prompt: "p" } },
+      asr: { keywords: ["Priya", "Bala"] },
+    });
+  });
+
   test("throws on an HTTP error, success false, or a missing ID", async () => {
     const call = { to: "+15555550101", dynamicVariables: {}, prompt: "p" };
     await expect(

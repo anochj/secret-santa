@@ -40,6 +40,7 @@ export class FakeVoice implements Voice {
     dynamicVariables: DynamicVariables;
     prompt: string;
     language?: string;
+    keywords?: string[];
     conversationId: string;
     callSid: string;
   }[] = [];
@@ -50,6 +51,7 @@ export class FakeVoice implements Voice {
     dynamicVariables: DynamicVariables;
     prompt: string;
     language?: string;
+    keywords?: string[];
   }) {
     if (this.failNext) {
       const error = this.failNext;

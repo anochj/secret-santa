@@ -319,6 +319,8 @@ describe("runSchedulerTick", () => {
     await tick(afternoon);
 
     expect(fakes.voice.calls).toHaveLength(1);
+    // Asha and the person she's buying for.
+    expect(fakes.voice.calls[0]?.keywords).toEqual(["Asha", "Bala"]);
     expect(fakes.voice.calls[0]?.dynamicVariables.call_reasons).toBe(
       [
         "- To welcome them and tell them who they're buying for.",

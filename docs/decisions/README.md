@@ -34,7 +34,7 @@ Records 0001–0007 capture decisions already made in the PRD (2026-11-09), so t
 | [0024](0024-prompt-sections-and-tone.md) | Santa's prompt is built from sections in code; lighter tone | Accepted |
 | [0025](0025-sim-mode.md) | Sim mode: one real phone plus fake participants | Accepted |
 | [0026](0026-proactive-topics-and-contact-rules.md) | Proactive topics and contact rules | Accepted |
-| [0027](0027-pronunciation-dictionary-and-keywords.md) | Pronunciation through an ElevenLabs dictionary | Accepted |
+| [0027](0027-pronunciation-dictionary-and-keywords.md) | Pronunciation through an ElevenLabs dictionary, names as ASR keywords | Accepted |
 
 ## Template
 

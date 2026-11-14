@@ -149,6 +149,9 @@ describe("receiveCallStart", () => {
     expect(agent.prompt.prompt).toContain("on the phone with Priya");
     expect(agent.prompt.prompt).toContain("Priya called you");
     expect(JSON.stringify(response)).not.toContain("Pree-ya");
+    expect(response.conversation_config_override.asr).toEqual({
+      keywords: ["Priya"],
+    });
     expect(vars.call_direction).toBe("inbound");
     expect(vars.call_reasons).toBe("");
     expect(agent.prompt.prompt).not.toContain("{{");
@@ -172,6 +175,7 @@ describe("receiveCallStart", () => {
       expect(Object.keys(vars).sort()).toEqual([...callVariableNames].sort());
       expect(vars.known).toBe("no");
       expect(vars.first_message).toBe(UNKNOWN_CALLER_LINE);
+      expect(response.conversation_config_override.asr).toBeUndefined();
       const others = Object.entries(vars).filter(
         ([k]) => k !== "known" && k !== "first_message",
       );

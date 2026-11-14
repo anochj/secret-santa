@@ -34,6 +34,20 @@ export const callVariableNames = [
 
 export type CallVariables = Record<(typeof callVariableNames)[number], string>;
 
+/** ElevenLabs takes at most 50 per call. */
+const MAX_KEYWORDS = 50;
+
+/**
+ * Words the speech-to-text should expect: the caller's and their recipient's
+ * names, so transcripts spell them the way the app does (decision 0027).
+ */
+export function callKeywords(variables: CallVariables): string[] {
+  const words = `${variables.name} ${variables.recipient_name}`
+    .split(/\s+/)
+    .filter((word) => word !== "");
+  return [...new Set(words)].slice(0, MAX_KEYWORDS);
+}
+
 /** Spoken by the agent as-is, so an unknown caller hears nothing the LLM made up. */
 export const UNKNOWN_CALLER_LINE =
   "Ho ho ho! This is Santa. I don't have you on my list. Ask your organizer to add you, and I'll talk to you soon!";

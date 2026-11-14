@@ -1,6 +1,7 @@
 import type { Db } from "../../db/client";
 import type { Sms, Voice } from "../../integrations";
 import { announcementPayload } from "../announcements/announcements.service";
+import { callKeywords } from "../calls/call-context";
 import { buildCallContext } from "../calls/calls.service";
 import { renderSantaPrompt } from "../calls/santa-prompt";
 import { markRecipientSeen } from "../participants/participants.queries";
@@ -324,6 +325,7 @@ async function contactParticipant(
         dynamicVariables: variables,
         prompt: renderSantaPrompt(variables),
         ...(target.language === "ta" ? { language: "ta" } : {}),
+        keywords: callKeywords(variables),
       });
     } catch (error) {
       failed(db, due, error, now);

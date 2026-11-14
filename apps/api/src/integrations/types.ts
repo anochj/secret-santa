@@ -22,6 +22,8 @@ export interface Voice {
     prompt: string;
     /** Overrides the agent's language, e.g. "ta" (needs the Security tab setting). */
     language?: string;
+    /** Words to boost in speech-to-text (needs the Security tab setting). */
+    keywords?: string[];
   }): Promise<{ conversationId: string; callSid: string }>;
 
   /**

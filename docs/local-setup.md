@@ -64,7 +64,7 @@ Leave the number's voice settings alone: importing it into ElevenLabs (next step
    - **First message**: `{{first_message}}`.
    - **Tools**: turn on the system tools **End call** and **Voicemail detection**, with the voicemail message left empty, so Santa hangs up on voicemail without speaking ([decision 0015](decisions/0015-call-control-tools.md)).
    - **Maximum conversation duration**: 900 seconds.
-   - **Security**: allow the **System prompt** override, which every call uses, and the **language** override, which Tamil speakers' calls use. Without them ElevenLabs rejects the call.
+   - **Security**: allow the **System prompt** override, which every call uses, and the **language** override, which Tamil speakers' calls use. Without them ElevenLabs rejects the call. Also allow the **ASR keywords** override, which sends each caller's and recipient's names to the speech-to-text; without it they're dropped silently.
 3. **Phone number**: in the Agents platform's phone numbers page, import the Twilio number (it asks for the number, Account SID and Auth Token) and assign the Santa agent to it. Copy the imported number's ID into `ELEVENLABS_PHONE_NUMBER_ID`; outbound calls use it.
 4. **Call-start webhook** (inbound calls): make up a secret,
    ```bash
