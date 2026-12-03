@@ -1,7 +1,7 @@
 # 0019. Cloudflare Tunnel, and the API serves the frontend
 
 - Date: 2026-11-10
-- Status: Accepted
+- Status: Accepted; amended by [0030](0030-railway-hosting.md)
 
 ## Context
 Twilio and ElevenLabs need public HTTPS for webhooks, and the web frontend is public behind SMS code login ([decision 0018](0018-shared-instance-roles.md)). The app runs in the homelab and must stay portable to a VPS ([decision 0006](0006-single-process-sqlite.md)).

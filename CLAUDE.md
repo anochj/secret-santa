@@ -47,11 +47,11 @@ Colocated `*.test.ts` files cover services and pure logic, not routes. Use a rea
 
 ## Git
 
-- **Never commit to `master` directly.** Branch per task: `feat/<name>`, `fix/<name>`, `chore/<name>`, `docs/<name>`. One branch covers one PRD requirement or one fix.
+- **Never commit to `main` directly.** Branch per task: `feat/<name>`, `fix/<name>`, `chore/<name>`, `docs/<name>`. One branch covers one PRD requirement or one fix.
 - **Commit often.** Make one commit per working, self-contained step, so each diff can be reviewed alone. Run `bun run typecheck`, `bunx biome check .` and the related tests before each commit.
 - **Commit messages:** short and imperative, scoped by feature, e.g. `pairing: reject repeats from last event`. Explain *why* in the body when it isn't obvious.
 - **Include docs in the same commit as the code they describe** (see below).
-- **Stop and ask Anoch before** merging into `master`, pushing, rewriting history, or force-pushing. Never commit `.env` or `data/`.
+- **Stop and ask Anoch before** merging into `main`, pushing, rewriting history, or force-pushing. Never commit `.env` or `data/`.
 
 ## Project memory (`docs/`)
 

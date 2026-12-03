@@ -15,6 +15,7 @@ Legend: ⬜ not started · 🟨 in progress · ✅ done · ✂️ cut
 | `apps/admin` scaffold (web dashboard for all roles) | ✅ | Vite + React, typed `hc` client ([0008](decisions/0008-vite-react-admin.md)); styled with shadcn/ui on Tailwind v4 ([0029](decisions/0029-shadcn-tailwind-dashboard.md), `apps/admin/DESIGN.md`) |
 | Integration interfaces: Twilio, ElevenLabs, LLM (OpenAI) | ✅ | [integrations.md](implementation/integrations.md); `createApp({ db, integrations })` |
 | Sim mode: one real phone plus fake participants, played from a terminal UI (`bun run sim`) | ✅ | [sim.md](implementation/sim.md), [0025](decisions/0025-sim-mode.md); not tried with real keys yet |
+| Deploy: Railway from a `Dockerfile`, CI on GitHub Actions, deploys after CI passes on `main` | 🟨 | [deploy.md](deploy.md), [0030](decisions/0030-railway-hosting.md); image built and run locally, not on Railway yet |
 
 ## P0 (usable MVP, due 2026-11-24)
 

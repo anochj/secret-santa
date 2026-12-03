@@ -21,6 +21,8 @@ The API listens on http://localhost:3000 and the dashboard on http://localhost:5
 
 ## Checks
 
+CI runs these on every PR and push to `main`, and Railway deploys `main` once they pass ([docs/deploy.md](docs/deploy.md)).
+
 ```bash
 bun run typecheck
 bunx biome check .

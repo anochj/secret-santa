@@ -22,8 +22,8 @@ export function createDb(path: string): Db {
 }
 
 /**
- * Applies committed migrations. The folder is passed in because the entry
- * runs from both src/ and the bundled dist/, which resolve paths differently.
+ * Applies committed migrations. The folder is passed in because the callers
+ * (the entry and add-superadmin) sit in different folders.
  */
 export function migrateDb(db: Db, migrationsFolder: string): void {
   migrate(db, { migrationsFolder });

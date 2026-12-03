@@ -179,7 +179,7 @@ A Bun monorepo with two apps: a Hono API that owns all logic and the database, a
 | Scheduler | `setInterval` in the API process | No library |
 | Web dashboard | Vite + React, run under Bun, served by the API | One app for all three roles; calls dashboard routes only through the typed `hc` client ([decisions 0008](decisions/0008-vite-react-admin.md), [0019](decisions/0019-cloudflare-tunnel-single-origin.md)) |
 | Tests | `bun test` | In-memory SQLite, fake integrations |
-| Hosting | Homelab first, VPS-compatible | One Bun process and a SQLite file, configured only through env vars, so it moves to a VPS unchanged. Public HTTPS through a Cloudflare Tunnel ([decision 0019](decisions/0019-cloudflare-tunnel-single-origin.md)) |
+| Hosting | Railway, from a Dockerfile | One Bun process and a SQLite file on a volume, configured only through env vars. Deploys on every push to `main` once CI passes ([decision 0030](decisions/0030-railway-hosting.md)). A Cloudflare quick tunnel for local development ([decision 0019](decisions/0019-cloudflare-tunnel-single-origin.md)) |
 
 **Code conventions**
 

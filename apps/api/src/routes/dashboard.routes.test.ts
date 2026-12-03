@@ -1,6 +1,7 @@
 // The one route test: event scoping is checked in the routes, so test it here.
 import { beforeEach, expect, test } from "bun:test";
 import { createApp } from "../app";
+import { createBackgroundJobs } from "../background-jobs";
 import type { Db } from "../db/client";
 import { eventOrganizers, events, people } from "../db/schema";
 import {
@@ -27,6 +28,7 @@ beforeEach(() => {
       sms: { perPersonPerDay: 200, perDay: 2000 },
       login: { perHour: 5, perDay: 20 },
     },
+    background: createBackgroundJobs(),
   });
 });
 

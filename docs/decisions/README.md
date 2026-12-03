@@ -13,7 +13,7 @@ Records 0001–0007 capture decisions already made in the PRD (2026-11-09), so t
 | [0003](0003-people-vs-participants.md) | Split people (across years) from participants (per event) | Accepted |
 | [0004](0004-persist-webhooks-before-processing.md) | Persist raw webhooks before processing; dedupe by external ID | Accepted |
 | [0005](0005-layered-feature-folders.md) | Feature folders, three layers, injected dependencies | Accepted |
-| [0006](0006-single-process-sqlite.md) | One Bun process + SQLite, configured only by env | Accepted |
+| [0006](0006-single-process-sqlite.md) | One Bun process + SQLite, configured only by env | Accepted; amended by 0030 |
 | [0007](0007-sms-otp-admin-auth.md) | Admin login by SMS one-time code | Accepted; amended by 0018 |
 | [0008](0008-vite-react-admin.md) | Admin dashboard on Vite + React, run under Bun | Accepted; amended by 0029 |
 | [0009](0009-drizzle-schema-is-the-spec.md) | The Drizzle schema is the data spec; no `schema.sql` | Accepted |
@@ -26,7 +26,7 @@ Records 0001–0007 capture decisions already made in the PRD (2026-11-09), so t
 | [0016](0016-pairing-one-loop-backtracking.md) | Pairing is one random loop, found by backtracking | Accepted |
 | [0017](0017-openai-only.md) | OpenAI is the only LLM provider | Accepted |
 | [0018](0018-shared-instance-roles.md) | One shared instance with per-event organizers | Accepted |
-| [0019](0019-cloudflare-tunnel-single-origin.md) | Cloudflare Tunnel, and the API serves the frontend | Accepted |
+| [0019](0019-cloudflare-tunnel-single-origin.md) | Cloudflare Tunnel, and the API serves the frontend | Accepted; amended by 0030 |
 | [0020](0020-welcome-and-contact-rules.md) | Welcome calls, contact method and contact limits | Accepted |
 | [0021](0021-relays-in-mvp.md) | Relays are part of the MVP | Accepted |
 | [0022](0022-agent-context-window.md) | Agent context: rolling summary plus the last 20 entries | Accepted |
@@ -37,6 +37,7 @@ Records 0001–0007 capture decisions already made in the PRD (2026-11-09), so t
 | [0027](0027-pronunciation-dictionary-and-keywords.md) | Pronunciation through an ElevenLabs dictionary, names as ASR keywords | Accepted |
 | [0028](0028-dashboard-relay-timing-risk.md) | Keep "not answering" and the delivery error, accept the timing risk | Accepted |
 | [0029](0029-shadcn-tailwind-dashboard.md) | Dashboard styled with shadcn/ui on Tailwind v4 | Accepted |
+| [0030](0030-railway-hosting.md) | Host on Railway, deployed from a Dockerfile | Accepted |
 
 ## Template
 

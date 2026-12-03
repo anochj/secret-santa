@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { serveStatic } from "hono/bun";
 import { createApp } from "./app";
+import { createBackgroundJobs } from "./background-jobs";
 import { createDb, migrateDb } from "./db/client";
 import { parseEnv } from "./env";
 import { runSchedulerTick } from "./features/scheduler/scheduler.service";
@@ -10,7 +11,7 @@ import { simRoutes } from "./routes/sim.routes";
 
 const env = parseEnv(process.env);
 
-// src/ and dist/ both sit one level below apps/api.
+// Paths are relative to src/, one level below apps/api.
 const db = createDb(env.DATABASE_PATH);
 migrateDb(db, join(import.meta.dir, "../migrations"));
 
@@ -22,6 +23,7 @@ const smsLimits = {
   perPersonPerDay: env.SMS_REPLIES_PER_PERSON_PER_DAY,
   perDay: env.SMS_REPLIES_PER_DAY,
 };
+const background = createBackgroundJobs();
 const app = createApp({
   db,
   integrations,
@@ -32,10 +34,11 @@ const app = createApp({
       perDay: env.LOGIN_CODES_PER_DAY,
     },
   },
+  background,
 });
 
-// The built dashboard, same origin as the API (decision 0019). src/ and dist/
-// both sit one level below apps/api, next to apps/admin.
+// The built dashboard, same origin as the API (decision 0019). apps/admin
+// sits next to apps/api.
 app.use("/*", serveStatic({ root: join(import.meta.dir, "../../admin/dist") }));
 
 const server = Bun.serve({ port: env.PORT, fetch: app.fetch });
@@ -63,8 +66,27 @@ async function tick() {
     ticking = false;
   }
 }
-setInterval(tick, 60_000);
-void tick();
+const scheduler = setInterval(
+  () => background.run(tick(), "scheduler tick failed"),
+  60_000,
+);
+background.run(tick(), "scheduler tick failed");
+
+// Railway sends SIGTERM on every redeploy and SIGKILL once its draining time
+// is up (30 seconds, set in docs/deploy.md). Bun is PID 1 in the container,
+// which gets no default SIGTERM handler, so the API handles it: no new ticks
+// or requests, then finish the running ones (decision 0030). A call placed
+// but not yet recorded, or an SMS answered but not yet replied to, would
+// otherwise be lost.
+const SHUTDOWN_GRACE_MS = 25_000;
+process.once("SIGTERM", async () => {
+  clearInterval(scheduler);
+  const deadline = Date.now() + SHUTDOWN_GRACE_MS;
+  await Promise.race([server.stop(), Bun.sleep(SHUTDOWN_GRACE_MS)]);
+  const finished = await background.drain(deadline - Date.now());
+  if (!finished) console.error("shutdown: background work still running");
+  process.exit(0);
+});
 
 // The sim CLI's server (decision 0025): localhost only, so the tunnel, which
 // points at PORT, can't reach it.
