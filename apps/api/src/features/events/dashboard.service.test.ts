@@ -15,6 +15,7 @@ import {
 } from "../../integrations/fakes";
 import { createTestDb } from "../../test-utils/db";
 import { sendRelay } from "../relay/relay.service";
+import { insertTopic } from "../scheduler/scheduler.queries";
 import { runSchedulerTick } from "../scheduler/scheduler.service";
 import { fromToronto } from "../scheduler/toronto-time";
 import { addWishlistItems } from "../wishlist/wishlist.queries";
@@ -92,7 +93,7 @@ describe("organizer progress (decision 0001)", () => {
   // Bala organizes and plays. Whatever reaches his Santa because of him must
   // not change anyone's row, or he learns that Asha has him.
   test("relays to my Santa leave every row unchanged", async () => {
-    const { eventId, asha, bala } = loop();
+    const { eventId, asha, bala, chitra } = loop();
     const before = rows(eventId, viewAt);
 
     // Three urgent relays an hour apart. Asha takes calls, so each one texts
@@ -100,6 +101,18 @@ describe("organizer progress (decision 0001)", () => {
     // fails, leaving an error on its topic.
     for (const hour of [0, 1, 2]) {
       const at = new Date(afternoon.getTime() + hour * HOUR);
+      // An announcement to everyone is due first each time, so the call
+      // mustn't be put down to it.
+      for (const id of [asha, bala, chitra]) {
+        insertTopic(db, {
+          participantId: id,
+          kind: "announcement",
+          dedupeKey: `announcement:${hour}:participant:${id}`,
+          dueAt: new Date(at.getTime() - 60_000),
+          payload: { body: "Gifts under $50!" },
+          now: at,
+        });
+      }
       if (hour === 2) fakes.sms.failNext = new Error("Twilio is down");
       await sendRelay(
         db,

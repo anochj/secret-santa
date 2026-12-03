@@ -30,7 +30,6 @@ import {
   findLastOutboundCallAt,
   hasTalkedOnCallSince,
   insertOutboundCall,
-  isWelcomeExhausted,
   listDueParticipantIds,
   listPendingTopics,
   type Topic,
@@ -263,9 +262,12 @@ async function contactParticipant(
       (t === pendingGoodbye && goodbyeChannel === "call"),
   );
 
-  // Someone Santa never reached for the welcome gets texts only; the
-  // organizer reaches out instead (decision 0026). Relays were texted already.
-  if (!target.onboardedAt && isWelcomeExhausted(db, participantId)) {
+  // Relays reach someone not yet welcomed by text only (they were texted
+  // already). Once the welcome is exhausted the organizer reaches out
+  // instead (decision 0026); before that, a relay call would also count as a
+  // welcome try, which the organizer sees, so it would tell a participant
+  // who organizes whom their message went to (decision 0001).
+  if (!target.onboardedAt) {
     for (const t of callTopics) {
       if (relayChannel(t) === "call") {
         updateTopic(db, t.id, { status: "canceled" });
@@ -336,7 +338,14 @@ async function contactParticipant(
       insertOutboundCall(tx, {
         participantId,
         ...started,
-        scheduledContactId: (due[0] as Topic).id,
+        // What the call is for. A call only another participant set off
+        // (a relay, their recipient's news) is left off the organizer's
+        // dashboard, so record the person's own topic when there is one.
+        scheduledContactId: (
+          callTopics.find(
+            (t) => t.kind !== "relay" && t.kind !== "recipient_update",
+          ) ?? (callTopics[0] as Topic)
+        ).id,
         recipientSeenItemId,
         now,
       });
