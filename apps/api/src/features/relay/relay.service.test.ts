@@ -193,6 +193,43 @@ describe("sending relays", () => {
   });
 });
 
+describe("relay delivery", () => {
+  test("a scheduler tick during the first send doesn't send it again", async () => {
+    const { bala, chitra } = loop();
+    // Twilio takes a moment, and the minute tick lands in the meantime.
+    let release = () => {};
+    const slow = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const sms = {
+      send: async (message: { to: string; body: string }) => {
+        await slow;
+        return fakes.sms.send(message);
+      },
+    };
+    const sending = sendRelay(
+      db,
+      sms,
+      { from: bala.id, to: "my_giftee", body: "Shoe size?", urgency: "low" },
+      afternoon,
+    );
+    const ticking = runSchedulerTick(
+      db,
+      {
+        voice: fakes.voice,
+        sms,
+        limits: { perPersonPerDay: 5, perDay: 300 },
+      },
+      afternoon,
+    );
+    release();
+    await Promise.all([sending, ticking]);
+
+    expect(fakes.sms.sent.map((s) => s.to)).toEqual([chitra.phone]);
+    expect(topicsOf(chitra.id).map((t) => t.status)).toEqual(["done"]);
+  });
+});
+
 describe("relay calls", () => {
   test("a call-preferring receiver also gets a call topic, cancelled when they reply", async () => {
     const { bala, chitra } = loop("active", "call");

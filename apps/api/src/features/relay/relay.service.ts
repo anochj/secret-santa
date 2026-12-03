@@ -5,6 +5,7 @@ import type { Sms } from "../../integrations";
 import { findParticipantProfile } from "../participants/participants.queries";
 import { isQuiet, nextAllowed } from "../scheduler/quiet-hours";
 import {
+  claimTopic,
   findContactTarget,
   insertTopic,
   listPendingTopics,
@@ -151,6 +152,12 @@ export async function deliverRelaySms(
     return;
   }
 
+  // Sending right after it's queued can overlap a scheduler tick, which
+  // sees the same due topic; whichever claims it first sends it. If the
+  // process dies mid-send, it goes out again once the claim runs out.
+  const retryAt = new Date(now.getTime() + RETRY_AFTER_ERROR_MS);
+  if (!claimTopic(db, topic.id, now, retryAt)) return;
+
   const body = relaySmsText(payload.line, relay.body);
   try {
     const { sid } = await sms.send({ to: receiver.phone, body });
@@ -172,7 +179,7 @@ export async function deliverRelaySms(
     });
   } catch (error) {
     updateTopic(db, topic.id, {
-      dueAt: new Date(now.getTime() + RETRY_AFTER_ERROR_MS).toISOString(),
+      dueAt: retryAt.toISOString(),
       lastError: error instanceof Error ? error.message : String(error),
     });
   }
