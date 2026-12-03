@@ -19,6 +19,7 @@ import {
   type FakeSms,
 } from "../../integrations/fakes";
 import { createTestDb } from "../../test-utils/db";
+import { runSchedulerTick } from "../scheduler/scheduler.service";
 import { callVariableNames, UNKNOWN_CALLER_LINE } from "./call-context";
 import {
   buildCallContext,
@@ -505,7 +506,11 @@ describe("receivePostCall", () => {
     llm.objects.push(extraction({ callback_at: "2026-11-30T19:00" }));
     await receivePostCall(db, { llm, sms }, postCallBody("conv_past", []), now);
 
-    const topics = db.select().from(scheduledContacts).all();
+    const topics = db
+      .select()
+      .from(scheduledContacts)
+      .where(eq(scheduledContacts.kind, "callback"))
+      .all();
     expect(topics).toHaveLength(1);
     expect(topics[0]).toMatchObject({
       participantId: me.id,
@@ -589,5 +594,95 @@ describe("receivePostCall", () => {
     expect(memory).toContain("Summary so far: Likes the outdoors.");
     expect(memory).toContain("call] They want a board game.");
     expect(memory).not.toContain("turn 3");
+  });
+});
+
+describe("confirmation SMS", () => {
+  const tick = (at: Date) =>
+    runSchedulerTick(
+      db,
+      {
+        voice: createFakeIntegrations().voice,
+        sms,
+        limits: { perPersonPerDay: 5, perDay: 300 },
+      },
+      at,
+    );
+
+  test("a call that changed things gets one text listing them, sent as Santa's", async () => {
+    const { asha } = loopOfThree("active");
+    addItem(asha.id, "Old mug");
+    callStart(asha.phone);
+    llm.objects.push(
+      extraction({
+        wishlist_add: [{ description: "Board game", url: null }],
+        wishlist_remove: [2],
+        relays: [
+          { to: "my_giftee", message: "Asha asks your size", urgency: "low" },
+        ],
+      }),
+    );
+    const body = postCallBody("conv_1", [{ role: "user", message: "Hi" }]);
+    await receivePostCall(db, { llm, sms }, body, now);
+    await receivePostCall(db, { llm, sms }, body, now);
+    await tick(now);
+    await tick(now);
+
+    const confirmations = sms.sent.filter((m) => m.to === asha.phone);
+    expect(confirmations).toHaveLength(1);
+    expect(confirmations[0]?.body).toBe(
+      [
+        "Ho ho ho! Here's what I noted from our call:",
+        "- Added to your wishlist: Board game",
+        "- Removed: Old mug",
+        '- Passed on to your giftee: "someone asks your size"',
+        "Text me if I got anything wrong.",
+      ].join("\n"),
+    );
+    const logged = db
+      .select()
+      .from(messages)
+      .where(eq(messages.channel, "sms"))
+      .all()
+      .find((m) => m.participantId === asha.id);
+    expect(logged).toMatchObject({ sender: "santa" });
+  });
+
+  test("a call that changed nothing gets no text", async () => {
+    const eventId = addEvent();
+    const me = addParticipant(eventId, "Priya");
+    callStart(me.phone);
+    llm.objects.push(extraction());
+    await receivePostCall(
+      db,
+      { llm, sms },
+      postCallBody("conv_1", [{ role: "user", message: "Just saying hi" }]),
+      now,
+    );
+    await tick(now);
+
+    expect(sms.sent).toHaveLength(0);
+    expect(db.select().from(scheduledContacts).all()).toHaveLength(0);
+  });
+
+  test("waits out quiet hours", async () => {
+    const eventId = addEvent("active");
+    const me = addParticipant(eventId, "Priya");
+    callStart(me.phone);
+    llm.objects.push(extraction({ contact_method: "sms" }));
+    // 23:00 in Toronto: they called late, Santa texts in the morning.
+    const late = new Date("2026-12-02T04:00:00Z");
+    await receivePostCall(
+      db,
+      { llm, sms },
+      postCallBody("conv_1", [{ role: "user", message: "Text me" }]),
+      late,
+    );
+    await tick(late);
+    expect(sms.sent).toHaveLength(0);
+
+    await tick(new Date("2026-12-02T14:00:00Z"));
+    expect(sms.sent).toHaveLength(1);
+    expect(sms.sent[0]?.body).toContain("How to reach you: texts only");
   });
 });

@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-11-14
+Last updated: 2026-12-03
 
 Legend: ⬜ not started · 🟨 in progress · ✅ done · ✂️ cut
 
@@ -48,7 +48,7 @@ All P0 code is built and tested with fakes. What's left is the real-phone rehear
 
 | Area | Requirement | Status | Notes |
 | --- | --- | --- | --- |
-| Calls | Confirmation SMS after extraction | ⬜ | |
+| Calls | Confirmation SMS after extraction | ✅ | Built and tested with fakes: a `confirmation` topic sent on the next tick, held for quiet hours ([calls.md](implementation/calls.md)) |
 | Scheduler | Contact rules: call gap, router, texts only after an exhausted welcome, welcome stops at the deadline, a text covers waiting topics | 🟨 | Built for today's topics: call gap, texts-only after an exhausted welcome, welcome stops at the deadline, a text covers waiting relay calls, recipient updates and the heads-up. Wishlist nudges use the router (`channel.ts`), and any call covers a pending nudge. Relays still pick their channel when queued. [0026](decisions/0026-proactive-topics-and-contact-rules.md) |
 | Onboarding | Welcome by SMS | 🟨 | Built and tested with fakes ([sms.md](implementation/sms.md)); not tried on a real phone |
 | Reminders | Topics: wishlist nudges, recipient updates, deadline heads-up, goodbye call | ✅ | [scheduler.md](implementation/scheduler.md) |
