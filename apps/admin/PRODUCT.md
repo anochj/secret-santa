@@ -38,15 +38,13 @@ The organizing is done by a phone character, not a form. The dashboard is the qu
 
 ## Brand Commitments
 
-- Christmas themed, festive and friendly, but not over the top.
-- Palette family pinned by the user: blues, greens, reds and whites.
-- Flat, app-style. Ease of use is never traded for theme.
-- Must not feel like generic SaaS, must not feel cold or corporate, and decoration must never slow a task.
-- Standing preference: no visual concept or metaphor. The dashboard keeps its existing screens and layout and gets a better-looking skin, with Notion and Things as the polish bar (soft, friendly, room to breathe).
+- Christmas themed, festive and friendly. Ease of use is never traded for theme.
+- Chosen on 2026-12-03 after two earlier rounds were rejected as generic: a high-quality, dashboard-like SaaS product in plain black and white, with Christmas characters (Santa, an elf, a reindeer, a snowman, gingerbread, a penguin) and the classic clichés throughout ("The Nice List", "Naughty pairs", "Send the sleigh", "sleeps until Christmas Eve"). This "Storybook" direction replaced the earlier blue/green/red palette and the "not over the top" rule.
+- Playful words never hide what an irreversible action does: the confirm dialog says it plainly (Start, Archive, Remove).
 
 ## Evidence on Hand
 
-No logo, illustrations or photography exist yet. Real copy lives in `src/pages/*.tsx`. Names and phone numbers in mockups are synthetic.
+No logo or photography exists. The six character avatars are hand-drawn SVG in `src/components/character.tsx`. Real copy lives in `src/pages/*.tsx`. Names and phone numbers in mockups are synthetic.
 
 ## Product Principles
 

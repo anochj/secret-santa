@@ -11,13 +11,14 @@
 
 ## Look
 
-Restyled on 2026-12-03 with shadcn/ui on Tailwind v4 ([decision 0029](../decisions/0029-shadcn-tailwind-dashboard.md)). The visual rules live in `apps/admin/DESIGN.md`, the audience and constraints in `apps/admin/PRODUCT.md`.
+The "Storybook" look, chosen 2026-12-03, on shadcn/ui and Tailwind v4 ([decision 0029](../decisions/0029-shadcn-tailwind-dashboard.md)). The visual rules live in `apps/admin/DESIGN.md`, the audience and constraints in `apps/admin/PRODUCT.md`.
 
-- **Tokens** are in `src/index.css`: shadcn's variables mapped to the DESIGN.md palette, plus `--info`, `--warning`, `--brand`, `--cover` and friends. Dark mode follows the system (`prefers-color-scheme`), so `dark:` utilities do too.
-- **Components** from shadcn are in `src/components/ui/`, already tuned to DESIGN.md sizes (38px buttons, 40px fields, 15px text, a `destructive` outline and `text` / `text-destructive` button variants). Add more with `bunx --bun shadcn@latest add <name>` from `apps/admin`, then check them against DESIGN.md.
-- **Shared pieces** are in `src/components/`: `layout.tsx` (Page, Section, Cover, Fields, Inset, List), `status.tsx` (`StatusBadge`, and `notify` for toasts) and `confirm-button.tsx` (the in-page dialog that replaced `window.confirm`).
-- **The pine cover band** on the event and participant pages is the only decoration. Keep everything else plain.
-- Below 1024px the participants table becomes one stacked block per person; editing someone opens a form in place of their row.
+- **Tokens** are in `src/index.css`: black and white, with shadcn's variables plus `--hero`, `--subtle`, and tinted pairs for chips (`--success`, `--warning`, `--wish`). Light only.
+- **Characters**: `src/characters.ts` lists the cast and `characterFor(id)` gives each person a stable one; `src/components/character.tsx` draws them (plus `Present` and the `CastLineup` used in heroes). They are decorative (`aria-hidden`); the name is always beside them.
+- **Components** from shadcn are in `src/components/ui/`, tuned to DESIGN.md (pill buttons, `hero` / `hero-outline` and `text` / `text-destructive` variants, 40px fields). Add more with `bunx --bun shadcn@latest add <name>` from `apps/admin`, then check them against DESIGN.md.
+- **Shared pieces** in `src/components/`: `layout.tsx` (Page, Hero, Section, Card, Chip, Fields, Inset, List), `status.tsx` (`StatusBadge`, `notify` for toasts) and `confirm-button.tsx` (the in-page dialog that replaced `window.confirm`).
+- **Copy**: section titles use the clichés ("The Nice List", "Naughty pairs", "Head elves", "Letters from Santa", "My stocking"); hints and dialogs say plainly what things do.
+- `sleepsUntil` (in `src/format.ts`) counts Toronto calendar days to the event date for the countdown.
 
 ## API (`/api`, all behind `requireSession`)
 
