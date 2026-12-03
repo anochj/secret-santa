@@ -17,7 +17,7 @@ Every relay travels along one pairing, in `relay_messages` with a `direction` ([
 3. Urgency is the higher of the sender's (from their words) and the gift deadline's: within 3 days is high, within 7 is medium.
 4. In one transaction: stores the relay, cancels the sender's own pending relay calls on that line (they've answered), and queues the receiver's topics:
    - an SMS topic, due now;
-   - a call topic if their contact method is `call`, or `important_only` and urgency is high. It's due now (high), in 4 hours (medium) or in a day (low).
+   - a call topic if the channel router says call (`routeChannel`, [decision 0026](../decisions/0026-proactive-topics-and-contact-rules.md)): `call` or not set, for medium and high; `important_only`, for high only; `sms`, never. A low-urgency relay is a text only, for everyone. It's due now (high) or in 4 hours (medium). When it comes due the scheduler asks the router again with their current contact method, and cancels it if they've switched to texts since; the text already reached them.
 5. Delivers the SMS straight away, unless the receiver is in quiet hours; then the scheduler sends it when they end.
 
 Senders: the SMS tools `message_my_giftee` and `message_my_santa`, and `relays` in post-call extraction.

@@ -233,7 +233,12 @@ describe("receiveInboundSms", () => {
     await sendRelay(
       db,
       fakes.sms,
-      { from: bala.id, to: "my_giftee", body: "Shoe size?", urgency: "low" },
+      {
+        from: bala.id,
+        to: "my_giftee",
+        body: "Shoe size?",
+        urgency: "medium",
+      },
       new Date(now.getTime() - 60_000),
     );
     fakes.llm.turns.push(replyTurn("Ho ho ho! Noted."));
@@ -258,7 +263,12 @@ describe("receiveInboundSms", () => {
     await sendRelay(
       db,
       fakes.sms,
-      { from: bala.id, to: "my_giftee", body: "Shoe size?", urgency: "low" },
+      {
+        from: bala.id,
+        to: "my_giftee",
+        body: "Shoe size?",
+        urgency: "medium",
+      },
       new Date(now.getTime() - 60_000),
     );
     fakes.llm.turns.push(replyTurn("Ho ho ho! Noted."));
