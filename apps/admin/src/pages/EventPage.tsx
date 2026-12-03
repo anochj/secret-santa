@@ -1,4 +1,44 @@
+import {
+  Archive,
+  ArrowLeft,
+  Check,
+  CircleAlert,
+  Clock,
+  Play,
+  Plus,
+  Send,
+  Shuffle,
+} from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { ConfirmButton, ConfirmDialog } from "@/components/confirm-button";
+import {
+  Cover,
+  Fields,
+  Hint,
+  Inset,
+  List,
+  ListRow,
+  Page,
+  Section,
+} from "@/components/layout";
+import { notify, StatusBadge } from "@/components/status";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
 import { announcementDraft, type DetailsForm } from "../announcement-draft";
 import {
   api,
@@ -9,6 +49,7 @@ import {
   type Sendable,
   send,
 } from "../api";
+import { formatPhone } from "../format";
 
 type Props = { eventId: number; me: Me };
 
@@ -23,9 +64,6 @@ function torontoDay(iso: string | null): string {
 export function EventPage({ eventId, me }: Props) {
   const [view, setView] = useState<EventView | null>(null);
   const [missing, setMissing] = useState(false);
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(
-    null,
-  );
   const param = { eventId: String(eventId) };
   // What changed in the details, offered as an announcement once started.
   const [draft, setDraft] = useState<{ text: string; key: number } | null>(
@@ -46,55 +84,73 @@ export function EventPage({ eventId, me }: Props) {
   /** Runs a mutation, shows its result, and reloads the page's data. */
   const run = async (request: Promise<Sendable>, success: string) => {
     const outcome: Outcome = await send(request);
-    setMessage(
-      outcome.ok
-        ? { ok: true, text: success }
-        : { ok: false, text: outcome.message },
-    );
+    notify(outcome, success);
     await load();
     return outcome.ok;
   };
 
-  if (missing) return <p>Event not found.</p>;
-  if (!view) return <p>Loading…</p>;
+  if (missing || !view)
+    return (
+      <Page>
+        <p className="text-muted-foreground">
+          {missing ? "Event not found." : "Loading…"}
+        </p>
+      </Page>
+    );
   const { event } = view;
   const setupOpen = event.status === "draft" || event.status === "paired";
 
   return (
-    <section className="stack">
-      <p>
-        <a href="#/">← Events</a>
-      </p>
-      <h1>
-        {event.name}{" "}
-        <span className={`badge ${event.status}`}>{event.status}</span>
-      </h1>
-      {message && (
-        <p className={message.ok ? "notice" : "error"} role="status">
-          {message.text}
-        </p>
-      )}
+    <>
+      <Cover />
+      <Page>
+        <div className="flex flex-col gap-3">
+          <a
+            href="#/"
+            className="flex w-fit items-center gap-1.5 text-sm font-semibold text-muted-foreground no-underline hover:text-foreground"
+          >
+            <ArrowLeft className="size-4" />
+            Events
+          </a>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
+            <h1 className="text-[25px] leading-tight font-bold sm:text-3xl">
+              {event.name}
+            </h1>
+            <StatusBadge status={event.status} />
+          </div>
+        </div>
 
-      <Actions view={view} run={run} param={param} />
-      {event.status === "active" && (
-        <Announce
-          key={draft?.key ?? 0}
+        <Actions view={view} run={run} param={param} />
+        {event.status === "active" && (
+          <Announce
+            key={draft?.key ?? 0}
+            view={view}
+            run={run}
+            param={param}
+            draft={draft?.text ?? ""}
+          />
+        )}
+        <Details
           view={view}
           run={run}
           param={param}
-          draft={draft?.text ?? ""}
+          onChanged={(text) => setDraft({ text, key: Date.now() })}
         />
-      )}
-      <Details
-        view={view}
-        run={run}
-        param={param}
-        onChanged={(text) => setDraft({ text, key: Date.now() })}
-      />
-      <Participants view={view} run={run} param={param} setupOpen={setupOpen} />
-      <Exclusions view={view} run={run} param={param} setupOpen={setupOpen} />
-      <Organizers view={view} run={run} param={param} canAdd={me.superadmin} />
-    </section>
+        <Participants
+          view={view}
+          run={run}
+          param={param}
+          setupOpen={setupOpen}
+        />
+        <Exclusions view={view} run={run} param={param} setupOpen={setupOpen} />
+        <Organizers
+          view={view}
+          run={run}
+          param={param}
+          canAdd={me.superadmin}
+        />
+      </Page>
+    </>
   );
 }
 
@@ -104,76 +160,69 @@ type SectionProps = {
   param: { eventId: string };
 };
 
+/** The one tinted panel: where the event stands and its next step. */
 function Actions({ view, run, param }: SectionProps) {
   const { status } = view.event;
   const endpoints = api.events[":eventId"];
   return (
-    <div className="card">
-      <h2>Pairing and Start</h2>
-      {status === "draft" && (
-        <p>
-          Add everyone and any exclusions, then run pairing. Nobody hears a
-          pairing until you press Start.
+    <div className="flex flex-wrap items-center gap-x-6 gap-y-4 rounded-lg border border-primary/22 bg-primary/8 px-4 py-4 sm:px-5">
+      <div className="flex min-w-0 flex-[1_1_340px] flex-col gap-1">
+        <h2 className="text-lg font-bold">Pairing and Start</h2>
+        <p className="text-sm text-muted-foreground">
+          {status === "draft" &&
+            "Add everyone and any exclusions, then run pairing. Nobody hears a pairing until you press Start."}
+          {status === "paired" &&
+            `${view.pairedCount} people are paired. You can re-run pairing until you press Start. Adding or removing people, or changing exclusions, clears the pairing.`}
+          {status === "active" && "Started. Santa is calling everyone."}
+          {status === "archived" && "This event is archived."}
         </p>
-      )}
-      {status === "paired" && (
-        <p>
-          {view.pairedCount} people are paired. You can re-run pairing until you
-          press Start. Adding or removing people, or changing exclusions, clears
-          the pairing.
-        </p>
-      )}
-      {status === "active" && <p>Started. Santa is calling everyone.</p>}
-      {status === "archived" && <p>This event is archived.</p>}
-      <div className="row">
-        {(status === "draft" || status === "paired") && (
-          <button
-            type="button"
-            onClick={() =>
-              run(endpoints.pair.$post({ param }), "Paired everyone.")
-            }
-          >
-            {status === "paired" ? "Re-run pairing" : "Run pairing"}
-          </button>
-        )}
-        {status === "paired" && (
-          <button
-            type="button"
-            className="primary"
-            onClick={() => {
-              if (
-                window.confirm(
-                  "Start the event? Santa will start calling everyone, and pairings are locked.",
-                )
-              ) {
-                void run(
+      </div>
+      {status !== "archived" && (
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto [&>*]:max-sm:flex-auto">
+          {(status === "draft" || status === "paired") && (
+            <Button
+              type="button"
+              variant={status === "draft" ? "default" : "outline"}
+              onClick={() =>
+                run(endpoints.pair.$post({ param }), "Paired everyone.")
+              }
+            >
+              <Shuffle />
+              {status === "paired" ? "Re-run pairing" : "Run pairing"}
+            </Button>
+          )}
+          {status === "paired" && (
+            <ConfirmButton
+              variant="default"
+              title="Start the event?"
+              description="Santa will start calling everyone, and pairings are locked."
+              confirmLabel="Start"
+              onConfirm={() =>
+                run(
                   endpoints.start.$post({ param }),
                   "Started. Santa will begin calling.",
-                );
-              }
-            }}
-          >
-            Start
-          </button>
-        )}
-        {status !== "archived" && (
-          <button
-            type="button"
-            className="danger"
-            onClick={() => {
-              if (
-                window.confirm(
-                  "Archive this event? Santa stops contacting everyone in it.",
                 )
-              ) {
-                void run(endpoints.archive.$post({ param }), "Archived.");
               }
-            }}
+            >
+              <Play />
+              Start
+            </ConfirmButton>
+          )}
+          <ConfirmButton
+            variant="destructive"
+            className="sm:ml-5 max-sm:basis-full"
+            title="Archive this event?"
+            description="Santa stops contacting everyone in it."
+            confirmLabel="Archive"
+            onConfirm={() =>
+              run(endpoints.archive.$post({ param }), "Archived.")
+            }
           >
+            <Archive />
             Archive
-          </button>
-        )}
-      </div>
+          </ConfirmButton>
+        </div>
+      )}
     </div>
   );
 }
@@ -186,13 +235,12 @@ function Announce({
 }: SectionProps & { draft: string }) {
   const [body, setBody] = useState(draft);
   const [to, setTo] = useState("");
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    const who =
-      to === ""
-        ? "everyone"
-        : (view.participants.find((p) => String(p.id) === to)?.name ?? "them");
-    if (!window.confirm(`Text this to ${who}, word for word?`)) return;
+  const [confirming, setConfirming] = useState(false);
+  const who =
+    to === ""
+      ? "everyone"
+      : (view.participants.find((p) => String(p.id) === to)?.name ?? "them");
+  const sendIt = () =>
     void run(
       api.events[":eventId"].announcements.$post({
         param,
@@ -205,40 +253,55 @@ function Announce({
     ).then((ok) => {
       if (ok) setBody("");
     });
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    setConfirming(true);
   };
   return (
-    <form className="card stack" onSubmit={submit}>
-      <h2>Announcement</h2>
-      <p className="hint">
-        Santa texts it from its own number exactly as you write it, so say it's
-        from you. It's one-way: replies reach Santa, who can't pass them on to
-        you.
-      </p>
-      <label>
-        To
-        <select value={to} onChange={(e) => setTo(e.target.value)}>
-          <option value="">Everyone</option>
-          {view.participants.map((p) => (
-            <option key={p.id} value={String(p.id)}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Message
-        <textarea
-          rows={3}
-          maxLength={600}
-          value={body}
-          onChange={(e) => setBody(e.target.value)}
-          required
-        />
-      </label>
-      <button type="submit" disabled={!body.trim()}>
-        Send announcement
-      </button>
-    </form>
+    <Section
+      title="Announcement"
+      hint="Santa texts it from its own number exactly as you write it, so say it's from you. It's one-way: replies reach Santa, who can't pass them on to you."
+    >
+      <form className="flex flex-col gap-3.5" onSubmit={submit}>
+        <Fields>
+          <Label>
+            To
+            <NativeSelect value={to} onChange={(e) => setTo(e.target.value)}>
+              <NativeSelectOption value="">Everyone</NativeSelectOption>
+              {view.participants.map((p) => (
+                <NativeSelectOption key={p.id} value={String(p.id)}>
+                  {p.name}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </Label>
+          <Label className="col-span-full">
+            Message
+            <Textarea
+              rows={3}
+              maxLength={600}
+              value={body}
+              onChange={(e) => setBody(e.target.value)}
+              required
+            />
+          </Label>
+        </Fields>
+        <div>
+          <Button type="submit" variant="outline" disabled={!body.trim()}>
+            <Send />
+            Send announcement
+          </Button>
+        </div>
+      </form>
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={`Text this to ${who}, word for word?`}
+        description={<span className="whitespace-pre-wrap">{body.trim()}</span>}
+        confirmLabel="Send"
+        onConfirm={sendIt}
+      />
+    </Section>
   );
 }
 
@@ -290,59 +353,65 @@ function Details({
   };
 
   return (
-    <form className="card stack" onSubmit={save}>
-      <h2>Details</h2>
-      <p className="hint">
-        Everything is optional and can change up to the last minute. Santa says
-        "not decided yet" for blanks.
-      </p>
-      <div className="old-grid">
-        <label>
-          Name
-          <input value={form.name} onChange={set("name")} required />
-        </label>
-        <label>
-          Event date
-          <input
-            type="date"
-            value={form.eventDate}
-            onChange={set("eventDate")}
-          />
-        </label>
-        <label>
-          Gift deadline
-          <input
-            type="date"
-            value={form.giftDeadline}
-            onChange={set("giftDeadline")}
-          />
-        </label>
-        <label>
-          Location
-          <input value={form.location} onChange={set("location")} />
-        </label>
-        <label>
-          Budget ($)
-          <input
-            type="number"
-            min="0"
-            value={form.budget}
-            onChange={set("budget")}
-          />
-        </label>
-        <label>
-          Theme
-          <input value={form.theme} onChange={set("theme")} />
-        </label>
-      </div>
-      <label>
-        Notes for Santa
-        <textarea rows={3} value={form.notes} onChange={set("notes")} />
-      </label>
-      <button type="submit" disabled={view.event.status === "archived"}>
-        Save details
-      </button>
-    </form>
+    <Section
+      title="Details"
+      hint={`Everything is optional and can change up to the last minute. Santa says "not decided yet" for blanks.`}
+    >
+      <form className="flex flex-col gap-3.5" onSubmit={save}>
+        <Fields>
+          <Label>
+            Name
+            <Input value={form.name} onChange={set("name")} required />
+          </Label>
+          <Label>
+            Event date
+            <Input
+              type="date"
+              value={form.eventDate}
+              onChange={set("eventDate")}
+            />
+          </Label>
+          <Label>
+            Gift deadline
+            <Input
+              type="date"
+              value={form.giftDeadline}
+              onChange={set("giftDeadline")}
+            />
+          </Label>
+          <Label>
+            Location
+            <Input value={form.location} onChange={set("location")} />
+          </Label>
+          <Label>
+            Budget ($)
+            <Input
+              type="number"
+              min="0"
+              value={form.budget}
+              onChange={set("budget")}
+            />
+          </Label>
+          <Label>
+            Theme
+            <Input value={form.theme} onChange={set("theme")} />
+          </Label>
+          <Label className="col-span-full">
+            Notes for Santa
+            <Textarea rows={3} value={form.notes} onChange={set("notes")} />
+          </Label>
+        </Fields>
+        <div>
+          <Button
+            type="submit"
+            variant="outline"
+            disabled={view.event.status === "archived"}
+          >
+            Save details
+          </Button>
+        </div>
+      </form>
+    </Section>
   );
 }
 
@@ -352,6 +421,91 @@ const contactLabels = {
   important_only: "Texts, calls if important",
 } as const;
 
+function contactLabel(p: Participant) {
+  return p.contactPreference ? (
+    contactLabels[p.contactPreference]
+  ) : (
+    <span className="text-subtle">Not set</span>
+  );
+}
+
+/** Whether Santa's welcome call got through, as an icon and words. */
+function Welcomed({ p }: { p: Participant }) {
+  const [tone, Icon, text] = p.onboarded
+    ? (["text-primary-text font-bold", Check, "Yes"] as const)
+    : p.welcomeStatus === "exhausted"
+      ? ([
+          "text-destructive font-bold",
+          CircleAlert,
+          "Couldn't reach them",
+        ] as const)
+      : p.welcomeAttempts > 0
+        ? ([
+            "text-warning font-semibold",
+            Clock,
+            `Not yet (${p.welcomeAttempts} tries)`,
+          ] as const)
+        : (["text-subtle", null, "Not yet"] as const);
+  return (
+    <div>
+      <span className={cn("inline-flex items-start gap-1.5", tone)}>
+        {Icon && <Icon className="mt-0.5 size-[15px] shrink-0" />}
+        {text}
+      </span>
+      {p.problem && (
+        <p className="mt-1 text-[13px] font-semibold text-destructive">
+          {p.problem}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function NameCell({ p }: { p: Participant }) {
+  return (
+    <div>
+      <span className="font-bold">{p.name}</span>
+      {p.pronunciation && (
+        <span className="mt-0.5 block text-[13px] text-subtle">
+          says "{p.pronunciation}"
+        </span>
+      )}
+      {p.attention.length > 0 && (
+        <p className="mt-1.5 flex max-w-[26ch] items-start gap-1.5 text-[13px] font-semibold text-destructive">
+          <CircleAlert className="mt-0.5 size-3.5 shrink-0" />
+          <span>
+            Needs attention, please reach out: {p.attention.join("; ")}
+          </span>
+        </p>
+      )}
+    </div>
+  );
+}
+
+function WishlistCell({ p, show }: { p: Participant; show: boolean }) {
+  return (
+    <div>
+      <span className="whitespace-nowrap tabular-nums">
+        {p.wishlistCount} item{p.wishlistCount === 1 ? "" : "s"}
+      </span>
+      {show && p.wishlist && p.wishlist.length > 0 && (
+        <ul className="mt-1 flex flex-col gap-0.5 text-[13px] text-muted-foreground">
+          {p.wishlist.map((item, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: read-only list
+            <li key={i}>
+              {item.url ? (
+                <a href={item.url}>{item.description}</a>
+              ) : (
+                item.description
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function Participants({
   view,
   run,
@@ -360,136 +514,144 @@ function Participants({
 }: SectionProps & { setupOpen: boolean }) {
   const [editing, setEditing] = useState<number | null>(null);
   const showWishlists = view.participants.some((p) => p.wishlist !== null);
+
+  const remove = (p: Participant) =>
+    run(
+      api.events[":eventId"].participants[":participantId"].$delete({
+        param: { ...param, participantId: String(p.id) },
+      }),
+      `Removed ${p.name}.`,
+    );
+  const rowActions = (p: Participant) => (
+    <div className="flex justify-end gap-0.5">
+      <Button
+        type="button"
+        size="sm"
+        variant="text"
+        onClick={() => setEditing(p.id)}
+      >
+        Edit
+      </Button>
+      {setupOpen && (
+        <ConfirmButton
+          size="sm"
+          variant="text-destructive"
+          title={`Remove ${p.name}?`}
+          description="Their wishlist and messages are deleted."
+          confirmLabel="Remove"
+          onConfirm={() => remove(p)}
+        >
+          Remove
+        </ConfirmButton>
+      )}
+    </div>
+  );
+  const editForm = (p: Participant) => (
+    <EditForm
+      participant={p}
+      param={param}
+      run={run}
+      done={() => setEditing(null)}
+    />
+  );
+
   return (
-    <div className="card stack">
-      <h2>Participants ({view.participants.length})</h2>
+    <Section title="Participants" count={view.participants.length}>
       {view.participants.length > 0 && (
-        <div className="scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Phone</th>
-                <th>Language</th>
-                <th>Contact</th>
-                <th>Welcomed</th>
-                <th>Wishlist</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {view.participants.map((p) =>
-                editing === p.id ? (
-                  <EditRow
-                    key={p.id}
-                    participant={p}
-                    param={param}
-                    run={run}
-                    done={() => setEditing(null)}
-                  />
+        <>
+          {/* Laptop: one table row per person. */}
+          <div className="max-md:hidden">
+            <Table>
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead>Name</TableHead>
+                  <TableHead>Phone</TableHead>
+                  <TableHead>Language</TableHead>
+                  <TableHead>Contact</TableHead>
+                  <TableHead>Welcomed</TableHead>
+                  <TableHead>Wishlist</TableHead>
+                  <TableHead>
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {view.participants.map((p) =>
+                  editing === p.id ? (
+                    <TableRow key={p.id} className="hover:bg-transparent">
+                      <TableCell colSpan={7}>{editForm(p)}</TableCell>
+                    </TableRow>
+                  ) : (
+                    <TableRow key={p.id}>
+                      <TableCell className="min-w-44">
+                        <NameCell p={p} />
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap tabular-nums">
+                        {formatPhone(p.phone)}
+                      </TableCell>
+                      <TableCell>
+                        {p.language === "ta" ? "Tamil" : "English"}
+                      </TableCell>
+                      <TableCell>{contactLabel(p)}</TableCell>
+                      <TableCell>
+                        <Welcomed p={p} />
+                      </TableCell>
+                      <TableCell className="min-w-36">
+                        <WishlistCell p={p} show={showWishlists} />
+                      </TableCell>
+                      <TableCell className="py-2">{rowActions(p)}</TableCell>
+                    </TableRow>
+                  ),
+                )}
+              </TableBody>
+            </Table>
+          </div>
+
+          {/* Phone: one stacked block per person. */}
+          <ul className="flex flex-col divide-y md:hidden">
+            {view.participants.map((p) => (
+              <li key={p.id} className="py-3">
+                {editing === p.id ? (
+                  editForm(p)
                 ) : (
-                  <tr key={p.id}>
-                    <td>
-                      {p.name}
-                      {p.pronunciation && (
-                        <div className="hint">says "{p.pronunciation}"</div>
-                      )}
-                      {p.attention.length > 0 && (
-                        <div className="error small">
-                          Needs attention, please reach out:{" "}
-                          {p.attention.join("; ")}
-                        </div>
-                      )}
-                    </td>
-                    <td>{p.phone}</td>
-                    <td>{p.language === "ta" ? "Tamil" : "English"}</td>
-                    <td>
-                      {p.contactPreference
-                        ? contactLabels[p.contactPreference]
-                        : "Not set"}
-                    </td>
-                    <td>
-                      {p.onboarded
-                        ? "Yes"
-                        : p.welcomeStatus === "exhausted"
-                          ? "Couldn't reach them"
-                          : p.welcomeAttempts > 0
-                            ? `Not yet (${p.welcomeAttempts} tries)`
-                            : "Not yet"}
-                      {p.problem && (
-                        <div className="error small">{p.problem}</div>
-                      )}
-                    </td>
-                    <td>
-                      {p.wishlistCount} item{p.wishlistCount === 1 ? "" : "s"}
-                      {showWishlists && p.wishlist && p.wishlist.length > 0 && (
-                        <ul className="small">
-                          {p.wishlist.map((item, i) => (
-                            // biome-ignore lint/suspicious/noArrayIndexKey: read-only list
-                            <li key={i}>
-                              {item.url ? (
-                                <a href={item.url}>{item.description}</a>
-                              ) : (
-                                item.description
-                              )}
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </td>
-                    <td className="actions">
-                      <button
-                        type="button"
-                        className="link"
-                        onClick={() => setEditing(p.id)}
-                      >
-                        Edit
-                      </button>
-                      {setupOpen && (
-                        <button
-                          type="button"
-                          className="link danger"
-                          onClick={() => {
-                            if (
-                              window.confirm(
-                                `Remove ${p.name}? Their wishlist and messages are deleted.`,
-                              )
-                            ) {
-                              void run(
-                                api.events[":eventId"].participants[
-                                  ":participantId"
-                                ].$delete({
-                                  param: {
-                                    ...param,
-                                    participantId: String(p.id),
-                                  },
-                                }),
-                                `Removed ${p.name}.`,
-                              );
-                            }
-                          }}
-                        >
-                          Remove
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ),
-              )}
-            </tbody>
-          </table>
-        </div>
+                  <div className="flex flex-col gap-1.5">
+                    <div className="flex items-start justify-between gap-3">
+                      <NameCell p={p} />
+                      {rowActions(p)}
+                    </div>
+                    <dl className="grid grid-cols-[6.5rem_1fr] gap-x-2 gap-y-1 text-sm">
+                      <dt className="text-subtle">Phone</dt>
+                      <dd className="tabular-nums">{formatPhone(p.phone)}</dd>
+                      <dt className="text-subtle">Language</dt>
+                      <dd>{p.language === "ta" ? "Tamil" : "English"}</dd>
+                      <dt className="text-subtle">Contact</dt>
+                      <dd>{contactLabel(p)}</dd>
+                      <dt className="text-subtle">Welcomed</dt>
+                      <dd>
+                        <Welcomed p={p} />
+                      </dd>
+                      <dt className="text-subtle">Wishlist</dt>
+                      <dd>
+                        <WishlistCell p={p} show={showWishlists} />
+                      </dd>
+                    </dl>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
       )}
       {setupOpen ? (
         <AddParticipant run={run} param={param} />
       ) : (
-        <p className="hint">The event has started, so the list is locked.</p>
+        <Hint>The event has started, so the list is locked.</Hint>
       )}
-    </div>
+    </Section>
   );
 }
 
-function EditRow({
+function EditForm({
   participant,
   param,
   run,
@@ -509,7 +671,8 @@ function EditRow({
     "" | "call" | "sms" | "important_only"
   >(participant.contactPreference ?? "");
 
-  const save = async () => {
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
     const ok = await run(
       api.events[":eventId"].participants[":participantId"].$patch({
         param: { ...param, participantId: String(participant.id) },
@@ -526,70 +689,75 @@ function EditRow({
   };
 
   return (
-    <tr className="editing">
-      <td>
-        <input
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          aria-label="Name"
-        />
-        <input
-          value={pronunciation}
-          onChange={(e) => setPronunciation(e.target.value)}
-          placeholder="Says it like…"
-          aria-label="Pronunciation"
-        />
-      </td>
-      <td>{participant.phone}</td>
-      <td>
-        <select
-          value={language}
-          onChange={(e) => setLanguage(e.target.value as "en" | "ta")}
-          aria-label="Language"
-        >
-          <option value="en">English</option>
-          <option value="ta">Tamil</option>
-        </select>
-      </td>
-      <td>
-        <ContactSelect value={contact} onChange={setContact} />
-      </td>
-      <td colSpan={2} />
-      <td className="actions">
-        <button type="button" onClick={save}>
-          Save
-        </button>
-        <button type="button" className="link" onClick={done}>
+    <Inset onSubmit={save}>
+      <h3 className="font-bold">
+        Edit {participant.name}{" "}
+        <span className="font-normal text-muted-foreground tabular-nums">
+          {formatPhone(participant.phone)}
+        </span>
+      </h3>
+      <Fields className="md:grid-cols-4">
+        <Label>
+          Name
+          <Input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            required
+          />
+        </Label>
+        <Label>
+          Says it like (optional)
+          <Input
+            value={pronunciation}
+            onChange={(e) => setPronunciation(e.target.value)}
+          />
+        </Label>
+        <Label>
+          Language on calls
+          <NativeSelect
+            value={language}
+            onChange={(e) => setLanguage(e.target.value as "en" | "ta")}
+          >
+            <NativeSelectOption value="en">English</NativeSelectOption>
+            <NativeSelectOption value="ta">Tamil (Eelam)</NativeSelectOption>
+          </NativeSelect>
+        </Label>
+        <Label>
+          Contact method
+          <ContactSelect value={contact} onChange={setContact} />
+        </Label>
+      </Fields>
+      <div className="flex gap-2">
+        <Button type="submit">Save</Button>
+        <Button type="button" variant="text" onClick={done}>
           Cancel
-        </button>
-      </td>
-    </tr>
+        </Button>
+      </div>
+    </Inset>
   );
 }
 
 function ContactSelect({
-  id,
   value,
   onChange,
 }: {
-  id?: string;
   value: string;
   onChange: (value: "" | "call" | "sms" | "important_only") => void;
 }) {
   return (
-    <select
-      id={id}
+    <NativeSelect
       value={value}
       onChange={(e) =>
         onChange(e.target.value as "" | "call" | "sms" | "important_only")
       }
-      aria-label="Contact method"
     >
-      <option value="">Let them choose</option>
-      <option value="call">Calls</option>
-      <option value="sms">Texts</option>
-      <option value="important_only">Texts, calls if important</option>
-    </select>
+      <NativeSelectOption value="">Let them choose</NativeSelectOption>
+      <NativeSelectOption value="call">Calls</NativeSelectOption>
+      <NativeSelectOption value="sms">Texts</NativeSelectOption>
+      <NativeSelectOption value="important_only">
+        Texts, calls if important
+      </NativeSelectOption>
+    </NativeSelect>
   );
 }
 
@@ -627,54 +795,57 @@ function AddParticipant({ run, param }: Omit<SectionProps, "view">) {
   };
 
   return (
-    <form onSubmit={add} className="stack">
-      <h3>Add someone</h3>
-      <p className="hint">
-        If Santa already knows the number, the name and language on file are
-        kept and you can edit them after.
-      </p>
-      <div className="old-grid">
-        <label>
+    <Inset onSubmit={add}>
+      <div className="flex flex-col gap-1">
+        <h3 className="font-bold">Add someone</h3>
+        <Hint>
+          If Santa already knows the number, the name and language on file are
+          kept and you can edit them after.
+        </Hint>
+      </div>
+      <Fields>
+        <Label>
           Phone
-          <input
+          <Input
             type="tel"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
             required
           />
-        </label>
-        <label>
+        </Label>
+        <Label>
           Name (new numbers)
-          <input value={name} onChange={(e) => setName(e.target.value)} />
-        </label>
-        <label>
+          <Input value={name} onChange={(e) => setName(e.target.value)} />
+        </Label>
+        <Label>
           Says it like (optional)
-          <input
+          <Input
             value={pronunciation}
             onChange={(e) => setPronunciation(e.target.value)}
           />
-        </label>
-        <label>
+        </Label>
+        <Label>
           Language on calls
-          <select
+          <NativeSelect
             value={language}
             onChange={(e) => setLanguage(e.target.value as "en" | "ta")}
           >
-            <option value="en">English</option>
-            <option value="ta">Tamil (Eelam)</option>
-          </select>
-        </label>
-        <label htmlFor="add-contact">
+            <NativeSelectOption value="en">English</NativeSelectOption>
+            <NativeSelectOption value="ta">Tamil (Eelam)</NativeSelectOption>
+          </NativeSelect>
+        </Label>
+        <Label>
           Contact method
-          <ContactSelect
-            id="add-contact"
-            value={contact}
-            onChange={setContact}
-          />
-        </label>
+          <ContactSelect value={contact} onChange={setContact} />
+        </Label>
+      </Fields>
+      <div>
+        <Button type="submit" variant="outline">
+          <Plus />
+          Add
+        </Button>
       </div>
-      <button type="submit">Add</button>
-    </form>
+    </Inset>
   );
 }
 
@@ -705,29 +876,31 @@ function Exclusions({
   };
 
   const options = view.participants.map((p) => (
-    <option key={p.id} value={p.id}>
+    <NativeSelectOption key={p.id} value={p.id}>
       {p.name}
-    </option>
+    </NativeSelectOption>
   ));
 
   return (
-    <div className="card stack">
-      <h2>Exclusions</h2>
-      <p className="hint">
-        Pairs who shouldn't get each other, in either direction (couples, for
-        example).
-      </p>
+    <Section
+      title="Exclusions"
+      count={view.exclusions.length}
+      hint="Pairs who shouldn't get each other, in either direction (couples, for example)."
+    >
       {view.exclusions.length === 0 ? (
-        <p>None.</p>
+        <p className="text-muted-foreground">None.</p>
       ) : (
-        <ul>
+        <List>
           {view.exclusions.map((x) => (
-            <li key={x.id}>
-              {nameOf(x.aId)} and {nameOf(x.bId)}{" "}
+            <ListRow key={x.id}>
+              <span className="flex-1">
+                {nameOf(x.aId)} and {nameOf(x.bId)}
+              </span>
               {setupOpen && (
-                <button
+                <Button
                   type="button"
-                  className="link danger"
+                  size="sm"
+                  variant="text-destructive"
                   onClick={() =>
                     run(
                       api.events[":eventId"].exclusions[":exclusionId"].$delete(
@@ -740,37 +913,41 @@ function Exclusions({
                   }
                 >
                   Remove
-                </button>
+                </Button>
               )}
-            </li>
+            </ListRow>
           ))}
-        </ul>
+        </List>
       )}
       {setupOpen && view.participants.length >= 2 && (
-        <form onSubmit={add} className="row">
-          <select
+        <form onSubmit={add} className="flex flex-wrap items-center gap-2.5">
+          <NativeSelect
             value={a}
             onChange={(e) => setA(e.target.value)}
             required
             aria-label="First person"
+            className="flex-1 basis-44"
           >
-            <option value="">Pick someone</option>
+            <NativeSelectOption value="">Pick someone</NativeSelectOption>
             {options}
-          </select>
-          <span>and</span>
-          <select
+          </NativeSelect>
+          <span className="text-sm text-subtle">and</span>
+          <NativeSelect
             value={b}
             onChange={(e) => setB(e.target.value)}
             required
             aria-label="Second person"
+            className="flex-1 basis-44"
           >
-            <option value="">Pick someone</option>
+            <NativeSelectOption value="">Pick someone</NativeSelectOption>
             {options}
-          </select>
-          <button type="submit">Add exclusion</button>
+          </NativeSelect>
+          <Button type="submit" variant="outline">
+            Add exclusion
+          </Button>
         </form>
       )}
-    </div>
+    </Section>
   );
 }
 
@@ -799,36 +976,44 @@ function Organizers({
   };
 
   return (
-    <div className="card stack">
-      <h2>Organizers</h2>
+    <Section title="Organizers" count={view.organizers.length}>
       {view.organizers.length === 0 ? (
-        <p>None yet.</p>
+        <p className="text-muted-foreground">None yet.</p>
       ) : (
-        <ul>
+        <List>
           {view.organizers.map((o) => (
-            <li key={o.phone}>
-              {o.name} ({o.phone})
-            </li>
+            <ListRow key={o.phone}>
+              <span className="flex-1 font-bold">{o.name}</span>
+              <span className="text-muted-foreground tabular-nums">
+                {formatPhone(o.phone)}
+              </span>
+            </ListRow>
           ))}
-        </ul>
+        </List>
       )}
       {canAdd && (
-        <form onSubmit={add} className="row">
-          <input
+        <form onSubmit={add} className="flex flex-wrap gap-2.5">
+          <Input
             type="tel"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
             placeholder="Phone"
+            aria-label="Phone"
             required
+            className="flex-1 basis-44"
           />
-          <input
+          <Input
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Name (new numbers)"
+            aria-label="Name (new numbers)"
+            className="flex-1 basis-44"
           />
-          <button type="submit">Add organizer</button>
+          <Button type="submit" variant="outline">
+            Add organizer
+          </Button>
         </form>
       )}
-    </div>
+    </Section>
   );
 }
