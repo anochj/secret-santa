@@ -17,6 +17,7 @@ import {
   addExclusion,
   addOrganizer,
   addParticipant,
+  addParticipants,
   archiveEvent,
   createEvent,
   editEventDetails,
@@ -181,6 +182,20 @@ export function dashboardRoutes({ db, integrations }: AppDeps) {
           return c.json({ ok: false, message: "Event not found." }, 404);
         }
         const result = addParticipant(db, eventId, c.req.valid("json"));
+        if (result.ok) void syncPronunciations();
+        return reply(c, result);
+      },
+    )
+    .post(
+      "/events/:eventId/participants/bulk",
+      zValidator("param", eventParam),
+      zValidator("json", z.object({ text: z.string().max(10_000) })),
+      (c) => {
+        const { eventId } = c.req.valid("param");
+        if (access(c, eventId) === "none") {
+          return c.json({ ok: false, message: "Event not found." }, 404);
+        }
+        const result = addParticipants(db, eventId, c.req.valid("json").text);
         if (result.ok) void syncPronunciations();
         return reply(c, result);
       },

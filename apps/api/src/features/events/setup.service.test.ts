@@ -20,6 +20,7 @@ import {
   addExclusion,
   addOrganizer,
   addParticipant,
+  addParticipants,
   createEvent,
   editEventDetails,
   editParticipant,
@@ -120,6 +121,76 @@ describe("adding participants", () => {
     expect(addParticipant(db, eventId, { phone: "4165550100" })).toMatchObject({
       ok: false,
       message: "This person is already in this event.",
+    });
+  });
+});
+
+describe("pasting a list of participants", () => {
+  const names = (eventId: number) =>
+    eventView(db, eventId, "organizer", new Date())?.participants.map(
+      (p) => p.name,
+    );
+
+  test("adds everyone with the same rules as one at a time", () => {
+    const other = newEvent();
+    add(other, "4165550199", "Kept Name");
+    db.update(events)
+      .set({ status: "archived" })
+      .where(eq(events.id, other))
+      .run();
+    const eventId = newEvent("paired");
+
+    const result = addParticipants(
+      db,
+      eventId,
+      "Priya, 416-555-0101\nRaj, 6475550102\nIgnored Name, 4165550199",
+    );
+    expect(result).toEqual({ ok: true, added: 3 });
+    // A known number keeps the name on file; pairings are cleared.
+    expect(names(eventId)?.sort()).toEqual(["Kept Name", "Priya", "Raj"]);
+    expect(status(eventId)).toBe("draft");
+  });
+
+  test("one bad line adds nobody and says which line", () => {
+    const live = newEvent();
+    add(live, "4165550150", "Elsewhere");
+    const eventId = newEvent();
+
+    expect(
+      addParticipants(db, eventId, "Priya, 4165550101\nSam, 4165550150"),
+    ).toEqual({
+      ok: false,
+      status: 409,
+      message:
+        "Line 2 (Sam): This number is already in another active Secret Santa. Nobody was added.",
+    });
+    expect(
+      addParticipants(
+        db,
+        eventId,
+        "Priya, 4165550101\nPriya again, 416-555-0101",
+      ),
+    ).toMatchObject({
+      ok: false,
+      message:
+        "Line 2 (Priya again): This person is already in this event. Nobody was added.",
+    });
+    expect(addParticipants(db, eventId, "Priya, 12")).toMatchObject({
+      ok: false,
+      status: 400,
+    });
+    expect(names(eventId)).toEqual([]);
+    // Nobody new was left behind in people either.
+    expect(
+      db.select().from(people).where(eq(people.phone, "+14165550101")).get(),
+    ).toBeUndefined();
+  });
+
+  test("locked after Start", () => {
+    const eventId = newEvent("active");
+    expect(addParticipants(db, eventId, "Priya, 4165550101")).toMatchObject({
+      ok: false,
+      status: 409,
     });
   });
 });
