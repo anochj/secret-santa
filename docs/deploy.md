@@ -4,7 +4,7 @@ Production runs on Railway ([decision 0030](decisions/0030-railway-hosting.md)):
 
 ## One-time setup
 
-1. **GitHub.** Push the repo to a private GitHub repository. CI ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) runs from then on.
+1. **GitHub.** The repo is public at [anochj/secret-santa](https://github.com/anochj/secret-santa), default branch `main`; the earlier Cloudflare version is the `v1-cloudflare` tag. CI ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) runs on every PR and push. Everything committed is public, so real names, phone numbers and transcripts stay out of tests and docs.
 2. **Railway project.** New project → Deploy from GitHub repo → pick the repo. Railway finds the `Dockerfile` by itself.
 3. **Service settings:**
    - **Region:** US East, the closest to Toronto.
