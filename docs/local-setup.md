@@ -43,6 +43,7 @@ cp apps/api/.env.example apps/api/.env
 | `ELEVENLABS_PHONE_NUMBER_ID` | The Twilio number as imported into ElevenLabs | Step 4 |
 | `ELEVENLABS_WEBHOOK_SECRET` | Signs post-call webhooks | Step 4 |
 | `ELEVENLABS_CALL_START_SECRET` | A secret you make up, sent as a header on call-start webhooks | Step 4 |
+| `ELEVENLABS_PRONUNCIATION_DICTIONARY_ID` | Santa's pronunciation dictionary | Step 4 |
 | `OPENAI_API_KEY` | OpenAI key | Step 5 |
 | `LLM_MODEL_SMS`, `LLM_MODEL_EXTRACTION` | Models per job ([decision 0017](decisions/0017-openai-only.md)) | Keep the defaults |
 | `SMS_REPLIES_*`, `CALLS_*`, `LOGIN_CODES_*` | Limits ([decision 0020](decisions/0020-welcome-and-contact-rules.md)) | Keep the defaults |
@@ -57,13 +58,13 @@ Leave the number's voice settings alone: importing it into ElevenLabs (next step
 
 ## 4. ElevenLabs
 
-1. **API key**: in ElevenLabs, open your profile's API keys (developer settings) and create a key with access to Agents (conversational AI). Copy it into `ELEVENLABS_API_KEY`.
+1. **API key**: in ElevenLabs, open your profile's API keys (developer settings) and create a key with write access to Agents (conversational AI) and to pronunciation dictionaries. Copy it into `ELEVENLABS_API_KEY`.
 2. **Agent**: in the Agents platform, create an agent for Santa. Its ID is in the agent's settings and URL; copy it into `ELEVENLABS_AGENT_ID`. Then configure it:
    - **System prompt**: paste `apps/api/src/agents/prompts/santa-voice.md`. Real calls get it from the API as an override; the pasted copy is for dashboard previews.
    - **First message**: `{{first_message}}`.
    - **Tools**: turn on the system tools **End call** and **Voicemail detection**, with the voicemail message left empty, so Santa hangs up on voicemail without speaking ([decision 0015](decisions/0015-call-control-tools.md)).
    - **Maximum conversation duration**: 900 seconds.
-   - **Security**: allow the **System prompt** override, which every call uses, and the **language** override, which Tamil speakers' calls use. Without them ElevenLabs rejects the call.
+   - **Security**: allow the **System prompt** override, which every call uses, and the **language** override, which Tamil speakers' calls use. Without them ElevenLabs rejects the call. Also allow the **ASR keywords** override, which sends each caller's and recipient's names to the speech-to-text; without it they're dropped silently.
 3. **Phone number**: in the Agents platform's phone numbers page, import the Twilio number (it asks for the number, Account SID and Auth Token) and assign the Santa agent to it. Copy the imported number's ID into `ELEVENLABS_PHONE_NUMBER_ID`; outbound calls use it.
 4. **Call-start webhook** (inbound calls): make up a secret,
    ```bash
@@ -71,6 +72,11 @@ Leave the number's voice settings alone: importing it into ElevenLabs (next step
    ```
    and put it in `ELEVENLABS_CALL_START_SECRET`. In the Agents settings, set the conversation-initiation (personalization) webhook to `<PUBLIC_BASE_URL>/webhooks/elevenlabs/call-start` with a custom header `x-santa-secret` set to that same secret, and in the agent's Security tab turn on fetching initiation data for inbound Twilio calls.
 5. **Post-call webhook**: in the Agents settings, add a post-call webhook at `<PUBLIC_BASE_URL>/webhooks/elevenlabs/post-call` for transcripts. ElevenLabs shows its HMAC secret once; copy it into `ELEVENLABS_WEBHOOK_SECRET`.
+6. **Pronunciation dictionary**: create it once; the placeholder rule is replaced by the first sync.
+   ```bash
+   curl -s https://api.elevenlabs.io/v1/pronunciation-dictionaries/add-from-rules -H "xi-api-key: $ELEVENLABS_API_KEY" -H "Content-Type: application/json" -d '{"name":"Santa names","rules":[{"string_to_replace":"Santa","type":"alias","alias":"Santa"}]}'
+   ```
+   Copy the `id` from the response into `ELEVENLABS_PRONUNCIATION_DICTIONARY_ID`. The API rewrites the rules and points the agent at them whenever a person is added or edited on the dashboard, so after the first start, save any participant once ([decision 0027](decisions/0027-pronunciation-dictionary-and-keywords.md)).
 
 Payload and signature details are in [implementation/integrations.md](implementation/integrations.md).
 

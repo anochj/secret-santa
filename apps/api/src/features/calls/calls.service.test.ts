@@ -137,7 +137,8 @@ describe("receiveCallStart", () => {
 
     expect(Object.keys(vars).sort()).toEqual([...callVariableNames].sort());
     expect(vars.known).toBe("yes");
-    expect(vars.name).toBe("Pree-ya");
+    // The real name: the voice dictionary handles "Pree-ya" (decision 0027).
+    expect(vars.name).toBe("Priya");
     expect(vars.my_wishlist).toBe("1. Blue scarf");
     expect(vars.budget).toBe("$50");
     expect(vars.event_date).toBe("not decided yet");
@@ -145,8 +146,12 @@ describe("receiveCallStart", () => {
     expect(vars.recipient_name).toBe("");
     const agent = response.conversation_config_override.agent;
     expect(agent.language).toBeUndefined();
-    expect(agent.prompt.prompt).toContain("on the phone with Pree-ya");
-    expect(agent.prompt.prompt).toContain("Pree-ya called you");
+    expect(agent.prompt.prompt).toContain("on the phone with Priya");
+    expect(agent.prompt.prompt).toContain("Priya called you");
+    expect(JSON.stringify(response)).not.toContain("Pree-ya");
+    expect(response.conversation_config_override.asr).toEqual({
+      keywords: ["Priya"],
+    });
     expect(vars.call_direction).toBe("inbound");
     expect(vars.call_reasons).toBe("");
     expect(agent.prompt.prompt).not.toContain("{{");
@@ -170,6 +175,7 @@ describe("receiveCallStart", () => {
       expect(Object.keys(vars).sort()).toEqual([...callVariableNames].sort());
       expect(vars.known).toBe("no");
       expect(vars.first_message).toBe(UNKNOWN_CALLER_LINE);
+      expect(response.conversation_config_override.asr).toBeUndefined();
       const others = Object.entries(vars).filter(
         ([k]) => k !== "known" && k !== "first_message",
       );

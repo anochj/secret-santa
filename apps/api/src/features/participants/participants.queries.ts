@@ -7,9 +7,6 @@ import {
   people,
 } from "../../db/schema";
 
-/** How Santa says a name (PRD: COALESCE(pronunciation, name)). */
-const spokenName = sql<string>`coalesce(${people.pronunciation}, ${people.name})`;
-
 /**
  * The participant behind a phone number: the person's row in their one
  * non-archived event (decision 0018). Undefined means "unknown caller".
@@ -33,7 +30,8 @@ export function findCurrentParticipantIdByPhone(
 export function findParticipantProfile(db: Queryable, participantId: number) {
   return db
     .select({
-      spokenName,
+      // The real name; the voice dictionary fixes how it sounds (decision 0027).
+      name: people.name,
       language: people.language,
       contactPreference: participants.contactPreference,
       quietHoursStart: participants.quietHoursStart,
@@ -76,16 +74,16 @@ export function wantsSurprise(db: Queryable, participantId: number): boolean {
 }
 
 /** Only the name, for a giver hearing about their own recipient. */
-export function findSpokenName(
+export function findName(
   db: Queryable,
   participantId: number,
 ): string | undefined {
   return db
-    .select({ spokenName })
+    .select({ name: people.name })
     .from(participants)
     .innerJoin(people, eq(people.id, participants.personId))
     .where(eq(participants.id, participantId))
-    .get()?.spokenName;
+    .get()?.name;
 }
 
 export function updatePreferences(

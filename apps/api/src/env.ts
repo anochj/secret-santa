@@ -23,6 +23,9 @@ const envSchema = z.object({
   ELEVENLABS_WEBHOOK_SECRET: secret,
   // Sent by ElevenLabs as a custom header on the call-start webhook.
   ELEVENLABS_CALL_START_SECRET: secret,
+  // Santa's one pronunciation dictionary, created once by hand; the API
+  // rewrites its rules when people change (decision 0027).
+  ELEVENLABS_PRONUNCIATION_DICTIONARY_ID: secret,
 
   OPENAI_API_KEY: secret,
   // One model per job, so swapping is config (decision 0017).

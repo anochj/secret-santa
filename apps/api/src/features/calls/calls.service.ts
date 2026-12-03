@@ -10,8 +10,8 @@ import { renderMemory } from "../conversations/memory";
 import { findRecipientId } from "../pairing/pairing.queries";
 import {
   findCurrentParticipantIdByPhone,
+  findName,
   findParticipantProfile,
-  findSpokenName,
   markRecipientSeen,
   updatePreferences,
   wantsSurprise,
@@ -40,6 +40,7 @@ import {
   buildCallVariables,
   type CallSituation,
   type CallVariables,
+  callKeywords,
   unknownCallerVariables,
 } from "./call-context";
 import {
@@ -75,11 +76,11 @@ export function buildCallContext(
   // Nothing is new before the welcome, which reads out the whole list.
   const seen = profile.onboardedAt ? profile.recipientSeenItemId : null;
   const recipientName =
-    recipientId === undefined ? undefined : findSpokenName(db, recipientId);
+    recipientId === undefined ? undefined : findName(db, recipientId);
   const recipient =
     recipientId !== undefined && recipientName !== undefined
       ? {
-          spokenName: recipientName,
+          name: recipientName,
           wishlist: listWishlist(db, recipientId).map((item) => ({
             text: describe(item),
             isNew: seen !== null && item.id > seen,
@@ -122,14 +123,17 @@ export type CallStartResponse = {
   dynamic_variables: CallVariables;
   conversation_config_override: {
     agent: { prompt: { prompt: string }; language?: "ta" };
+    asr?: { keywords: string[] };
   };
 };
 
 /**
- * Every call carries the rendered Santa prompt, and Tamil speakers also get
- * the language override. Both need their Security-tab toggles on.
+ * Every call carries the rendered Santa prompt, Tamil speakers also get the
+ * language override, and known callers get their names as ASR keywords. All
+ * three need their Security-tab toggles on.
  */
 function callStartResponse(variables: CallVariables): CallStartResponse {
+  const keywords = callKeywords(variables);
   return {
     type: "conversation_initiation_client_data",
     dynamic_variables: variables,
@@ -138,6 +142,7 @@ function callStartResponse(variables: CallVariables): CallStartResponse {
         prompt: { prompt: renderSantaPrompt(variables) },
         ...(variables.language === "Tamil" ? { language: "ta" } : {}),
       },
+      ...(keywords.length > 0 ? { asr: { keywords } } : {}),
     },
   };
 }

@@ -7,6 +7,7 @@ import type {
   LlmJob,
   LlmTool,
   LlmTurn,
+  PronunciationRule,
   Sms,
   Voice,
   WebhookVerifier,
@@ -29,13 +30,17 @@ export class FakeSms implements Sms {
   }
 }
 
-/** Records every outbound call. Set `failNext` to make the next call throw. */
+/**
+ * Records every outbound call and pronunciation sync. Set `failNext` to make
+ * the next one throw.
+ */
 export class FakeVoice implements Voice {
   calls: {
     to: string;
     dynamicVariables: DynamicVariables;
     prompt: string;
     language?: string;
+    keywords?: string[];
     conversationId: string;
     callSid: string;
   }[] = [];
@@ -46,6 +51,7 @@ export class FakeVoice implements Voice {
     dynamicVariables: DynamicVariables;
     prompt: string;
     language?: string;
+    keywords?: string[];
   }) {
     if (this.failNext) {
       const error = this.failNext;
@@ -56,6 +62,18 @@ export class FakeVoice implements Voice {
     const ids = { conversationId: `conv_${n}`, callSid: `CA${n}` };
     this.calls.push({ ...input, ...ids });
     return ids;
+  }
+
+  /** Each sync's full rule list, oldest first. */
+  pronunciations: PronunciationRule[][] = [];
+
+  async setPronunciations(rules: PronunciationRule[]) {
+    if (this.failNext) {
+      const error = this.failNext;
+      this.failNext = null;
+      throw error;
+    }
+    this.pronunciations.push(rules);
   }
 }
 

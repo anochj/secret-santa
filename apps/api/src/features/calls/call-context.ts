@@ -34,6 +34,20 @@ export const callVariableNames = [
 
 export type CallVariables = Record<(typeof callVariableNames)[number], string>;
 
+/** ElevenLabs takes at most 50 per call. */
+const MAX_KEYWORDS = 50;
+
+/**
+ * Words the speech-to-text should expect: the caller's and their recipient's
+ * names, so transcripts spell them the way the app does (decision 0027).
+ */
+export function callKeywords(variables: CallVariables): string[] {
+  const words = `${variables.name} ${variables.recipient_name}`
+    .split(/\s+/)
+    .filter((word) => word !== "");
+  return [...new Set(words)].slice(0, MAX_KEYWORDS);
+}
+
 /** Spoken by the agent as-is, so an unknown caller hears nothing the LLM made up. */
 export const UNKNOWN_CALLER_LINE =
   "Ho ho ho! This is Santa. I don't have you on my list. Ask your organizer to add you, and I'll talk to you soon!";
@@ -69,7 +83,7 @@ export type CallContextInput = {
   myWishlist: string[];
   /** Only when the event is active and the caller has a recipient. */
   recipient: {
-    spokenName: string;
+    name: string;
     /** `isNew`: added since they were last told about the list. */
     wishlist: { text: string; isNew: boolean }[];
     /** They said they'd rather be surprised than make a list. */
@@ -101,14 +115,14 @@ export function buildCallVariables(input: CallContextInput): CallVariables {
           })
         : "",
     first_message: openingLine({
-      name: profile.spokenName,
+      name: profile.name,
       eventName: event.name,
       language: profile.language,
       direction: call.direction,
       needsWelcome,
       variety: input.variety,
     }),
-    name: profile.spokenName,
+    name: profile.name,
     language: profile.language === "ta" ? "Tamil" : "English",
     event_name: event.name,
     event_date: event.eventDate ? formatDay(event.eventDate) : NOT_DECIDED,
@@ -121,7 +135,7 @@ export function buildCallVariables(input: CallContextInput): CallVariables {
     theme: event.theme ?? "none",
     event_notes: event.notes ?? "none",
     pairing_status: recipient ? "revealed" : "not_started",
-    recipient_name: recipient?.spokenName ?? "",
+    recipient_name: recipient?.name ?? "",
     recipient_wishlist: recipient
       ? formatList(
           recipient.wishlist.map((i) => (i.isNew ? `${i.text} (new)` : i.text)),
