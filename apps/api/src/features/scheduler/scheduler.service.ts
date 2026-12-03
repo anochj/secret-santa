@@ -278,14 +278,22 @@ async function contactParticipant(
 
   // Santa leaves two days between calls it decides on (decision 0026).
   // Callbacks, welcome retries and urgent relays don't wait.
-  if (callTopics.length > 0 && !callTopics.some(skipsCallGap)) {
-    const last = findLastOutboundCallAt(db, participantId);
-    const gapEnds = last && new Date(Date.parse(last) + CALL_GAP_MS);
-    if (gapEnds && gapEnds > now) {
-      postpone(db, callTopics, nextAllowed(gapEnds, quiet));
-      callTopics = [];
-    }
+  const last =
+    callTopics.length > 0 ? findLastOutboundCallAt(db, participantId) : null;
+  const gapEnds = last ? new Date(Date.parse(last) + CALL_GAP_MS) : null;
+  const inGap = gapEnds !== null && gapEnds > now;
+  if (gapEnds && inGap && !callTopics.some(skipsCallGap)) {
+    postpone(db, callTopics, nextAllowed(gapEnds, quiet));
+    callTopics = [];
   }
+  // The person's own topics that would have called by themselves. A call
+  // that only a relay or their recipient's news set off, or let past the
+  // gap, stays theirs: the organizer's dashboard leaves it out, so it can't
+  // show whom a relay reached (decision 0001).
+  const ownReasons = callTopics.filter(
+    (t) => !setOffByOthers(t) && (!inGap || skipsCallGap(t)),
+  );
+  const callReasons = [...ownReasons, ...callTopics.filter(setOffByOthers)];
 
   if (callTopics.length > 0) {
     const since = new Date(now.getTime() - DAY_MS);
@@ -330,7 +338,8 @@ async function contactParticipant(
         keywords: callKeywords(variables),
       });
     } catch (error) {
-      failed(db, due, error, now);
+      // Only the topics behind the call. Due texts go out on the next tick.
+      failed(db, callReasons, error, now);
       return;
     }
 
@@ -338,14 +347,8 @@ async function contactParticipant(
       insertOutboundCall(tx, {
         participantId,
         ...started,
-        // What the call is for. A call only another participant set off
-        // (a relay, their recipient's news) is left off the organizer's
-        // dashboard, so record the person's own topic when there is one.
-        scheduledContactId: (
-          callTopics.find(
-            (t) => t.kind !== "relay" && t.kind !== "recipient_update",
-          ) ?? (callTopics[0] as Topic)
-        ).id,
+        // What the call is for: their own topic if one would have called.
+        scheduledContactId: (callReasons[0] as Topic).id,
         recipientSeenItemId,
         now,
       });
@@ -630,6 +633,11 @@ function failed(db: Db, topics: Topic[], error: unknown, now: Date): void {
   for (const t of topics) {
     updateTopic(db, t.id, { dueAt: retryAt, lastError: message });
   }
+}
+
+/** Topics another participant's action set off. */
+function setOffByOthers(topic: Topic): boolean {
+  return topic.kind === "relay" || topic.kind === "recipient_update";
 }
 
 /** Calls the person asked for, or that can't wait, ignore the call gap. */

@@ -25,6 +25,10 @@ let db: Db;
 let fakes: FakeIntegrations;
 const afternoon = fromToronto(2026, 12, 1, 14 * 60);
 const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
+// A gift deadline a week out puts the deadline heads-up due at 15:00 today.
+const giftDeadline = new Date(afternoon.getTime() + 7 * DAY);
+const fourPm = fromToronto(2026, 12, 1, 16 * 60);
 const later = new Date(afternoon.getTime() + 2 * HOUR);
 // When the organizer looks, after everything below has happened.
 const viewAt = new Date(afternoon.getTime() + 24 * HOUR);
@@ -45,7 +49,7 @@ function addParticipant(eventId: number, name: string, pref: Pref) {
       eventId,
       personId: person.id,
       contactPreference: pref,
-      onboardedAt: afternoon.toISOString(),
+      onboardedAt: new Date(afternoon.getTime() - 14 * DAY).toISOString(),
       // Heard their recipient's whole (empty) list at the welcome.
       recipientSeenItemId: 0,
     })
@@ -53,14 +57,18 @@ function addParticipant(eventId: number, name: string, pref: Pref) {
     .get().id;
 }
 
-/** Asha gives to Bala, Bala to Chitra, Chitra to Asha. Asha takes calls. */
-function loop() {
+/** Asha gives to Bala, Bala to Chitra, Chitra to Asha. */
+function loop(options: { giftDeadline?: Date; ashaPref?: Pref } = {}) {
   const eventId = db
     .insert(events)
-    .values({ name: "Family Christmas", status: "active" })
+    .values({
+      name: "Family Christmas",
+      status: "active",
+      giftDeadline: options.giftDeadline?.toISOString() ?? null,
+    })
     .returning()
     .get().id;
-  const asha = addParticipant(eventId, "Asha", "call");
+  const asha = addParticipant(eventId, "Asha", options.ashaPref ?? "call");
   const bala = addParticipant(eventId, "Bala", "call");
   const chitra = addParticipant(eventId, "Chitra", "call");
   db.insert(pairings)
@@ -129,6 +137,61 @@ describe("organizer progress (decision 0001)", () => {
       .all();
     expect(ashaCalls).toHaveLength(3);
     db.update(calls).set({ status: "no_answer" }).run();
+
+    expect(rows(eventId, viewAt)).toEqual(before);
+  });
+
+  test("a relay call that fails to start leaves other topics alone", async () => {
+    // Asha takes calls only for important things, so her heads-up is a text
+    // that would just go out; Bala's urgent relay still rings her.
+    const { eventId, bala } = loop({
+      giftDeadline,
+      ashaPref: "important_only",
+    });
+    const before = rows(eventId, viewAt);
+
+    fakes.voice.failNext = new Error("ElevenLabs is down");
+    await sendRelay(
+      db,
+      fakes.sms,
+      { from: bala, to: "my_santa", body: "Thanks!", urgency: "high" },
+      fourPm,
+    );
+    await tick(fourPm);
+
+    expect(rows(eventId, viewAt)).toEqual(before);
+  });
+
+  test("a relay call past the call gap isn't put down to a held-back topic", async () => {
+    const { eventId, asha, bala } = loop({ giftDeadline });
+    // Santa's last two calls went unanswered, the latest a day ago, so the
+    // two-day gap holds back Asha's heads-up call.
+    for (const daysAgo of [3, 1]) {
+      db.insert(calls)
+        .values({
+          participantId: asha,
+          direction: "outbound",
+          status: "no_answer",
+          createdAt: new Date(fourPm.getTime() - daysAgo * DAY).toISOString(),
+        })
+        .run();
+    }
+    const before = rows(eventId, viewAt);
+
+    // Bala's urgent relay rings Asha past the gap; she misses it too.
+    await sendRelay(
+      db,
+      fakes.sms,
+      { from: bala, to: "my_santa", body: "Thanks!", urgency: "high" },
+      fourPm,
+    );
+    await tick(fourPm);
+    const ashaCalls = db
+      .select()
+      .from(calls)
+      .where(eq(calls.participantId, asha))
+      .all();
+    expect(ashaCalls).toHaveLength(3);
 
     expect(rows(eventId, viewAt)).toEqual(before);
   });
