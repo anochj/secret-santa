@@ -1,19 +1,12 @@
-import {
-  Archive,
-  ArrowLeft,
-  Check,
-  CircleAlert,
-  Clock,
-  Play,
-  Plus,
-  Send,
-  Shuffle,
-} from "lucide-react";
+import { ArrowLeft, CircleAlert, Plus, Send } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { CastLineup, Character, Present } from "@/components/character";
 import { ConfirmButton, ConfirmDialog } from "@/components/confirm-button";
 import {
-  Cover,
+  Card,
+  Chip,
   Fields,
+  Hero,
   Hint,
   Inset,
   List,
@@ -29,16 +22,7 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from "@/components/ui/native-select";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
-import { cn } from "@/lib/utils";
 import { announcementDraft, type DetailsForm } from "../announcement-draft";
 import {
   api,
@@ -49,7 +33,8 @@ import {
   type Sendable,
   send,
 } from "../api";
-import { formatPhone } from "../format";
+import { characterFor } from "../characters";
+import { formatPhone, sleepsUntil } from "../format";
 
 type Props = { eventId: number; me: Me };
 
@@ -101,56 +86,46 @@ export function EventPage({ eventId, me }: Props) {
   const setupOpen = event.status === "draft" || event.status === "paired";
 
   return (
-    <>
-      <Cover />
-      <Page>
-        <div className="flex flex-col gap-3">
-          <a
-            href="#/"
-            className="flex w-fit items-center gap-1.5 text-sm font-semibold text-muted-foreground no-underline hover:text-foreground"
-          >
-            <ArrowLeft className="size-4" />
-            Events
-          </a>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
-            <h1 className="text-[25px] leading-tight font-bold sm:text-3xl">
-              {event.name}
-            </h1>
-            <StatusBadge status={event.status} />
-          </div>
+    <Page>
+      <a
+        href="#/"
+        className="-mb-4 flex w-fit items-center gap-1.5 text-sm font-medium text-muted-foreground no-underline hover:text-foreground"
+      >
+        <ArrowLeft className="size-4" />
+        All workshops
+      </a>
+      <EventHero view={view} run={run} param={param} />
+      <AtAGlance view={view} />
+      <Steps view={view} />
+      {event.status === "active" && (
+        <Announce
+          key={draft?.key ?? 0}
+          view={view}
+          run={run}
+          param={param}
+          draft={draft?.text ?? ""}
+        />
+      )}
+      <NiceList view={view} run={run} param={param} setupOpen={setupOpen} />
+      <NaughtyPairs view={view} run={run} param={param} setupOpen={setupOpen} />
+      <Details
+        view={view}
+        run={run}
+        param={param}
+        onChanged={(text) => setDraft({ text, key: Date.now() })}
+      />
+      <Organizers view={view} run={run} param={param} canAdd={me.superadmin} />
+      <section className="flex flex-wrap items-center gap-[18px] rounded-3xl bg-muted px-6 py-5">
+        <Character name="gingerbread" size={56} />
+        <div className="flex min-w-0 flex-[1_1_360px] flex-col gap-0.5">
+          <h2 className="text-base font-bold">Milk and cookies for Santa</h2>
+          <Hint>
+            Santa never tells anyone who has who. Not you, not the other head
+            elves, and not even if someone asks very nicely.
+          </Hint>
         </div>
-
-        <Actions view={view} run={run} param={param} />
-        {event.status === "active" && (
-          <Announce
-            key={draft?.key ?? 0}
-            view={view}
-            run={run}
-            param={param}
-            draft={draft?.text ?? ""}
-          />
-        )}
-        <Details
-          view={view}
-          run={run}
-          param={param}
-          onChanged={(text) => setDraft({ text, key: Date.now() })}
-        />
-        <Participants
-          view={view}
-          run={run}
-          param={param}
-          setupOpen={setupOpen}
-        />
-        <Exclusions view={view} run={run} param={param} setupOpen={setupOpen} />
-        <Organizers
-          view={view}
-          run={run}
-          param={param}
-          canAdd={me.superadmin}
-        />
-      </Page>
-    </>
+      </section>
+    </Page>
   );
 }
 
@@ -160,70 +135,197 @@ type SectionProps = {
   param: { eventId: string };
 };
 
-/** The one tinted panel: where the event stands and its next step. */
-function Actions({ view, run, param }: SectionProps) {
-  const { status } = view.event;
+/** The night-sky hero: where the event stands and its next step. */
+function EventHero({ view, run, param }: SectionProps) {
+  const { event } = view;
+  const { status } = event;
   const endpoints = api.events[":eventId"];
+  const suffix = {
+    draft: "make the list, then shake the hat",
+    paired: "ready to start",
+    active: "Santa is calling",
+    archived: "all wrapped up",
+  }[status];
+  const story = {
+    draft:
+      "Add everyone and any naughty pairs, then shake the hat to pair people up. Nobody hears a pairing until you send the sleigh.",
+    paired: `${view.pairedCount} people are paired, and nobody knows who they have, not even you. Shake the hat again as often as you like until you send the sleigh. Adding or removing people, or changing naughty pairs, clears the pairing.`,
+    active:
+      "The sleigh is out. Santa is calling everyone by name to tell them who they're buying for, then keeps in touch until gift day.",
+    archived:
+      "This workshop is archived. Santa has stopped contacting everyone in it.",
+  }[status];
+
   return (
-    <div className="flex flex-wrap items-center gap-x-6 gap-y-4 rounded-lg border border-primary/22 bg-primary/8 px-4 py-4 sm:px-5">
-      <div className="flex min-w-0 flex-[1_1_340px] flex-col gap-1">
-        <h2 className="text-lg font-bold">Pairing and Start</h2>
-        <p className="text-sm text-muted-foreground">
-          {status === "draft" &&
-            "Add everyone and any exclusions, then run pairing. Nobody hears a pairing until you press Start."}
-          {status === "paired" &&
-            `${view.pairedCount} people are paired. You can re-run pairing until you press Start. Adding or removing people, or changing exclusions, clears the pairing.`}
-          {status === "active" && "Started. Santa is calling everyone."}
-          {status === "archived" && "This event is archived."}
-        </p>
-      </div>
+    <Hero art={<CastLineup />}>
+      <StatusBadge status={status} onDark suffix={suffix} />
+      <h1 className="font-display text-[44px] leading-none font-bold sm:text-[64px]">
+        {event.name}
+      </h1>
+      <p className="max-w-[46ch] text-base text-hero-muted">{story}</p>
       {status !== "archived" && (
-        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto [&>*]:max-sm:flex-auto">
-          {(status === "draft" || status === "paired") && (
+        <div className="mt-1.5 flex flex-wrap gap-2.5">
+          {status === "draft" && (
             <Button
               type="button"
-              variant={status === "draft" ? "default" : "outline"}
+              size="lg"
+              variant="hero"
               onClick={() =>
                 run(endpoints.pair.$post({ param }), "Paired everyone.")
               }
             >
-              <Shuffle />
-              {status === "paired" ? "Re-run pairing" : "Run pairing"}
+              Shake the hat
             </Button>
           )}
           {status === "paired" && (
-            <ConfirmButton
-              variant="default"
-              title="Start the event?"
-              description="Santa will start calling everyone, and pairings are locked."
-              confirmLabel="Start"
-              onConfirm={() =>
-                run(
-                  endpoints.start.$post({ param }),
-                  "Started. Santa will begin calling.",
-                )
-              }
-            >
-              <Play />
-              Start
-            </ConfirmButton>
+            <>
+              <ConfirmButton
+                size="lg"
+                variant="hero"
+                title="Send the sleigh?"
+                description="Santa starts calling everyone and tells them who they're buying for. Pairings lock and can't be shaken up again."
+                confirmLabel="Start the event"
+                onConfirm={() =>
+                  run(
+                    endpoints.start.$post({ param }),
+                    "Started. Santa will begin calling.",
+                  )
+                }
+              >
+                Send the sleigh
+              </ConfirmButton>
+              <Button
+                type="button"
+                size="lg"
+                variant="hero-outline"
+                onClick={() =>
+                  run(endpoints.pair.$post({ param }), "Paired everyone again.")
+                }
+              >
+                Shake the hat again
+              </Button>
+            </>
           )}
           <ConfirmButton
-            variant="destructive"
-            className="sm:ml-5 max-sm:basis-full"
-            title="Archive this event?"
+            size="lg"
+            variant="hero-outline"
+            className="text-hero-muted"
+            title="Archive this workshop?"
             description="Santa stops contacting everyone in it."
             confirmLabel="Archive"
             onConfirm={() =>
               run(endpoints.archive.$post({ param }), "Archived.")
             }
           >
-            <Archive />
             Archive
           </ConfirmButton>
         </div>
       )}
-    </div>
+    </Hero>
+  );
+}
+
+function AtAGlance({ view }: { view: EventView }) {
+  const { event } = view;
+  const sleeps = sleepsUntil(event.eventDate, new Date());
+  const wishes = view.participants.reduce((n, p) => n + p.wishlistCount, 0);
+  const tile = "flex flex-col gap-1 rounded-2xl border p-[18px]";
+  const number = "text-3xl font-bold tracking-tight tabular-nums";
+  return (
+    <section
+      aria-label="At a glance"
+      className="grid grid-cols-2 gap-3.5 lg:grid-cols-4"
+    >
+      <div className={`${tile} border-[1.5px] border-foreground`}>
+        <span className="text-[13px] text-subtle">
+          Sleeps until the exchange
+        </span>
+        <span className="font-display text-[44px] leading-[1.05] font-bold">
+          {sleeps ?? "?"}
+        </span>
+      </div>
+      <div className={tile}>
+        <span className="text-[13px] text-subtle">On the Nice List</span>
+        <span className={number}>{view.participants.length}</span>
+      </div>
+      <div className={tile}>
+        <span className="text-[13px] text-subtle">Wishes in stockings</span>
+        <span className={number}>{wishes}</span>
+      </div>
+      <div className={tile}>
+        <span className="text-[13px] text-subtle">Budget per elf</span>
+        <span className={number}>
+          {event.budgetCents === null ? (
+            <span className="text-xl text-subtle">Not set</span>
+          ) : (
+            `$${event.budgetCents / 100}`
+          )}
+        </span>
+      </div>
+    </section>
+  );
+}
+
+function Steps({ view }: { view: EventView }) {
+  const { status } = view.event;
+  const count = view.participants.length;
+  const paired = status !== "draft";
+  const started = status === "active" || status === "archived";
+  const steps = [
+    {
+      character: <Character name="elf" size={44} />,
+      title: "1. Gather the elves",
+      body: `Add everyone by phone number. ${count} on the list.`,
+      done: count >= 3,
+      next: !paired && count < 3,
+    },
+    {
+      character: <Character name="penguin" size={44} />,
+      title: "2. Mark the naughty pairs",
+      body: `Couples who shouldn't get each other. ${view.exclusions.length} so far, and it's optional.`,
+      done: paired || view.exclusions.length > 0,
+      next: false,
+    },
+    {
+      character: <Present size={44} />,
+      title: "3. Shake the hat",
+      body: paired
+        ? "Everyone is paired. Nobody knows yet, not even you."
+        : "Pair everyone up. You can shake again until you start.",
+      done: paired,
+      next: !paired && count >= 3,
+    },
+    {
+      character: <Character name="santa" size={44} />,
+      title: "4. Send the sleigh",
+      body: started
+        ? "Santa is calling everyone and keeping in touch until gift day."
+        : "Santa calls everyone and reveals their person. Pairings lock.",
+      done: started,
+      next: status === "paired",
+    },
+  ];
+  return (
+    <Section title="How the magic happens">
+      <ol className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+        {steps.map((step) => (
+          <li key={step.title}>
+            <Card strong={step.next} className="h-full">
+              <div className="flex items-center justify-between">
+                {step.character}
+                {step.done ? (
+                  <Chip tone="done">Done</Chip>
+                ) : step.next ? (
+                  <Chip tone="next">Up next</Chip>
+                ) : null}
+              </div>
+              <h3 className="text-base font-bold">{step.title}</h3>
+              <p className="text-muted-foreground">{step.body}</p>
+            </Card>
+          </li>
+        ))}
+      </ol>
+    </Section>
   );
 }
 
@@ -259,10 +361,10 @@ function Announce({
   };
   return (
     <Section
-      title="Announcement"
-      hint="Santa texts it from its own number exactly as you write it, so say it's from you. It's one-way: replies reach Santa, who can't pass them on to you."
+      title="Letters from Santa"
+      hint="Santa texts it from his own number exactly as you write it, so say it's from you. It's one-way: replies reach Santa, who can't pass them on to you."
     >
-      <form className="flex flex-col gap-3.5" onSubmit={submit}>
+      <Inset onSubmit={submit}>
         <Fields>
           <Label>
             To
@@ -287,12 +389,12 @@ function Announce({
           </Label>
         </Fields>
         <div>
-          <Button type="submit" variant="outline" disabled={!body.trim()}>
+          <Button type="submit" disabled={!body.trim()}>
             <Send />
-            Send announcement
+            Send the letter
           </Button>
         </div>
-      </form>
+      </Inset>
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}
@@ -305,214 +407,31 @@ function Announce({
   );
 }
 
-function Details({
-  view,
-  run,
-  param,
-  onChanged,
-}: SectionProps & { onChanged: (draft: string) => void }) {
-  const { event } = view;
-  const [form, setForm] = useState<DetailsForm>(() => ({
-    name: event.name,
-    eventDate: torontoDay(event.eventDate),
-    giftDeadline: torontoDay(event.giftDeadline),
-    location: event.location ?? "",
-    budget: event.budgetCents === null ? "" : String(event.budgetCents / 100),
-    theme: event.theme ?? "",
-    notes: event.notes ?? "",
-  }));
-  const [saved, setSaved] = useState(form);
-  const set = (key: keyof typeof form) => (e: { target: { value: string } }) =>
-    setForm({ ...form, [key]: e.target.value });
-
-  const save = (e: FormEvent) => {
-    e.preventDefault();
-    const orNull = (value: string) => value.trim() || null;
-    void run(
-      api.events[":eventId"].$patch({
-        param,
-        json: {
-          name: form.name.trim(),
-          eventDate: orNull(form.eventDate),
-          giftDeadline: orNull(form.giftDeadline),
-          location: orNull(form.location),
-          budgetDollars: form.budget.trim()
-            ? Math.round(Number(form.budget))
-            : null,
-          theme: orNull(form.theme),
-          notes: orNull(form.notes),
-        },
-      }),
-      "Details saved.",
-    ).then((ok) => {
-      if (!ok) return;
-      const draft = announcementDraft(saved, form);
-      setSaved(form);
-      if (draft && event.status === "active") onChanged(draft);
-    });
-  };
-
-  return (
-    <Section
-      title="Details"
-      hint={`Everything is optional and can change up to the last minute. Santa says "not decided yet" for blanks.`}
-    >
-      <form className="flex flex-col gap-3.5" onSubmit={save}>
-        <Fields>
-          <Label>
-            Name
-            <Input value={form.name} onChange={set("name")} required />
-          </Label>
-          <Label>
-            Event date
-            <Input
-              type="date"
-              value={form.eventDate}
-              onChange={set("eventDate")}
-            />
-          </Label>
-          <Label>
-            Gift deadline
-            <Input
-              type="date"
-              value={form.giftDeadline}
-              onChange={set("giftDeadline")}
-            />
-          </Label>
-          <Label>
-            Location
-            <Input value={form.location} onChange={set("location")} />
-          </Label>
-          <Label>
-            Budget ($)
-            <Input
-              type="number"
-              min="0"
-              value={form.budget}
-              onChange={set("budget")}
-            />
-          </Label>
-          <Label>
-            Theme
-            <Input value={form.theme} onChange={set("theme")} />
-          </Label>
-          <Label className="col-span-full">
-            Notes for Santa
-            <Textarea rows={3} value={form.notes} onChange={set("notes")} />
-          </Label>
-        </Fields>
-        <div>
-          <Button
-            type="submit"
-            variant="outline"
-            disabled={view.event.status === "archived"}
-          >
-            Save details
-          </Button>
-        </div>
-      </form>
-    </Section>
-  );
-}
-
 const contactLabels = {
   call: "Calls",
   sms: "Texts",
   important_only: "Texts, calls if important",
 } as const;
 
-function contactLabel(p: Participant) {
-  return p.contactPreference ? (
-    contactLabels[p.contactPreference]
-  ) : (
-    <span className="text-subtle">Not set</span>
-  );
+/** Whether Santa's welcome call got through, once the event has started. */
+function WelcomeChip({ p, started }: { p: Participant; started: boolean }) {
+  if (p.onboarded) return <Chip tone="done">Knows their person</Chip>;
+  if (p.welcomeStatus === "exhausted")
+    return <Chip tone="bad">Couldn't reach them</Chip>;
+  if (p.welcomeAttempts > 0)
+    return <Chip tone="warn">Calling · {p.welcomeAttempts} tries</Chip>;
+  return started ? <Chip>Not called yet</Chip> : null;
 }
 
-/** Whether Santa's welcome call got through, as an icon and words. */
-function Welcomed({ p }: { p: Participant }) {
-  const [tone, Icon, text] = p.onboarded
-    ? (["text-primary-text font-bold", Check, "Yes"] as const)
-    : p.welcomeStatus === "exhausted"
-      ? ([
-          "text-destructive font-bold",
-          CircleAlert,
-          "Couldn't reach them",
-        ] as const)
-      : p.welcomeAttempts > 0
-        ? ([
-            "text-warning font-semibold",
-            Clock,
-            `Not yet (${p.welcomeAttempts} tries)`,
-          ] as const)
-        : (["text-subtle", null, "Not yet"] as const);
-  return (
-    <div>
-      <span className={cn("inline-flex items-start gap-1.5", tone)}>
-        {Icon && <Icon className="mt-0.5 size-[15px] shrink-0" />}
-        {text}
-      </span>
-      {p.problem && (
-        <p className="mt-1 text-[13px] font-semibold text-destructive">
-          {p.problem}
-        </p>
-      )}
-    </div>
-  );
-}
-
-function NameCell({ p }: { p: Participant }) {
-  return (
-    <div>
-      <span className="font-bold">{p.name}</span>
-      {p.pronunciation && (
-        <span className="mt-0.5 block text-[13px] text-subtle">
-          says "{p.pronunciation}"
-        </span>
-      )}
-      {p.attention.length > 0 && (
-        <p className="mt-1.5 flex max-w-[26ch] items-start gap-1.5 text-[13px] font-semibold text-destructive">
-          <CircleAlert className="mt-0.5 size-3.5 shrink-0" />
-          <span>
-            Needs attention, please reach out: {p.attention.join("; ")}
-          </span>
-        </p>
-      )}
-    </div>
-  );
-}
-
-function WishlistCell({ p, show }: { p: Participant; show: boolean }) {
-  return (
-    <div>
-      <span className="whitespace-nowrap tabular-nums">
-        {p.wishlistCount} item{p.wishlistCount === 1 ? "" : "s"}
-      </span>
-      {show && p.wishlist && p.wishlist.length > 0 && (
-        <ul className="mt-1 flex flex-col gap-0.5 text-[13px] text-muted-foreground">
-          {p.wishlist.map((item, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: read-only list
-            <li key={i}>
-              {item.url ? (
-                <a href={item.url}>{item.description}</a>
-              ) : (
-                item.description
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
-
-function Participants({
+function NiceList({
   view,
   run,
   param,
   setupOpen,
 }: SectionProps & { setupOpen: boolean }) {
   const [editing, setEditing] = useState<number | null>(null);
+  const started =
+    view.event.status === "active" || view.event.status === "archived";
   const showWishlists = view.participants.some((p) => p.wishlist !== null);
 
   const remove = (p: Participant) =>
@@ -522,125 +441,120 @@ function Participants({
       }),
       `Removed ${p.name}.`,
     );
-  const rowActions = (p: Participant) => (
-    <div className="flex justify-end gap-0.5">
-      <Button
-        type="button"
-        size="sm"
-        variant="text"
-        onClick={() => setEditing(p.id)}
-      >
-        Edit
-      </Button>
-      {setupOpen && (
-        <ConfirmButton
-          size="sm"
-          variant="text-destructive"
-          title={`Remove ${p.name}?`}
-          description="Their wishlist and messages are deleted."
-          confirmLabel="Remove"
-          onConfirm={() => remove(p)}
-        >
-          Remove
-        </ConfirmButton>
-      )}
-    </div>
-  );
-  const editForm = (p: Participant) => (
-    <EditForm
-      participant={p}
-      param={param}
-      run={run}
-      done={() => setEditing(null)}
-    />
-  );
 
   return (
-    <Section title="Participants" count={view.participants.length}>
-      {view.participants.length > 0 && (
-        <>
-          {/* Wide screens: one table row per person. */}
-          <div className="max-lg:hidden">
-            <Table>
-              <TableHeader>
-                <TableRow className="hover:bg-transparent">
-                  <TableHead>Name</TableHead>
-                  <TableHead>Phone</TableHead>
-                  <TableHead>Language</TableHead>
-                  <TableHead>Contact</TableHead>
-                  <TableHead>Welcomed</TableHead>
-                  <TableHead>Wishlist</TableHead>
-                  <TableHead>
-                    <span className="sr-only">Actions</span>
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {view.participants.map((p) =>
-                  editing === p.id ? (
-                    <TableRow key={p.id} className="hover:bg-transparent">
-                      <TableCell colSpan={7}>{editForm(p)}</TableCell>
-                    </TableRow>
-                  ) : (
-                    <TableRow key={p.id}>
-                      <TableCell className="min-w-44">
-                        <NameCell p={p} />
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap tabular-nums">
-                        {formatPhone(p.phone)}
-                      </TableCell>
-                      <TableCell>
-                        {p.language === "ta" ? "Tamil" : "English"}
-                      </TableCell>
-                      <TableCell>{contactLabel(p)}</TableCell>
-                      <TableCell>
-                        <Welcomed p={p} />
-                      </TableCell>
-                      <TableCell className="min-w-36">
-                        <WishlistCell p={p} show={showWishlists} />
-                      </TableCell>
-                      <TableCell className="py-2">{rowActions(p)}</TableCell>
-                    </TableRow>
-                  ),
-                )}
-              </TableBody>
-            </Table>
-          </div>
-
-          {/* Phones and narrow windows: one stacked block per person. */}
-          <ul className="flex flex-col divide-y lg:hidden">
-            {view.participants.map((p) => (
-              <li key={p.id} className="py-3">
-                {editing === p.id ? (
-                  editForm(p)
-                ) : (
-                  <div className="flex flex-col gap-1.5">
-                    <div className="flex items-start justify-between gap-3">
-                      <NameCell p={p} />
-                      {rowActions(p)}
-                    </div>
-                    <dl className="grid grid-cols-[6.5rem_1fr] gap-x-2 gap-y-1 text-sm">
-                      <dt className="text-subtle">Phone</dt>
-                      <dd className="tabular-nums">{formatPhone(p.phone)}</dd>
-                      <dt className="text-subtle">Language</dt>
-                      <dd>{p.language === "ta" ? "Tamil" : "English"}</dd>
-                      <dt className="text-subtle">Contact</dt>
-                      <dd>{contactLabel(p)}</dd>
-                      <dt className="text-subtle">Welcomed</dt>
-                      <dd>
-                        <Welcomed p={p} />
-                      </dd>
-                      <dt className="text-subtle">Wishlist</dt>
-                      <dd>
-                        <WishlistCell p={p} show={showWishlists} />
-                      </dd>
-                    </dl>
-                  </div>
-                )}
+    <Section
+      title="The Nice List"
+      count={view.participants.length}
+      hint="Everyone in this workshop."
+    >
+      {view.participants.length === 0 ? (
+        <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-input px-6 py-10 text-center">
+          <Character name="snowman" size={56} />
+          <p className="font-semibold">The list is empty.</p>
+          <Hint>Add the first person below.</Hint>
+        </div>
+      ) : (
+        <ul className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+          {view.participants.map((p) =>
+            editing === p.id ? (
+              <li key={p.id} className="col-span-full">
+                <EditForm
+                  participant={p}
+                  param={param}
+                  run={run}
+                  done={() => setEditing(null)}
+                />
               </li>
-            ))}
-          </ul>
-        </>
+            ) : (
+              <li key={p.id}>
+                <Card className="h-full">
+                  <div className="flex items-center gap-3">
+                    <Character name={characterFor(p.id)} size={48} />
+                    <div className="flex min-w-0 flex-col">
+                      <span className="font-bold">{p.name}</span>
+                      <span className="text-[12.5px] text-subtle tabular-nums">
+                        {formatPhone(p.phone)}
+                      </span>
+                      {p.pronunciation && (
+                        <span className="text-[12.5px] text-subtle">
+                          says "{p.pronunciation}"
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    <Chip>
+                      {p.contactPreference
+                        ? contactLabels[p.contactPreference]
+                        : "Santa will ask"}
+                    </Chip>
+                    {p.language === "ta" && <Chip>Tamil calls</Chip>}
+                    {p.wishlistCount > 0 ? (
+                      <Chip tone="wish">
+                        {p.wishlistCount} wish
+                        {p.wishlistCount === 1 ? "" : "es"}
+                      </Chip>
+                    ) : (
+                      <Chip tone="empty">Empty stocking</Chip>
+                    )}
+                    <WelcomeChip p={p} started={started} />
+                  </div>
+                  {showWishlists && p.wishlist && p.wishlist.length > 0 && (
+                    <ul className="flex flex-col gap-0.5 text-[13px] text-muted-foreground">
+                      {p.wishlist.map((item, i) => (
+                        // biome-ignore lint/suspicious/noArrayIndexKey: read-only list
+                        <li key={i}>
+                          {item.url ? (
+                            <a href={item.url}>{item.description}</a>
+                          ) : (
+                            item.description
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {p.attention.length > 0 && (
+                    <p className="flex items-start gap-1.5 text-[13px] font-semibold text-destructive">
+                      <CircleAlert className="mt-0.5 size-3.5 shrink-0" />
+                      <span>
+                        Needs attention, please reach out:{" "}
+                        {p.attention.join("; ")}
+                      </span>
+                    </p>
+                  )}
+                  {p.problem && (
+                    <p className="text-[13px] font-semibold text-destructive">
+                      {p.problem}
+                    </p>
+                  )}
+                  <div className="-mb-1 mt-auto flex gap-0.5">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="text"
+                      onClick={() => setEditing(p.id)}
+                    >
+                      Edit
+                    </Button>
+                    {setupOpen && (
+                      <ConfirmButton
+                        size="sm"
+                        variant="text-destructive"
+                        title={`Remove ${p.name}?`}
+                        description="Their wishlist and messages are deleted."
+                        confirmLabel="Remove"
+                        onConfirm={() => remove(p)}
+                      >
+                        Remove
+                      </ConfirmButton>
+                    )}
+                  </div>
+                </Card>
+              </li>
+            ),
+          )}
+        </ul>
       )}
       {setupOpen ? (
         <AddParticipant run={run} param={param} />
@@ -690,12 +604,15 @@ function EditForm({
 
   return (
     <Inset onSubmit={save}>
-      <h3 className="font-bold">
-        Edit {participant.name}{" "}
-        <span className="font-normal text-muted-foreground tabular-nums">
-          {formatPhone(participant.phone)}
-        </span>
-      </h3>
+      <div className="flex items-center gap-3">
+        <Character name={characterFor(participant.id)} size={40} />
+        <h3 className="font-bold">
+          Edit {participant.name}{" "}
+          <span className="font-normal text-muted-foreground tabular-nums">
+            {formatPhone(participant.phone)}
+          </span>
+        </h3>
+      </div>
       <Fields className="md:grid-cols-4">
         <Label>
           Name
@@ -783,7 +700,7 @@ function AddParticipant({ run, param }: Omit<SectionProps, "view">) {
           contactPreference: contact === "" ? null : contact,
         },
       }),
-      "Added.",
+      "Added to the list.",
     );
     if (ok) {
       setPhone("");
@@ -797,7 +714,7 @@ function AddParticipant({ run, param }: Omit<SectionProps, "view">) {
   return (
     <Inset onSubmit={add}>
       <div className="flex flex-col gap-1">
-        <h3 className="font-bold">Add someone</h3>
+        <h3 className="font-bold">Add someone to the list</h3>
         <Hint>
           If Santa already knows the number, the name and language on file are
           kept and you can edit them after.
@@ -840,16 +757,16 @@ function AddParticipant({ run, param }: Omit<SectionProps, "view">) {
         </Label>
       </Fields>
       <div>
-        <Button type="submit" variant="outline">
+        <Button type="submit">
           <Plus />
-          Add
+          Add to the list
         </Button>
       </div>
     </Inset>
   );
 }
 
-function Exclusions({
+function NaughtyPairs({
   view,
   run,
   param,
@@ -883,16 +800,24 @@ function Exclusions({
 
   return (
     <Section
-      title="Exclusions"
+      title="Naughty pairs"
       count={view.exclusions.length}
       hint="Pairs who shouldn't get each other, in either direction (couples, for example)."
     >
       {view.exclusions.length === 0 ? (
-        <p className="text-muted-foreground">None.</p>
+        <Hint>None.</Hint>
       ) : (
         <List>
           {view.exclusions.map((x) => (
             <ListRow key={x.id}>
+              <span className="flex items-center" aria-hidden="true">
+                <Character name={characterFor(x.aId)} size={28} />
+                <Character
+                  name={characterFor(x.bId)}
+                  size={28}
+                  className="-ml-2"
+                />
+              </span>
               <span className="flex-1">
                 {nameOf(x.aId)} and {nameOf(x.bId)}
               </span>
@@ -943,10 +868,123 @@ function Exclusions({
             {options}
           </NativeSelect>
           <Button type="submit" variant="outline">
-            Add exclusion
+            Keep them apart
           </Button>
         </form>
       )}
+    </Section>
+  );
+}
+
+function Details({
+  view,
+  run,
+  param,
+  onChanged,
+}: SectionProps & { onChanged: (draft: string) => void }) {
+  const { event } = view;
+  const [form, setForm] = useState<DetailsForm>(() => ({
+    name: event.name,
+    eventDate: torontoDay(event.eventDate),
+    giftDeadline: torontoDay(event.giftDeadline),
+    location: event.location ?? "",
+    budget: event.budgetCents === null ? "" : String(event.budgetCents / 100),
+    theme: event.theme ?? "",
+    notes: event.notes ?? "",
+  }));
+  const [saved, setSaved] = useState(form);
+  const set = (key: keyof typeof form) => (e: { target: { value: string } }) =>
+    setForm({ ...form, [key]: e.target.value });
+
+  const save = (e: FormEvent) => {
+    e.preventDefault();
+    const orNull = (value: string) => value.trim() || null;
+    void run(
+      api.events[":eventId"].$patch({
+        param,
+        json: {
+          name: form.name.trim(),
+          eventDate: orNull(form.eventDate),
+          giftDeadline: orNull(form.giftDeadline),
+          location: orNull(form.location),
+          budgetDollars: form.budget.trim()
+            ? Math.round(Number(form.budget))
+            : null,
+          theme: orNull(form.theme),
+          notes: orNull(form.notes),
+        },
+      }),
+      "Details saved.",
+    ).then((ok) => {
+      if (!ok) return;
+      const draft = announcementDraft(saved, form);
+      setSaved(form);
+      if (draft && event.status === "active") onChanged(draft);
+    });
+  };
+
+  return (
+    <Section
+      title="Event details"
+      hint={`Everything is optional and can change up to the last minute. Santa says "not decided yet" for blanks.`}
+    >
+      <form
+        className="flex flex-col gap-3.5 rounded-2xl border p-[18px]"
+        onSubmit={save}
+      >
+        <Fields>
+          <Label>
+            Name
+            <Input value={form.name} onChange={set("name")} required />
+          </Label>
+          <Label>
+            Event date
+            <Input
+              type="date"
+              value={form.eventDate}
+              onChange={set("eventDate")}
+            />
+          </Label>
+          <Label>
+            Gift deadline
+            <Input
+              type="date"
+              value={form.giftDeadline}
+              onChange={set("giftDeadline")}
+            />
+          </Label>
+          <Label>
+            Location
+            <Input value={form.location} onChange={set("location")} />
+          </Label>
+          <Label>
+            Budget ($)
+            <Input
+              type="number"
+              min="0"
+              value={form.budget}
+              onChange={set("budget")}
+            />
+          </Label>
+          <Label>
+            Theme
+            <Input value={form.theme} onChange={set("theme")} />
+          </Label>
+          <Label className="col-span-full">
+            Notes for Santa
+            <Textarea rows={3} value={form.notes} onChange={set("notes")} />
+          </Label>
+        </Fields>
+        <div>
+          <Button
+            type="submit"
+            variant="outline"
+            disabled={view.event.status === "archived"}
+          >
+            Save details
+          </Button>
+        </div>
+      </form>
     </Section>
   );
 }
@@ -976,14 +1014,19 @@ function Organizers({
   };
 
   return (
-    <Section title="Organizers" count={view.organizers.length}>
+    <Section
+      title="Head elves"
+      count={view.organizers.length}
+      hint="The organizers who run this workshop."
+    >
       {view.organizers.length === 0 ? (
-        <p className="text-muted-foreground">None yet.</p>
+        <Hint>None yet.</Hint>
       ) : (
         <List>
-          {view.organizers.map((o) => (
+          {view.organizers.map((o, i) => (
             <ListRow key={o.phone}>
-              <span className="flex-1 font-bold">{o.name}</span>
+              <Character name={characterFor(i + 2)} size={28} />
+              <span className="flex-1 font-semibold">{o.name}</span>
               <span className="text-muted-foreground tabular-nums">
                 {formatPhone(o.phone)}
               </span>
