@@ -2,10 +2,10 @@
   --bg: #fbf8f3;
   --surface: #ffffff;
   --text: #1f2421;
-  --muted: #6b716d;
+  --old-muted: #6b716d;
   --line: #e4ded4;
-  --accent: #b3261e;
-  --accent-text: #ffffff;
+  --old-accent: #b3261e;
+  --old-accent-text: #ffffff;
   --green: #1f6f4a;
   --amber: #8a5a00;
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -19,9 +19,9 @@
     --bg: #171a18;
     --surface: #202421;
     --text: #ecebe7;
-    --muted: #a3a8a4;
+    --old-muted: #a3a8a4;
     --line: #353a36;
-    --accent: #e0574e;
+    --old-accent: #e0574e;
     --green: #6fcf9f;
     --amber: #e8b24f;
   }
@@ -76,7 +76,7 @@ h3 {
 }
 
 a {
-  color: var(--accent);
+  color: var(--old-accent);
 }
 
 .stack {
@@ -110,7 +110,7 @@ label {
   flex-direction: column;
   gap: 4px;
   font-size: 0.9rem;
-  color: var(--muted);
+  color: var(--old-muted);
 }
 
 input,
@@ -146,14 +146,14 @@ button:disabled {
 }
 
 button.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-text);
+  background: var(--old-accent);
+  border-color: var(--old-accent);
+  color: var(--old-accent-text);
 }
 
 button.danger,
 .link.danger {
-  color: var(--accent);
+  color: var(--old-accent);
 }
 
 button.link {
@@ -182,7 +182,7 @@ td {
 }
 
 th {
-  color: var(--muted);
+  color: var(--old-muted);
   font-weight: 600;
 }
 
@@ -208,7 +208,7 @@ ul {
   padding: 2px 8px;
   border-radius: 999px;
   border: 1px solid var(--line);
-  color: var(--muted);
+  color: var(--old-muted);
   vertical-align: middle;
 }
 
@@ -223,12 +223,12 @@ ul {
 .hint,
 .small {
   font-size: 0.85rem;
-  color: var(--muted);
+  color: var(--old-muted);
   margin: 0;
 }
 
 .error {
-  color: var(--accent);
+  color: var(--old-accent);
   margin: 0;
 }
 
@@ -250,7 +250,7 @@ ul {
 }
 
 .facts dt {
-  color: var(--muted);
+  color: var(--old-muted);
 }
 
 .facts dd {

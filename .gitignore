@@ -35,3 +35,9 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 
 # SQLite data (see docs/decisions/0006)
 data/
+
+# Impeccable design-skill scratch (DESIGN.md, design.json and surface briefs are kept)
+apps/admin/.impeccable/mocks/
+apps/admin/.impeccable/review/
+apps/admin/.impeccable/questions/
+apps/admin/.impeccable/decision-payload.json
