@@ -30,3 +30,4 @@ The context includes the recipient's name and wishlist only once the event is `a
 - `insertSms` stamps `created_at` from the service's `now`, so the 24-hour limits use the same clock as the rows they count.
 - Replies to unknown numbers aren't rate-limited. Add that if strangers start texting.
 - Prompt: `apps/api/src/agents/prompts/sms-agent.md`. SMS is always English ([decision 0013](../decisions/0013-participant-language.md)).
+- Each number's texts are answered one at a time, in arrival order (`createSmsReceiver`, used by the Twilio route). Side by side, two quick texts each saw the wishlist from before the other changed it, so "remove item 2" could take off the wrong item. The queue lives in memory, which is fine with one process ([decision 0006](../decisions/0006-single-process-sqlite.md)); sim mode calls `receiveInboundSms` directly.

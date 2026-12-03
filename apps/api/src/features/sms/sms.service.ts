@@ -91,6 +91,32 @@ export async function receiveInboundSms(
   }
 }
 
+/**
+ * `receiveInboundSms` that answers each number's texts one at a time, in
+ * the order they arrived. Answered side by side, two quick texts would each
+ * see the wishlist from before the other changed it, so "remove item 2"
+ * could take off the wrong item. One process (decision 0006), so a promise
+ * chain per number is enough.
+ */
+export function createSmsReceiver(
+  db: Db,
+  deps: { sms: Sms; llm: Llm; limits: SmsLimits },
+) {
+  const tails = new Map<string, Promise<void>>();
+  return (params: Record<string, string>, now: Date): Promise<void> => {
+    const key = params.From ?? "";
+    const run = (tails.get(key) ?? Promise.resolve()).then(() =>
+      receiveInboundSms(db, deps, params, now),
+    );
+    const tail = run.catch(() => {});
+    tails.set(key, tail);
+    void tail.then(() => {
+      if (tails.get(key) === tail) tails.delete(key);
+    });
+    return run;
+  };
+}
+
 async function answerSms(
   db: Db,
   deps: { sms: Sms; llm: Llm; limits: SmsLimits },

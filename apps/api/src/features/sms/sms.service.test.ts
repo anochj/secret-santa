@@ -21,6 +21,7 @@ import { startEvent } from "../events/events.service";
 import { sendRelay } from "../relay/relay.service";
 import { runSchedulerTick } from "../scheduler/scheduler.service";
 import {
+  createSmsReceiver,
   FALLBACK_REPLY,
   RESTING_REPLY,
   receiveInboundSms,
@@ -175,6 +176,50 @@ describe("receiveInboundSms", () => {
     );
     await text(me.phone, "Remove 1 and 2");
     expect(liveItems(me.id)).toEqual(["Hat"]);
+  });
+
+  test("two quick texts are answered one after the other", async () => {
+    const me = addParticipant(addEvent(), "Priya");
+    for (const d of ["Mug", "Scarf", "Book"]) addItem(me.id, d);
+    fakes.llm.turns.push(
+      toolTurn("remove_wishlist_item", { position: 1 }),
+      replyTurn("The mug's off."),
+      toolTurn("remove_wishlist_item", { position: 1 }),
+      replyTurn("The scarf's off."),
+    );
+    // The model takes a while on the first text.
+    let release = () => {};
+    const slow = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let calls = 0;
+    const llm = {
+      generateObject: fakes.llm.generateObject.bind(fakes.llm),
+      runTools: async (input: Parameters<typeof fakes.llm.runTools>[0]) => {
+        const turn = await fakes.llm.runTools(input);
+        if (calls++ === 0) await slow;
+        return turn;
+      },
+    };
+    const receive = createSmsReceiver(db, { sms: fakes.sms, llm, limits });
+    const params = (body: string) => ({
+      MessageSid: `SMin${sidCounter++}`,
+      From: me.phone,
+      Body: body,
+    });
+
+    const first = receive(params("Remove the mug"), now);
+    const second = receive(params("Remove the scarf"), now);
+    await Bun.sleep(5);
+    // The second waits for the first, not starting on the old list.
+    expect(fakes.llm.turnRequests).toHaveLength(1);
+    release();
+    await Promise.all([first, second]);
+
+    expect(liveItems(me.id)).toEqual(["Book"]);
+    expect(fakes.llm.turnRequests[2]?.instructions).toContain(
+      "Their wishlist:\n1. Scarf\n2. Book",
+    );
   });
 
   test("a text from them covers relay calls waiting for them", async () => {
