@@ -13,7 +13,7 @@ P1 adds topics beyond the welcome, callbacks and relays. Anoch's priority is tha
 - **Channel router.** `sms`: texts only. `call`: calls for medium and high. `important_only`: calls only for high.
 - **One contact covers every pending topic**, not just the due ones.
 - **A text from the participant covers the information topics** waiting for their next call (relay calls, recipient updates, the deadline heads-up), which are then marked done. Callbacks and wishlist nudges stay.
-- **After an exhausted welcome, texts only.** No more proactive calls (callbacks still happen); the organizer sees a label and reaches out personally. If they call or text, the welcome happens then.
+- **After an exhausted welcome, texts only.** No more proactive calls (callbacks still happen); the organizer sees a label and reaches out personally. If they call or text, the welcome happens then. Relays never call someone not yet welcomed, exhausted or not, since that call would show on the organizer's dashboard as a welcome try (added 2026-12-03, [decision 0001](0001-secrecy-by-architecture.md)).
 - **The welcome plan stops at the gift deadline** (or the event date when there's no deadline). A step that would land after it is dropped, and the final text goes out instead.
 
 **Welcome by SMS.** If someone texts before their welcome is done, Santa welcomes them by text: the reveal, contact method and quiet hours, and that Santa can call too. That counts as onboarded and the welcome calls stop. This replaces 0020's "only a call counts".

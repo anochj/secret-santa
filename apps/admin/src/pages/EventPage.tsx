@@ -20,17 +20,6 @@ function torontoDay(iso: string | null): string {
   }).format(new Date(iso));
 }
 
-function when(iso: string | null): string {
-  if (!iso) return "—";
-  return new Date(iso).toLocaleString("en-CA", {
-    timeZone: "America/Toronto",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
-
 export function EventPage({ eventId, me }: Props) {
   const [view, setView] = useState<EventView | null>(null);
   const [missing, setMissing] = useState(false);
@@ -385,7 +374,6 @@ function Participants({
                 <th>Contact</th>
                 <th>Welcomed</th>
                 <th>Wishlist</th>
-                <th>Last contact</th>
                 <th />
               </tr>
             </thead>
@@ -449,7 +437,6 @@ function Participants({
                         </ul>
                       )}
                     </td>
-                    <td>{when(p.lastContactAt)}</td>
                     <td className="actions">
                       <button
                         type="button"
@@ -567,7 +554,7 @@ function EditRow({
       <td>
         <ContactSelect value={contact} onChange={setContact} />
       </td>
-      <td colSpan={3} />
+      <td colSpan={2} />
       <td className="actions">
         <button type="button" onClick={save}>
           Save

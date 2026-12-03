@@ -89,6 +89,32 @@ export function updateTopic(
     .run();
 }
 
+/**
+ * Takes a due pending topic by pushing its due time to `until`, so nobody
+ * else picks it up meanwhile. False if it's no longer pending or no longer
+ * due, meaning someone else already took it.
+ */
+export function claimTopic(
+  db: Queryable,
+  topicId: number,
+  now: Date,
+  until: Date,
+): boolean {
+  const claimed = db
+    .update(scheduledContacts)
+    .set({ dueAt: until.toISOString() })
+    .where(
+      and(
+        eq(scheduledContacts.id, topicId),
+        eq(scheduledContacts.status, "pending"),
+        lte(scheduledContacts.dueAt, now.toISOString()),
+      ),
+    )
+    .returning({ id: scheduledContacts.id })
+    .all();
+  return claimed.length > 0;
+}
+
 /** Who to contact and the rules that apply, for one participant. */
 export function findContactTarget(db: Queryable, participantId: number) {
   return db
@@ -135,25 +161,6 @@ export function countOutboundCalls(
       )
       .get()?.n ?? 0
   );
-}
-
-/** True once a participant's welcome ran out of attempts (decision 0020). */
-export function isWelcomeExhausted(
-  db: Queryable,
-  participantId: number,
-): boolean {
-  const row = db
-    .select({ id: scheduledContacts.id })
-    .from(scheduledContacts)
-    .where(
-      and(
-        eq(scheduledContacts.participantId, participantId),
-        eq(scheduledContacts.kind, "welcome"),
-        eq(scheduledContacts.status, "exhausted"),
-      ),
-    )
-    .get();
-  return row !== undefined;
 }
 
 /**

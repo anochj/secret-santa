@@ -22,6 +22,7 @@ import {
   participants,
   people,
   scheduledContacts,
+  type TopicKind,
   webhookEvents,
   wishlistItems,
 } from "../../db/schema";
@@ -190,8 +191,31 @@ export function findParticipantInEvent(
 }
 
 /**
+ * Topics only the person themselves or the organizer can set off. Relays and
+ * recipient updates start when someone else acts (their giftee or Santa), so
+ * any trace of them on the dashboard would let a participant who is also an
+ * organizer or the superadmin act and watch whose row changes.
+ */
+const OWN_TOPIC_KINDS = [
+  "welcome",
+  "callback",
+  "wishlist_nudge",
+  "announcement",
+  "deadline_headsup",
+  "goodbye",
+] as const satisfies TopicKind[];
+
+/** Inbound calls, and Santa's calls for the person's own topics. */
+const notTriggeredByOthers = or(
+  isNull(calls.scheduledContactId),
+  inArray(scheduledContacts.kind, OWN_TOPIC_KINDS),
+);
+
+/**
  * One row per participant with what the organizer may see: who they are,
- * and progress counts. No wishlist contents, messages or pairings.
+ * and progress counts. No wishlist contents, messages or pairings, and
+ * nothing that moves when another participant acts (decision 0001): no
+ * last-contact time, and no relay or recipient-update calls or errors.
  */
 export function listParticipantProgress(
   db: Queryable,
@@ -229,11 +253,6 @@ export function listParticipantProgress(
           ),
         )
         .get()?.n ?? 0;
-    const lastMessage = db
-      .select({ at: max(messages.createdAt) })
-      .from(messages)
-      .where(eq(messages.participantId, row.id))
-      .get()?.at;
     const topic = (kind: "welcome" | "wishlist_nudge") =>
       db
         .select({
@@ -252,8 +271,16 @@ export function listParticipantProgress(
     const recentCalls = db
       .select({ at: calls.createdAt, status: calls.status })
       .from(calls)
+      .leftJoin(
+        scheduledContacts,
+        eq(scheduledContacts.id, calls.scheduledContactId),
+      )
       .where(
-        and(eq(calls.participantId, row.id), eq(calls.direction, "outbound")),
+        and(
+          eq(calls.participantId, row.id),
+          eq(calls.direction, "outbound"),
+          notTriggeredByOthers,
+        ),
       )
       .orderBy(desc(calls.createdAt))
       .limit(4)
@@ -274,8 +301,16 @@ export function listParticipantProgress(
     const lastTalk = db
       .select({ at: max(calls.createdAt) })
       .from(calls)
+      .leftJoin(
+        scheduledContacts,
+        eq(scheduledContacts.id, calls.scheduledContactId),
+      )
       .where(
-        and(eq(calls.participantId, row.id), eq(calls.status, "completed")),
+        and(
+          eq(calls.participantId, row.id),
+          eq(calls.status, "completed"),
+          notTriggeredByOthers,
+        ),
       )
       .get()?.at;
     const lastHeardAt =
@@ -291,6 +326,7 @@ export function listParticipantProgress(
           eq(scheduledContacts.participantId, row.id),
           eq(scheduledContacts.status, "pending"),
           isNotNull(scheduledContacts.lastError),
+          inArray(scheduledContacts.kind, OWN_TOPIC_KINDS),
         ),
       )
       .get()?.error;
@@ -299,7 +335,6 @@ export function listParticipantProgress(
       ...shown,
       onboarded: row.onboardedAt !== null,
       wishlistCount,
-      lastContactAt: lastMessage ?? null,
       welcomeAttempts: welcome?.attempts ?? 0,
       welcomeStatus: welcome?.status ?? null,
       problem: problem ?? null,

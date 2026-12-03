@@ -78,6 +78,12 @@ function tool(from: number, name: string, args: unknown, now = afternoon) {
     now,
   );
 }
+function welcomed(participantId: number) {
+  db.update(participants)
+    .set({ onboardedAt: afternoon.toISOString() })
+    .where(eq(participants.id, participantId))
+    .run();
+}
 function topicsOf(participantId: number) {
   return db
     .select()
@@ -193,6 +199,43 @@ describe("sending relays", () => {
   });
 });
 
+describe("relay delivery", () => {
+  test("a scheduler tick during the first send doesn't send it again", async () => {
+    const { bala, chitra } = loop();
+    // Twilio takes a moment, and the minute tick lands in the meantime.
+    let release = () => {};
+    const slow = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const sms = {
+      send: async (message: { to: string; body: string }) => {
+        await slow;
+        return fakes.sms.send(message);
+      },
+    };
+    const sending = sendRelay(
+      db,
+      sms,
+      { from: bala.id, to: "my_giftee", body: "Shoe size?", urgency: "low" },
+      afternoon,
+    );
+    const ticking = runSchedulerTick(
+      db,
+      {
+        voice: fakes.voice,
+        sms,
+        limits: { perPersonPerDay: 5, perDay: 300 },
+      },
+      afternoon,
+    );
+    release();
+    await Promise.all([sending, ticking]);
+
+    expect(fakes.sms.sent.map((s) => s.to)).toEqual([chitra.phone]);
+    expect(topicsOf(chitra.id).map((t) => t.status)).toEqual(["done"]);
+  });
+});
+
 describe("relay calls", () => {
   test("a call-preferring receiver also gets a call topic, cancelled when they reply", async () => {
     const { bala, chitra } = loop("active", "call");
@@ -256,6 +299,7 @@ describe("relay calls", () => {
 
   test("an urgent relay calls right away and the call covers it", async () => {
     const { bala, chitra } = loop("active", "call");
+    welcomed(chitra.id);
     await sendRelay(
       db,
       fakes.sms,
@@ -286,6 +330,7 @@ describe("relay calls", () => {
 
   test("a relay call waits two days after Santa's last call, unless it's urgent", async () => {
     const { bala, chitra } = loop("active", "call");
+    welcomed(chitra.id);
     const hour = 3_600_000;
     const at = (hours: number) => new Date(afternoon.getTime() + hours * hour);
     const relay = (body: string, urgency: "medium" | "high", now: Date) =>
@@ -362,6 +407,43 @@ describe("relay calls", () => {
     expect(fakes.voice.calls).toHaveLength(0);
     expect(fakes.sms.sent.map((s) => s.to)).toEqual([chitra.phone]);
     const call = topicsOf(chitra.id).find((t) => t.dedupeKey.endsWith(":call"));
+    expect(call?.status).toBe("canceled");
+  });
+
+  test("before their welcome, relays reach them by text only", async () => {
+    // A relay call would count as a welcome try, which the organizer sees.
+    const { bala, chitra } = loop("active", "call");
+    const tomorrow = new Date(afternoon.getTime() + 24 * 3_600_000);
+    db.insert(scheduledContacts)
+      .values({
+        participantId: chitra.id,
+        kind: "welcome",
+        dedupeKey: `welcome:participant:${chitra.id}`,
+        dueAt: tomorrow.toISOString(),
+        attempts: 1,
+      })
+      .run();
+    await sendRelay(
+      db,
+      fakes.sms,
+      { from: bala.id, to: "my_giftee", body: "Shoe size?", urgency: "high" },
+      afternoon,
+    );
+    await runSchedulerTick(
+      db,
+      {
+        voice: fakes.voice,
+        sms: fakes.sms,
+        limits: { perPersonPerDay: 5, perDay: 300 },
+      },
+      afternoon,
+    );
+
+    expect(fakes.voice.calls).toHaveLength(0);
+    expect(fakes.sms.sent.map((s) => s.to)).toEqual([chitra.phone]);
+    const topics = topicsOf(chitra.id);
+    expect(topics.find((t) => t.kind === "welcome")?.attempts).toBe(1);
+    const call = topics.find((t) => t.dedupeKey.endsWith(":call"));
     expect(call?.status).toBe("canceled");
   });
 
