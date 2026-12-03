@@ -9,7 +9,8 @@ Notes on the monorepo scaffold that aren't obvious from the code.
 
 ## Migrations
 
-- The migrations folder is resolved in `src/index.ts` rather than in `db/client.ts`. Bun's bundler rewrites `import.meta.dir` to `dist/` for every module, so only the entry (one level below `apps/api` in both `src/` and `dist/`) gives the same answer in dev and in the build.
+- The migrations folder is passed to `migrateDb()` by its callers (`src/index.ts` and `scripts/add-superadmin.ts`), each resolving it from its own folder.
+- The API runs from source and isn't bundled. A `bun build` bundle broke `hono/bun`'s `serveStatic`: in the bundle it called itself instead of Hono's base `serveStatic`, and the first dashboard request crashed the process (found 2026-12-03, [decision 0030](../decisions/0030-railway-hosting.md)).
 - `migrations/meta/_journal.json` is committed with no entries so the migrator works before the first table exists. drizzle-kit appends to it.
 
 ## Admin ↔ API typing

@@ -10,7 +10,7 @@ import { simRoutes } from "./routes/sim.routes";
 
 const env = parseEnv(process.env);
 
-// src/ and dist/ both sit one level below apps/api.
+// Paths are relative to src/, one level below apps/api.
 const db = createDb(env.DATABASE_PATH);
 migrateDb(db, join(import.meta.dir, "../migrations"));
 
@@ -34,8 +34,8 @@ const app = createApp({
   },
 });
 
-// The built dashboard, same origin as the API (decision 0019). src/ and dist/
-// both sit one level below apps/api, next to apps/admin.
+// The built dashboard, same origin as the API (decision 0019). apps/admin
+// sits next to apps/api.
 app.use("/*", serveStatic({ root: join(import.meta.dir, "../../admin/dist") }));
 
 const server = Bun.serve({ port: env.PORT, fetch: app.fetch });
