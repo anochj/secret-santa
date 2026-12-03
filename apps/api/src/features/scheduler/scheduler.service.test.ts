@@ -150,6 +150,7 @@ describe("runSchedulerTick", () => {
     expect(fakes.voice.calls.find((c) => c.to === chitra.phone)?.language).toBe(
       "ta",
     );
+    expect(toBala?.language).toBe("en");
 
     const call = db.select().from(calls).get();
     expect(call?.direction).toBe("outbound");

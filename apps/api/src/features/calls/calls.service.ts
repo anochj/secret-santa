@@ -122,15 +122,17 @@ export type CallStartResponse = {
   type: "conversation_initiation_client_data";
   dynamic_variables: CallVariables;
   conversation_config_override: {
-    agent: { prompt: { prompt: string }; language?: "ta" };
+    agent: { prompt: { prompt: string }; language: "en" | "ta" };
     asr?: { keywords: string[] };
   };
 };
 
 /**
- * Every call carries the rendered Santa prompt, Tamil speakers also get the
- * language override, and known callers get their names as ASR keywords. All
- * three need their Security-tab toggles on.
+ * Every call carries the rendered Santa prompt and the caller's language,
+ * and known callers get their names as ASR keywords. All three need their
+ * Security-tab toggles on. The language is always sent, because
+ * speech-to-text listens for it: left to the agent's default, English callers
+ * were transcribed in Tamil script.
  */
 function callStartResponse(variables: CallVariables): CallStartResponse {
   const keywords = callKeywords(variables);
@@ -140,7 +142,7 @@ function callStartResponse(variables: CallVariables): CallStartResponse {
     conversation_config_override: {
       agent: {
         prompt: { prompt: renderSantaPrompt(variables) },
-        ...(variables.language === "Tamil" ? { language: "ta" } : {}),
+        language: variables.language === "Tamil" ? "ta" : "en",
       },
       ...(keywords.length > 0 ? { asr: { keywords } } : {}),
     },

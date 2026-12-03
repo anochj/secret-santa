@@ -75,7 +75,7 @@ export function createElevenLabsVoice(config: {
           conversation_initiation_client_data: {
             dynamic_variables: dynamicVariables,
             conversation_config_override: {
-              agent: { prompt: { prompt }, ...(language ? { language } : {}) },
+              agent: { prompt: { prompt }, language },
               ...(keywords?.length ? { asr: { keywords } } : {}),
             },
           },
