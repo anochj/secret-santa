@@ -4,6 +4,7 @@ import extractionPrompt from "../../agents/prompts/call-extraction.md" with {
   type: "text",
 };
 import type { Db, Queryable } from "../../db/client";
+import type { RelayLine } from "../../db/schema";
 import type { Llm, Sms } from "../../integrations";
 import { listRecentEntries } from "../conversations/conversations.queries";
 import { renderMemory } from "../conversations/memory";
@@ -50,6 +51,7 @@ import {
   insertTranscript,
   updateCall,
 } from "./calls.queries";
+import { confirmationSms } from "./confirmation";
 import {
   buildExtractionInput,
   extractionSchema,
@@ -356,18 +358,41 @@ export async function processPostCall(
   // can't be asked to rephrase, so names are redacted rather than rejected.
   const names = findSenderNames(db, call.participantId);
   const terms = nameTerms([names?.name ?? null, names?.pronunciation ?? null]);
+  const sent: { to: RelayLine; message: string }[] = [];
   for (const relay of plan.relays) {
-    await sendRelay(
+    const message = redactNames(relay.message, terms);
+    const result = await sendRelay(
       db,
       deps.sms,
       {
         from: call.participantId,
         to: relay.to,
-        body: redactNames(relay.message, terms),
+        body: message,
         urgency: relay.urgency,
       },
       now,
     );
+    if (result.ok) sent.push({ to: relay.to, message: message.trim() });
+  }
+
+  // A text listing what Santa wrote down, so they can correct a mistake.
+  // The scheduler sends it on its next tick, held for quiet hours.
+  const body = confirmationSms({
+    plan,
+    removed: wishlist
+      .filter((item) => plan.removeIds.includes(item.id))
+      .map((item) => item.description),
+    relays: sent,
+  });
+  if (body) {
+    insertTopic(db, {
+      participantId: call.participantId,
+      kind: "confirmation",
+      dedupeKey: `confirmation:call:${call.id}`,
+      dueAt: now,
+      payload: { body },
+      now,
+    });
   }
 }
 

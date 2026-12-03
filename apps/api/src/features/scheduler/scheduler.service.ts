@@ -186,12 +186,15 @@ async function contactParticipant(
     return;
   }
 
-  // Relay texts and announcements go out first; they don't wait for a call.
+  // Relay texts, announcements and call confirmations go out first; they
+  // don't wait for a call.
   for (const t of due.filter((t) => relayChannel(t) === "sms")) {
     await deliverRelaySms(db, deps.sms, t, now);
   }
-  for (const t of due.filter((t) => t.kind === "announcement")) {
-    await deliverAnnouncement(db, deps.sms, t, target.phone, now);
+  for (const t of due) {
+    if (t.kind === "announcement" || t.kind === "confirmation") {
+      await deliverVerbatim(db, deps.sms, t, target.phone, now);
+    }
   }
 
   const pendingWelcome = topics.find((t) => t.kind === "welcome");
@@ -475,11 +478,11 @@ async function contactParticipant(
 }
 
 /**
- * One organizer announcement, word for word with nothing added, logged as
- * the organizer's so the SMS agent knows who a reply answers (decision
- * 0026). A failed send retries later.
+ * A topic's text, word for word. An organizer announcement is logged as the
+ * organizer's, so the SMS agent knows who a reply answers (decision 0026); a
+ * call confirmation as Santa's. A failed send retries later.
  */
-async function deliverAnnouncement(
+async function deliverVerbatim(
   db: Db,
   sms: Sms,
   topic: Topic,
@@ -502,7 +505,7 @@ async function deliverAnnouncement(
   db.transaction((tx) => {
     insertSms(tx, {
       participantId: topic.participantId,
-      sender: "organizer",
+      sender: topic.kind === "announcement" ? "organizer" : "santa",
       body,
       smsSid: sid,
       now,

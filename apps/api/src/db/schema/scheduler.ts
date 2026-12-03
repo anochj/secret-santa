@@ -22,6 +22,7 @@ export const topicKinds = [
   "announcement",
   "deadline_headsup",
   "goodbye",
+  "confirmation",
 ] as const;
 export type TopicKind = (typeof topicKinds)[number];
 
