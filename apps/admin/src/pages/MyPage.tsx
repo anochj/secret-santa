@@ -1,21 +1,8 @@
+import { Gift, Plus } from "lucide-react";
+import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { Character } from "@/components/character";
 import {
-  CalendarDays,
-  DollarSign,
-  Gift,
-  type LucideIcon,
-  MapPin,
-  Plus,
-  Star,
-} from "lucide-react";
-import {
-  type FormEvent,
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useState,
-} from "react";
-import {
-  Cover,
+  Hero,
   Hint,
   Inset,
   List,
@@ -29,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { api, type MyPageData, type Sendable, send } from "../api";
+import { sleepsUntil } from "../format";
 
 const contactOptions = [
   { value: "call", label: "Phone calls" },
@@ -74,118 +62,120 @@ export function MyPage() {
       </Page>
     );
   const { event } = page;
+  const sleeps = sleepsUntil(event.eventDate, new Date());
   const unset = <span className="text-subtle">Not decided yet</span>;
+  const facts = [
+    {
+      label: "Exchange",
+      value: event.eventDate ? day(event.eventDate) : unset,
+    },
+    {
+      label: "Gifts due",
+      value: event.giftDeadline ? day(event.giftDeadline) : unset,
+    },
+    { label: "Where", value: event.location ?? unset },
+    {
+      label: "Budget",
+      value: event.budgetCents === null ? unset : `$${event.budgetCents / 100}`,
+    },
+    ...(event.theme ? [{ label: "Theme", value: event.theme }] : []),
+  ];
+
   return (
-    <>
-      <Cover />
-      <Page narrow>
-        <h1 className="text-[25px] leading-tight font-bold sm:text-3xl">
-          Hi {page.name}
-        </h1>
+    <Page narrow>
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 className="text-3xl leading-tight font-bold">Hi {page.name}</h1>
+        {sleeps !== null && (
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-foreground px-3 py-1 text-[13px] font-semibold text-background">
+            <span className="tabular-nums">{sleeps}</span> sleeps to go
+          </span>
+        )}
+      </div>
 
-        <Section title={event.name}>
-          <dl className="grid grid-cols-1 gap-x-5 gap-y-0.5 min-[460px]:grid-cols-[max-content_1fr] min-[460px]:gap-y-2.5">
-            <Fact icon={CalendarDays} label="Date">
-              {event.eventDate ? day(event.eventDate) : unset}
-            </Fact>
-            <Fact icon={Gift} label="Gift deadline">
-              {event.giftDeadline ? day(event.giftDeadline) : unset}
-            </Fact>
-            <Fact icon={MapPin} label="Where">
-              {event.location ?? unset}
-            </Fact>
-            <Fact icon={DollarSign} label="Budget">
-              {event.budgetCents === null
-                ? unset
-                : `$${event.budgetCents / 100}`}
-            </Fact>
-            {event.theme && (
-              <Fact icon={Star} label="Theme">
-                {event.theme}
-              </Fact>
-            )}
-          </dl>
-          {event.notes && <p>{event.notes}</p>}
-        </Section>
-
-        <Section title="Who you're buying for">
-          {page.recipient ? (
-            <>
-              <p className="text-[28px] leading-tight font-bold">
-                {page.recipient.name}
-              </p>
-              {page.recipient.wishlist.length === 0 ? (
-                <Hint>
-                  Their wishlist is empty so far. Ask Santa to pass them a
-                  question!
-                </Hint>
-              ) : (
-                <List>
-                  {page.recipient.wishlist.map((item, i) => (
-                    // biome-ignore lint/suspicious/noArrayIndexKey: read-only list
-                    <ListRow key={i}>
-                      <span className="grid size-[22px] shrink-0 place-items-center rounded-full border-[1.5px] border-input text-primary">
-                        <Gift className="size-[13px]" strokeWidth={2.4} />
-                      </span>
-                      <ItemText item={item} />
-                    </ListRow>
-                  ))}
-                </List>
-              )}
-              <Hint>
-                Want to ask them something? Text or call Santa and he'll pass it
-                on anonymously.
-              </Hint>
-            </>
+      {page.recipient ? (
+        <Hero>
+          <span className="text-xs font-semibold tracking-[0.08em] text-hero-muted uppercase">
+            You're Secret Santa to
+          </span>
+          <div className="flex items-center gap-3.5">
+            <Character name="elf" size={56} />
+            <span className="font-display text-[44px] leading-none font-bold">
+              {page.recipient.name}
+            </span>
+          </div>
+          {page.recipient.wishlist.length === 0 ? (
+            <p className="text-hero-muted">
+              Their wishlist is empty so far. Ask Santa to pass them a question!
+            </p>
           ) : (
-            <Hint>
-              Santa hasn't revealed pairings yet. He'll call you when he does.
-            </Hint>
+            <ul className="flex flex-col gap-2">
+              {page.recipient.wishlist.map((item) => (
+                <li
+                  key={`${item.description}|${item.url ?? ""}`}
+                  className="flex items-center gap-2.5 rounded-xl bg-[#1c1c1c] px-3.5 py-2.5"
+                >
+                  <Gift className="size-4 shrink-0 text-[#F87171]" />
+                  {item.url ? (
+                    <a
+                      href={item.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-hero-foreground underline"
+                    >
+                      {item.description}
+                    </a>
+                  ) : (
+                    item.description
+                  )}
+                </li>
+              ))}
+            </ul>
           )}
-        </Section>
-
-        <Wishlist page={page} run={run} />
-        <Preferences page={page} run={run} />
-      </Page>
-    </>
-  );
-}
-
-function Fact({
-  icon: Icon,
-  label,
-  children,
-}: {
-  icon: LucideIcon;
-  label: string;
-  children: ReactNode;
-}) {
-  return (
-    <>
-      <dt className="flex items-center gap-2 text-sm text-subtle">
-        <Icon className="size-4" />
-        {label}
-      </dt>
-      <dd className="mb-2.5 min-[460px]:mb-0">{children}</dd>
-    </>
-  );
-}
-
-function ItemText({
-  item,
-}: {
-  item: { description: string; url: string | null };
-}) {
-  return (
-    <span className="min-w-0 flex-1">
-      {item.url ? (
-        <a href={item.url} target="_blank" rel="noreferrer">
-          {item.description}
-        </a>
+          <p className="text-[13px] text-hero-muted">
+            Want to ask them something? Text or call Santa and he'll pass it on
+            anonymously.
+          </p>
+        </Hero>
       ) : (
-        item.description
+        <Hero
+          art={
+            <div className="flex items-end" aria-hidden="true">
+              <Character name="reindeer" size={72} className="-mr-3 mb-2" />
+              <Character name="santa" size={100} className="relative z-10" />
+              <Character name="elf" size={76} className="-ml-3 mb-1.5" />
+            </div>
+          }
+        >
+          <span className="text-xs font-semibold tracking-[0.08em] text-hero-muted uppercase">
+            Who you're buying for
+          </span>
+          <p className="font-display text-[36px] leading-tight font-bold">
+            It's still a secret
+          </p>
+          <p className="text-hero-muted">
+            Santa hasn't revealed pairings yet. He'll call you when he does.
+          </p>
+        </Hero>
       )}
-    </span>
+
+      <Section title={event.name}>
+        <dl className="grid grid-cols-2 gap-2.5 sm:grid-cols-[repeat(auto-fit,minmax(140px,1fr))]">
+          {facts.map((f) => (
+            <div
+              key={f.label}
+              className="flex flex-col gap-0.5 rounded-2xl border px-3.5 py-3"
+            >
+              <dt className="text-xs text-subtle">{f.label}</dt>
+              <dd className="font-semibold">{f.value}</dd>
+            </div>
+          ))}
+        </dl>
+        {event.notes && <p>{event.notes}</p>}
+      </Section>
+
+      <Wishlist page={page} run={run} />
+      <Preferences page={page} run={run} />
+    </Page>
   );
 }
 
@@ -213,17 +203,32 @@ function Wishlist({ page, run }: SectionProps) {
   };
 
   return (
-    <Section title="Your wishlist" count={page.wishlist.length}>
+    <Section
+      title="My stocking"
+      count={page.wishlist.length}
+      hint="Your wishlist. Your Secret Santa sees it, but not who you are to them."
+    >
       {page.wishlist.length === 0 ? (
-        <Hint>
-          Nothing yet. Add a few ideas so your Secret Santa has something to go
-          on.
-        </Hint>
+        <div className="flex items-center gap-3 rounded-2xl border border-dashed border-input px-4 py-4">
+          <Character name="penguin" size={40} />
+          <Hint>
+            Nothing yet. Add a few ideas so your Secret Santa has something to
+            go on.
+          </Hint>
+        </div>
       ) : (
         <List>
           {page.wishlist.map((item) => (
             <ListRow key={item.id}>
-              <ItemText item={item} />
+              <span className="min-w-0 flex-1">
+                {item.url ? (
+                  <a href={item.url} target="_blank" rel="noreferrer">
+                    {item.description}
+                  </a>
+                ) : (
+                  item.description
+                )}
+              </span>
               <Button
                 type="button"
                 size="sm"
@@ -264,13 +269,9 @@ function Wishlist({ page, run }: SectionProps) {
           </Label>
         </div>
         <div>
-          <Button
-            type="submit"
-            variant="outline"
-            disabled={!description.trim() && !url.trim()}
-          >
+          <Button type="submit" disabled={!description.trim() && !url.trim()}>
             <Plus />
-            Add
+            Add a wish
           </Button>
         </div>
       </Inset>
@@ -301,7 +302,16 @@ function Preferences({ page, run }: SectionProps) {
 
   return (
     <Section title="How Santa reaches you">
-      <form className="flex flex-col gap-3.5" onSubmit={save}>
+      <form
+        className="flex flex-col gap-3.5 rounded-2xl border p-[18px]"
+        onSubmit={save}
+      >
+        <div className="flex items-start gap-3">
+          <Character name="santa" size={40} />
+          <Hint className="pt-2.5">
+            Santa never calls or texts during your quiet hours.
+          </Hint>
+        </div>
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-1.5 text-[13px] font-semibold text-muted-foreground">
             Contact method
@@ -317,7 +327,7 @@ function Preferences({ page, run }: SectionProps) {
               <label
                 key={option.value}
                 htmlFor={`contact-${option.value}`}
-                className="flex cursor-pointer items-center gap-3 rounded-md border border-input px-3.5 py-3 text-[15px] transition-colors hover:border-subtle has-data-checked:border-primary has-data-checked:bg-primary/7"
+                className="flex cursor-pointer items-center gap-3 rounded-xl border border-input px-3.5 py-3 text-[15px] transition-colors hover:border-foreground has-data-checked:border-foreground has-data-checked:bg-muted"
               >
                 <RadioGroupItem
                   id={`contact-${option.value}`}
@@ -348,7 +358,6 @@ function Preferences({ page, run }: SectionProps) {
             />
           </Label>
         </div>
-        <Hint>Santa never calls or texts during your quiet hours.</Hint>
         <div>
           <Button type="submit" variant="outline">
             Save

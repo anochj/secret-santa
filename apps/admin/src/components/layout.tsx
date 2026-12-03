@@ -257,8 +257,3 @@ export function ListRow({
     </li>
   );
 }
-
-/** Temporary: the old cover band, until the event and participant pages move to Hero. */
-export function Cover() {
-  return null;
-}
