@@ -1,5 +1,6 @@
 import { type FormEvent, useState } from "react";
-import { Hint, LogoMark } from "@/components/layout";
+import { Character } from "@/components/character";
+import { Hint } from "@/components/layout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -34,11 +35,20 @@ export function LoginPage({ onSignedIn }: { onSignedIn: () => void }) {
   };
 
   return (
-    <main className="grid min-h-dvh place-items-center bg-ground px-6 py-10">
-      <div className="flex w-full max-w-[380px] flex-col gap-6">
-        <div className="flex items-center gap-3">
-          <LogoMark className="size-10 rounded-[11px] [&>svg]:size-[22px]" />
-          <h1 className="text-[26px] font-bold">Secret Santa</h1>
+    <main className="grid min-h-dvh place-items-center bg-muted px-4 py-10">
+      <div className="flex w-full max-w-[400px] flex-col gap-6 rounded-3xl border bg-background p-7 sm:p-9">
+        <div className="flex flex-col items-center gap-3 text-center">
+          <div className="flex items-end" aria-hidden="true">
+            <Character name="elf" size={52} className="-mr-2 mb-1" />
+            <Character name="santa" size={72} className="relative z-10" />
+            <Character name="reindeer" size={52} className="-ml-2 mb-1" />
+          </div>
+          <h1 className="font-display text-[44px] leading-none font-bold">
+            Secret Santa
+          </h1>
+          <Hint className="text-center">
+            Sign in with the phone number Santa calls.
+          </Hint>
         </div>
         {!sent ? (
           <form onSubmit={requestCode} className="flex flex-col gap-3.5">

@@ -1,6 +1,5 @@
 import { toast } from "sonner";
 import type { Outcome } from "@/api";
-import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
 type EventStatus = "draft" | "paired" | "active" | "archived";
@@ -12,25 +11,37 @@ const statusLabels: Record<EventStatus, string> = {
   archived: "Archived",
 };
 
-const statusStyles: Record<EventStatus, string> = {
-  draft: "bg-muted text-muted-foreground",
-  paired: "bg-info/13 text-info",
-  active: "bg-primary/12 text-primary-text",
-  archived: "bg-muted text-muted-foreground",
+const dotColors: Record<EventStatus, string> = {
+  draft: "bg-[#a3a3a3]",
+  paired: "bg-[#60A5FA]",
+  active: "bg-[#4ADE80]",
+  archived: "bg-[#a3a3a3]",
 };
 
-/** An event's status as a dot, a word and a tint, never color alone. */
-export function StatusBadge({ status }: { status: string }) {
+/** An event's status as a coloured dot and a word, never colour alone. */
+export function StatusBadge({
+  status,
+  onDark = false,
+  suffix,
+}: {
+  status: string;
+  /** For the black hero: a dark pill with light text. */
+  onDark?: boolean;
+  /** Extra words after the status, e.g. "ready to start". */
+  suffix?: string;
+}) {
   const key = (status in statusLabels ? status : "draft") as EventStatus;
   return (
-    <Badge
+    <span
       className={cn(
-        "before:size-[7px] before:rounded-full before:bg-current",
-        statusStyles[key],
+        "inline-flex w-fit items-center gap-2 rounded-full px-3 py-1 text-[13px] font-semibold",
+        onDark ? "bg-[#1f1f1f] text-[#e5e5e5]" : "bg-secondary text-foreground",
       )}
     >
+      <span className={cn("size-[7px] rounded-full", dotColors[key])} />
       {statusLabels[key]}
-    </Badge>
+      {suffix && ` · ${suffix}`}
+    </span>
   );
 }
 

@@ -1,6 +1,6 @@
 import { LogOut } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { LogoMark } from "@/components/layout";
+import { Character } from "@/components/character";
 import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/sonner";
 import { api, type Me } from "./api";
@@ -51,7 +51,7 @@ export function App() {
   };
 
   if (me === undefined)
-    return <p className="p-7 text-muted-foreground">Loading…</p>;
+    return <p className="p-10 text-muted-foreground">Loading…</p>;
   if (me === null)
     return (
       <>
@@ -68,28 +68,28 @@ export function App() {
       ? "events"
       : route.page;
   const navLink =
-    "rounded-md px-2.5 py-1.5 text-sm font-semibold text-muted-foreground no-underline hover:bg-muted hover:text-foreground aria-[current=page]:bg-muted aria-[current=page]:text-foreground";
+    "rounded-full px-3 py-1.5 text-sm font-medium text-muted-foreground no-underline hover:bg-muted hover:text-foreground aria-[current=page]:bg-foreground aria-[current=page]:text-background";
   return (
     <>
       <nav
-        className="flex items-center gap-3 border-b px-4 py-2.5 sm:gap-5 sm:px-7 sm:py-3"
+        className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b px-4 py-3 sm:px-10"
         aria-label="Main"
       >
         <a
           href="#/"
           className="flex items-center gap-2.5 text-base font-bold text-foreground no-underline"
         >
-          <LogoMark />
+          <Character name="santa" size={30} />
           <span className="max-sm:sr-only">Secret Santa</span>
         </a>
-        <div className="ml-auto flex items-center gap-1">
+        <div className="flex flex-1 items-center gap-1">
           {manages && (
             <a
               href="#/"
               className={navLink}
               aria-current={page !== "me" ? "page" : undefined}
             >
-              Events
+              Workshops
             </a>
           )}
           {manages && me.participant && (
@@ -98,13 +98,14 @@ export function App() {
               className={navLink}
               aria-current={page === "me" ? "page" : undefined}
             >
-              My Secret Santa
+              My stocking
             </a>
           )}
           <Button
             type="button"
             variant="text"
             onClick={logout}
+            className="ml-auto"
             aria-label="Sign out"
           >
             <LogOut />

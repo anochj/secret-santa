@@ -1,87 +1,57 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/atkinson-hyperlegible-next";
-
-/* The app follows the system theme; there is no in-app toggle. */
-@custom-variant dark (@media (prefers-color-scheme: dark));
+@import "@fontsource-variable/inter";
+@import "@fontsource/mountains-of-christmas/700.css";
 
 /*
- * Tokens from DESIGN.md: snow-white surfaces, winter-navy ink, pine for the
- * one action, frost for links and focus, cranberry only for destructive
- * actions and the gift logo.
+ * The Storybook look (DESIGN.md): a black-and-white SaaS dashboard. Colour
+ * comes from the Christmas characters and small status dots, never from the
+ * chrome. Light only.
  */
+@custom-variant dark (&:is(.dark *));
+
 :root {
+  color-scheme: light;
   --background: #ffffff;
-  --foreground: #16233a;
+  --foreground: #111111;
   --card: #ffffff;
-  --card-foreground: #16233a;
+  --card-foreground: #111111;
   --popover: #ffffff;
-  --popover-foreground: #16233a;
-  --primary: #1d7a4f;
+  --popover-foreground: #111111;
+  --primary: #111111;
   --primary-foreground: #ffffff;
-  --secondary: #f4f6f9;
-  --secondary-foreground: #16233a;
-  --muted: #f4f6f9;
-  --muted-foreground: #4a5a70;
-  --accent: #f4f6f9;
-  --accent-foreground: #16233a;
-  --destructive: #c0343c;
-  --border: #e2e8ef;
-  --input: #cfd8e3;
-  --ring: #2a62b8;
-  --radius: 0.75rem;
+  --secondary: #f4f4f4;
+  --secondary-foreground: #111111;
+  --muted: #f6f6f6;
+  --muted-foreground: #525252;
+  --accent: #f4f4f4;
+  --accent-foreground: #111111;
+  --destructive: #b91c1c;
+  --border: #ededed;
+  --input: #d9d9d9;
+  --ring: #2563eb;
+  --radius: 1rem;
 
-  --subtle: #66758a;
-  --ground: #f3f5f8;
-  --primary-hover: #17663f;
-  --primary-text: #15613d;
-  --info: #2a62b8;
-  --warning: #8f5b06;
-  --brand: #c0343c;
-  --cover: #1b5e3f;
-  --cover-mark: #ffffff;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #111b2b;
-    --foreground: #e7edf5;
-    --card: #111b2b;
-    --card-foreground: #e7edf5;
-    --popover: #111b2b;
-    --popover-foreground: #e7edf5;
-    --primary: #46b97f;
-    --primary-foreground: #04170d;
-    --secondary: #17243a;
-    --secondary-foreground: #e7edf5;
-    --muted: #17243a;
-    --muted-foreground: #aab7c9;
-    --accent: #17243a;
-    --accent-foreground: #e7edf5;
-    --destructive: #f07f84;
-    --border: #233349;
-    --input: #31445f;
-    --ring: #7eaef0;
-
-    --subtle: #8b9ab0;
-    --ground: #0b1320;
-    --primary-hover: #5ccb92;
-    --primary-text: #6fd59f;
-    --info: #7eaef0;
-    --warning: #e3b25a;
-    --brand: #b8434a;
-    --cover: #164a33;
-    --cover-mark: #d9f0e3;
-    color-scheme: dark;
-  }
+  --subtle: #6b6b6b;
+  --hero: #0b0b0b;
+  --hero-foreground: #ffffff;
+  --hero-muted: #c4c4c4;
+  --hero-line: #404040;
+  --success: #166534;
+  --success-tint: #eaf7ee;
+  --info: #2563eb;
+  --warning: #92400e;
+  --warning-tint: #fef3c7;
+  --wish: #991b1b;
+  --wish-tint: #fef2f2;
 }
 
 @theme inline {
   --font-sans:
-    "Atkinson Hyperlegible Next Variable", system-ui, -apple-system, "Segoe UI",
-    sans-serif;
+    "Inter Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-heading: var(--font-sans);
+  --font-display: "Mountains of Christmas", Georgia, serif;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -101,18 +71,22 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-subtle: var(--subtle);
-  --color-ground: var(--ground);
-  --color-primary-hover: var(--primary-hover);
-  --color-primary-text: var(--primary-text);
+  --color-hero: var(--hero);
+  --color-hero-foreground: var(--hero-foreground);
+  --color-hero-muted: var(--hero-muted);
+  --color-hero-line: var(--hero-line);
+  --color-success: var(--success);
+  --color-success-tint: var(--success-tint);
   --color-info: var(--info);
   --color-warning: var(--warning);
-  --color-brand: var(--brand);
-  --color-cover: var(--cover);
-  --color-cover-mark: var(--cover-mark);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
+  --color-warning-tint: var(--warning-tint);
+  --color-wish: var(--wish);
+  --color-wish-tint: var(--wish-tint);
+  --radius-sm: calc(var(--radius) * 0.5);
+  --radius-md: calc(var(--radius) * 0.625);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-xl: calc(var(--radius) * 1.25);
+  --radius-2xl: calc(var(--radius) * 1.5);
 }
 
 @layer base {
@@ -121,14 +95,13 @@
   }
   html {
     @apply bg-background font-sans;
-    caret-color: var(--primary);
     scrollbar-color: var(--input) transparent;
   }
   body {
-    @apply bg-background text-foreground text-[15px] leading-normal antialiased;
+    @apply bg-background text-foreground text-sm leading-normal antialiased;
   }
   ::selection {
-    background: color-mix(in srgb, var(--primary) 22%, transparent);
+    background: #fde68a;
   }
   h1,
   h2,
@@ -137,6 +110,6 @@
     letter-spacing: -0.01em;
   }
   a {
-    @apply text-info underline-offset-3;
+    @apply text-foreground underline-offset-3;
   }
 }
