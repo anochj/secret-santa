@@ -211,8 +211,10 @@ describe("receiveInboundSms", () => {
     const first = receive(params("Remove the mug"), now);
     const second = receive(params("Remove the scarf"), now);
     await Bun.sleep(5);
-    // The second waits for the first, not starting on the old list.
+    // The second waits for the first, not starting on the old list, but
+    // its webhook is saved already, so a restart can't lose it.
     expect(fakes.llm.turnRequests).toHaveLength(1);
+    expect(db.select().from(webhookEvents).all()).toHaveLength(2);
     release();
     await Promise.all([first, second]);
 

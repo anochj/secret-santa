@@ -69,6 +69,47 @@ export async function receiveInboundSms(
   params: Record<string, string>,
   now: Date,
 ): Promise<void> {
+  const saved = saveInboundSms(db, params, now);
+  if (saved) await answerSaved(db, deps, saved, now);
+}
+
+/**
+ * `receiveInboundSms` that answers each number's texts one at a time, in
+ * the order they arrived. Answered side by side, two quick texts would each
+ * see the wishlist from before the other changed it, so "remove item 2"
+ * could take off the wrong item. Each text is saved before it waits, since
+ * Twilio already has its 200. One process (decision 0006), so a promise
+ * chain per number is enough.
+ */
+export function createSmsReceiver(
+  db: Db,
+  deps: { sms: Sms; llm: Llm; limits: SmsLimits },
+) {
+  const tails = new Map<string, Promise<void>>();
+  return (params: Record<string, string>, now: Date): Promise<void> => {
+    const saved = saveInboundSms(db, params, now);
+    if (!saved) return Promise.resolve();
+    const key = saved.message.From;
+    const run = (tails.get(key) ?? Promise.resolve()).then(() =>
+      answerSaved(db, deps, saved, now),
+    );
+    const tail = run.catch(() => {});
+    tails.set(key, tail);
+    void tail.then(() => {
+      if (tails.get(key) === tail) tails.delete(key);
+    });
+    return run;
+  };
+}
+
+type SavedSms = { webhookId: number; message: z.infer<typeof inboundSms> };
+
+/** Saves the raw params; undefined for a retry or a payload we can't read. */
+function saveInboundSms(
+  db: Db,
+  params: Record<string, string>,
+  now: Date,
+): SavedSms | undefined {
   const parsed = inboundSms.safeParse(params);
   const saved = saveWebhook(db, {
     source: "twilio",
@@ -78,43 +119,26 @@ export async function receiveInboundSms(
       : `unparsed:${now.toISOString()}`,
     payload: JSON.stringify(params),
   });
-  if (saved.duplicate) return;
+  if (saved.duplicate) return undefined;
   if (!parsed.success) {
     markWebhookFailed(db, saved.id, parsed.error);
-    return;
+    return undefined;
   }
-  try {
-    await answerSms(db, deps, parsed.data, now);
-    markWebhookProcessed(db, saved.id);
-  } catch (error) {
-    markWebhookFailed(db, saved.id, error);
-  }
+  return { webhookId: saved.id, message: parsed.data };
 }
 
-/**
- * `receiveInboundSms` that answers each number's texts one at a time, in
- * the order they arrived. Answered side by side, two quick texts would each
- * see the wishlist from before the other changed it, so "remove item 2"
- * could take off the wrong item. One process (decision 0006), so a promise
- * chain per number is enough.
- */
-export function createSmsReceiver(
+async function answerSaved(
   db: Db,
   deps: { sms: Sms; llm: Llm; limits: SmsLimits },
-) {
-  const tails = new Map<string, Promise<void>>();
-  return (params: Record<string, string>, now: Date): Promise<void> => {
-    const key = params.From ?? "";
-    const run = (tails.get(key) ?? Promise.resolve()).then(() =>
-      receiveInboundSms(db, deps, params, now),
-    );
-    const tail = run.catch(() => {});
-    tails.set(key, tail);
-    void tail.then(() => {
-      if (tails.get(key) === tail) tails.delete(key);
-    });
-    return run;
-  };
+  saved: SavedSms,
+  now: Date,
+): Promise<void> {
+  try {
+    await answerSms(db, deps, saved.message, now);
+    markWebhookProcessed(db, saved.webhookId);
+  } catch (error) {
+    markWebhookFailed(db, saved.webhookId, error);
+  }
 }
 
 async function answerSms(
