@@ -557,7 +557,10 @@ function NiceList({
         </ul>
       )}
       {setupOpen ? (
-        <AddParticipant run={run} param={param} />
+        <>
+          <AddParticipant run={run} param={param} />
+          <PasteList run={run} param={param} />
+        </>
       ) : (
         <Hint>The event has started, so the list is locked.</Hint>
       )}
@@ -760,6 +763,69 @@ function AddParticipant({ run, param }: Omit<SectionProps, "view">) {
         <Button type="submit">
           <Plus />
           Add to the list
+        </Button>
+      </div>
+    </Inset>
+  );
+}
+
+/** Several people at once, one `Name, phone` per line. */
+function PasteList({ run, param }: Omit<SectionProps, "view">) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+
+  if (!open) {
+    return (
+      <div>
+        <Button type="button" variant="text" onClick={() => setOpen(true)}>
+          Paste a list instead
+        </Button>
+      </div>
+    );
+  }
+
+  const add = async (e: FormEvent) => {
+    e.preventDefault();
+    const ok = await run(
+      api.events[":eventId"].participants.bulk.$post({
+        param,
+        json: { text },
+      }),
+      "Added everyone to the list.",
+    );
+    if (ok) {
+      setText("");
+      setOpen(false);
+    }
+  };
+
+  return (
+    <Inset onSubmit={add}>
+      <div className="flex flex-col gap-1">
+        <h3 className="font-bold">Paste a list</h3>
+        <Hint>
+          One person per line, as Name, phone. Rows copied from a spreadsheet
+          work too. If any line has a problem, nobody is added and you'll see
+          which line. Set languages and contact methods with Edit after.
+        </Hint>
+      </div>
+      <Label>
+        People
+        <Textarea
+          rows={6}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder={"Priya Raman, 416 555 0101\nRaj Kumar, 647 555 0102"}
+          required
+        />
+      </Label>
+      <div className="flex gap-2">
+        <Button type="submit">
+          <Plus />
+          Add everyone
+        </Button>
+        <Button type="button" variant="text" onClick={() => setOpen(false)}>
+          Cancel
         </Button>
       </div>
     </Inset>

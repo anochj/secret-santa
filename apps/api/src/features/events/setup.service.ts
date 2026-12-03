@@ -20,6 +20,7 @@ import {
   updateEvent,
   updatePerson,
 } from "./events.queries";
+import { parseParticipantList } from "./participant-list";
 
 /** Errors carry the sentence the dashboard shows. */
 export type SetupError = {
@@ -95,26 +96,73 @@ export function addParticipant(
   return db.transaction((tx) => {
     const locked = setupLocked(tx, eventId);
     if (locked) return locked;
-    const person = findOrCreatePerson(tx, input);
-    if (!person.ok) return person;
-    if (findParticipantByPerson(tx, eventId, person.personId)) {
-      return fail(409, "This person is already in this event.");
-    }
-    if (inAnotherLiveEvent(tx, person.personId, eventId)) {
-      return fail(
-        409,
-        "This number is already in another active Secret Santa.",
-      );
-    }
-    clearPairingsForChange(tx, eventId);
-    const participantId = insertParticipant(
-      tx,
-      eventId,
-      person.personId,
-      input.contactPreference ?? null,
-    );
-    return { ok: true, participantId };
+    return insertOne(tx, eventId, input);
   });
+}
+
+/** Thrown inside a transaction to roll back a bulk add. */
+class BulkAddError extends Error {
+  constructor(readonly result: SetupError) {
+    super(result.message);
+  }
+}
+
+/**
+ * Adds a pasted list, one `Name, phone` per line, with the same rules as
+ * adding one person. All or nothing: the first line that fails adds nobody
+ * and its line number goes back with the reason.
+ */
+export function addParticipants(
+  db: Db,
+  eventId: number,
+  text: string,
+): SetupResult<{ added: number }> {
+  const parsed = parseParticipantList(text);
+  if (!parsed.ok) return fail(400, parsed.message);
+  try {
+    return db.transaction((tx) => {
+      const locked = setupLocked(tx, eventId);
+      if (locked) return locked;
+      for (const person of parsed.people) {
+        const result = insertOne(tx, eventId, person);
+        if (!result.ok) {
+          throw new BulkAddError({
+            ...result,
+            message: `Line ${person.line} (${person.name}): ${result.message} Nobody was added.`,
+          });
+        }
+      }
+      return { ok: true, added: parsed.people.length };
+    });
+  } catch (error) {
+    if (error instanceof BulkAddError) return error.result;
+    throw error;
+  }
+}
+
+function insertOne(
+  tx: Queryable,
+  eventId: number,
+  input: PersonInput & {
+    contactPreference?: (typeof contactPreferences)[number] | null;
+  },
+): SetupResult<{ participantId: number }> {
+  const person = findOrCreatePerson(tx, input);
+  if (!person.ok) return person;
+  if (findParticipantByPerson(tx, eventId, person.personId)) {
+    return fail(409, "This person is already in this event.");
+  }
+  if (inAnotherLiveEvent(tx, person.personId, eventId)) {
+    return fail(409, "This number is already in another active Secret Santa.");
+  }
+  clearPairingsForChange(tx, eventId);
+  const participantId = insertParticipant(
+    tx,
+    eventId,
+    person.personId,
+    input.contactPreference ?? null,
+  );
+  return { ok: true, participantId };
 }
 
 export function editParticipant(

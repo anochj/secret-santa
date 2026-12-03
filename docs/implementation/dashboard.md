@@ -31,6 +31,7 @@ The "Storybook" look, chosen 2026-12-03, on shadcn/ui and Tailwind v4 ([decision
 | `GET /events/:id`, `PATCH /events/:id` | Superadmin or that event's organizer |
 | `POST /events/:id/organizers` | Superadmin |
 | `POST /events/:id/participants`, `PATCH`/`DELETE …/participants/:pid` | Superadmin or organizer |
+| `POST /events/:id/participants/bulk` `{ text }` | Superadmin or organizer |
 | `POST /events/:id/exclusions`, `DELETE …/exclusions/:xid` | Superadmin or organizer |
 | `POST /events/:id/pair`, `/start`, `/archive` | Superadmin or organizer |
 
@@ -59,6 +60,7 @@ The participant comes only from the session (`roles.participantId`); no route ta
 ## Rules (`setup.service.ts`)
 
 - Participants are added by phone. A known number is reused as is (name and language on file are kept); a new number needs a name. A number already in another non-archived event is refused with "This number is already in another active Secret Santa." and nothing more.
+- **Paste a list** (`addParticipants`): one `Name, phone` per line, or a tab for rows copied from a spreadsheet; the phone is after the last separator, and blank lines are skipped (`participant-list.ts`, pure). Each line follows the rules above, in one transaction: the first line that fails adds nobody, and the message names the line ("Line 2 (Sam): This number is already in another active Secret Santa. Nobody was added."). At most 100 lines. New people get English and no contact method; known numbers keep what's on file. On the event page it's "Paste a list instead" under the add form. Not clicked through in a browser yet.
 - Participants and exclusions change only in `draft` or `paired`; a change while `paired` clears the pairings and returns the event to `draft` ([decision 0012](../decisions/0012-event-lifecycle.md)).
 - Removing someone deletes their wishlist, messages, calls, topics and exclusions.
 - Event details can change at any status except `archived`. Archiving cancels the event's topics on the next scheduler tick.
