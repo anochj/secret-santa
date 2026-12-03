@@ -9,6 +9,19 @@
 - **First sign-in**: create the superadmin with `add-superadmin` ([auth.md](auth.md)), then sign in with an SMS code.
 - Pages use hash routes (`#/`, `#/events/3`, `#/me`), so the server only ever serves `index.html`. Participants who don't organize only ever see `#/me`; organizers who also take part get a link to it.
 
+## Look
+
+The "Storybook" look, chosen 2026-12-03, on shadcn/ui and Tailwind v4 ([decision 0029](../decisions/0029-shadcn-tailwind-dashboard.md)). The visual rules live in `apps/admin/DESIGN.md`, the audience and constraints in `apps/admin/PRODUCT.md`.
+
+- **Tokens** are in `src/index.css`: black and white, with shadcn's variables plus `--hero`, `--subtle`, and tinted pairs for chips (`--success`, `--warning`, `--wish`). Light only.
+- **Characters**: `src/characters.ts` lists the cast and `characterFor(id)` gives each person a stable one; `src/components/character.tsx` draws them (plus `Present` and the `CastLineup` used in heroes). They are decorative (`aria-hidden`); the name is always beside them.
+- **Components** from shadcn are in `src/components/ui/`, tuned to DESIGN.md (pill buttons, `hero` / `hero-outline` and `text` / `text-destructive` variants, 40px fields). Add more with `bunx --bun shadcn@latest add <name>` from `apps/admin`, then check them against DESIGN.md.
+- **Shared pieces** in `src/components/`: `layout.tsx` (Page, Hero, Section, Card, Chip, Fields, Inset, List), `status.tsx` (`StatusBadge`, `notify` for toasts) and `confirm-button.tsx` (the in-page dialog that replaced `window.confirm`).
+- **Copy**: section titles use the clichés ("The Nice List", "Naughty pairs", "Head elves", "Letters from Santa", "My stocking"); hints and dialogs say plainly what things do.
+- `sleepsUntil` (in `src/format.ts`) counts Toronto calendar days to the event date for the countdown.
+- **Sign-in code** uses shadcn's `InputOTP`: six boxes, digits only, `one-time-code` autofill; Sign in stays disabled until all six are in.
+- **New workshop** (superadmin) is a dashed card at the end of the workshop grid that opens into a name field; Escape or Cancel closes it.
+
 ## API (`/api`, all behind `requireSession`)
 
 | Route | Who |
@@ -21,7 +34,7 @@
 | `POST /events/:id/exclusions`, `DELETE …/exclusions/:xid` | Superadmin or organizer |
 | `POST /events/:id/pair`, `/start`, `/archive` | Superadmin or organizer |
 
-An event the viewer doesn't manage is a 404, so organizers can't tell other events exist. Mutations answer `{ ok: true }` or `{ ok: false, message }`, and the page shows the message as is. Dates come in as Toronto `YYYY-MM-DD` and are stored as noon (event date) or 23:59 (gift deadline) Toronto time; the budget comes in as whole dollars.
+An event the viewer doesn't manage is a 404, so organizers can't tell other events exist. Mutations answer `{ ok: true }` or `{ ok: false, message }`, and the page shows the result as a toast, the server's message as is. Dates come in as Toronto `YYYY-MM-DD` and are stored as noon (event date) or 23:59 (gift deadline) Toronto time; the budget comes in as whole dollars.
 
 ## What each role sees
 
@@ -55,4 +68,5 @@ The participant comes only from the session (`roles.participantId`); no route ta
 - **Cap hits** aren't recorded anywhere yet, so the superadmin can't see them. When a cap blocks contacts, the topic is just postponed.
 - **Replaying failed webhooks** is P1; the dashboard only counts them.
 - **Changed event details after Start** don't tell anyone yet (P1 reminders).
+- **The restyle was checked in a browser against a mock API only** (sign-in, events, an event in each status, the Start dialog, the participant page, phone width). It hasn't been clicked through against the real API yet.
 - **Start was clicked through only in tests.** A local browser run covered login, details, exclusions, the nameless-number error, pairing, and the participant page (link-only item, preferences, recipient shown, giver absent); pressing Start would have placed real calls.

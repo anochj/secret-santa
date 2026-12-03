@@ -30,6 +30,7 @@ describe("createElevenLabsVoice", () => {
       to: "+15555550101",
       dynamicVariables: { name: "Priya", revealed: false },
       prompt: "You are Santa.",
+      language: "en",
     });
 
     expect(ids).toEqual({ conversationId: "conv_1", callSid: "CA1" });
@@ -45,13 +46,13 @@ describe("createElevenLabsVoice", () => {
       conversation_initiation_client_data: {
         dynamic_variables: { name: "Priya", revealed: false },
         conversation_config_override: {
-          agent: { prompt: { prompt: "You are Santa." } },
+          agent: { prompt: { prompt: "You are Santa." }, language: "en" },
         },
       },
     });
   });
 
-  test("passes a language override when given", async () => {
+  test("passes the language", async () => {
     const { voice, requests } = voiceReturning(200, {
       success: true,
       message: "ok",
@@ -84,19 +85,25 @@ describe("createElevenLabsVoice", () => {
       to: "+1",
       dynamicVariables: {},
       prompt: "p",
+      language: "en",
       keywords: ["Priya", "Bala"],
     });
     const body = JSON.parse(String(requests[0]?.init.body));
     expect(
       body.conversation_initiation_client_data.conversation_config_override,
     ).toEqual({
-      agent: { prompt: { prompt: "p" } },
+      agent: { prompt: { prompt: "p" }, language: "en" },
       asr: { keywords: ["Priya", "Bala"] },
     });
   });
 
   test("throws on an HTTP error, success false, or a missing ID", async () => {
-    const call = { to: "+15555550101", dynamicVariables: {}, prompt: "p" };
+    const call = {
+      to: "+15555550101",
+      dynamicVariables: {},
+      prompt: "p",
+      language: "en" as const,
+    };
     await expect(
       voiceReturning(422, { detail: [] }).voice.startCall(call),
     ).rejects.toThrow(/422/);

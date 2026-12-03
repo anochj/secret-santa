@@ -308,6 +308,7 @@ describe("sim calls", () => {
       to: BOB,
       dynamicVariables: { first_message: "Hi" },
       prompt: "Santa",
+      language: "en",
     });
 
     expect(declineSimCall(state, ids.conversationId, now).ok).toBe(true);

@@ -26,6 +26,7 @@ function setup() {
 const call = {
   dynamicVariables: { first_message: "Hi Bob, it's Santa." },
   prompt: "You are Santa.",
+  language: "en" as const,
 };
 
 describe("withSim", () => {

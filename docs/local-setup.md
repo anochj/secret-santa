@@ -113,3 +113,5 @@ If you change `.env` (a new tunnel address, say), restart the API; it reads env 
 - For the full end-to-end run, follow [rehearsal.md](rehearsal.md).
 
 If something doesn't arrive, look at the API's console output and at the `webhook_events` table, where every webhook is saved with an error if processing failed.
+
+If `POST /webhooks/twilio/sms` returns **401 Unauthorized**, the request failed Twilio signature verification before it could be saved. Check that `PUBLIC_BASE_URL` in `apps/api/.env` is your current public tunnel address (including `https://`, without `/webhooks/twilio/sms`), and that Twilio's webhook URL is exactly that address plus `/webhooks/twilio/sms`. This also applies if you use ngrok instead of cloudflared. Restart the API after changing `.env`. If the URLs match and it still returns 401, check that `TWILIO_AUTH_TOKEN` is the Auth Token for the account that owns the number.

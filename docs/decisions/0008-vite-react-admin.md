@@ -1,7 +1,7 @@
 # 0008. Admin dashboard on Vite + React, run under Bun
 
 - Date: 2026-11-09
-- Status: Accepted
+- Status: Accepted; amended by 0029
 
 ## Context
 The PRD suggested "for example Vite + React" for `apps/admin`, while the project's Bun guidance says to use `Bun.serve()` HTML imports instead of Vite. Anoch chose Vite + React.

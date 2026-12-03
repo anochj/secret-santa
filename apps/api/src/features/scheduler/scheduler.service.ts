@@ -334,7 +334,7 @@ async function contactParticipant(
         to: target.phone,
         dynamicVariables: variables,
         prompt: renderSantaPrompt(variables),
-        ...(target.language === "ta" ? { language: "ta" } : {}),
+        language: target.language,
         keywords: callKeywords(variables),
       });
     } catch (error) {

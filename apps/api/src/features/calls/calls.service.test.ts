@@ -145,7 +145,9 @@ describe("receiveCallStart", () => {
     expect(vars.pairing_status).toBe("not_started");
     expect(vars.recipient_name).toBe("");
     const agent = response.conversation_config_override.agent;
-    expect(agent.language).toBeUndefined();
+    // Always sent: the agent's default is Tamil, which would transcribe an
+    // English caller's "nope" as நோப்.
+    expect(agent.language).toBe("en");
     expect(agent.prompt.prompt).toContain("on the phone with Priya");
     expect(agent.prompt.prompt).toContain("Priya called you");
     expect(JSON.stringify(response)).not.toContain("Pree-ya");
@@ -208,6 +210,15 @@ describe("receiveCallStart", () => {
     const text = JSON.stringify(callStart(bala.phone));
     expect(text).not.toContain("Asha");
     expect(text).not.toContain("secret only");
+  });
+
+  test("a caller who rings Santa gets a festive hello, not an introduction", () => {
+    const eventId = addEvent();
+    const me = addParticipant(eventId, "Priya");
+    const greeting = callStart(me.phone).dynamic_variables.first_message;
+    expect(greeting).toContain("Ho ho");
+    expect(greeting).toContain("Priya");
+    expect(greeting).not.toContain("it's Santa");
   });
 
   test("a retried call-start returns the same context without a second call", () => {

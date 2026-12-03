@@ -15,7 +15,7 @@ Records 0001–0007 capture decisions already made in the PRD (2026-11-09), so t
 | [0005](0005-layered-feature-folders.md) | Feature folders, three layers, injected dependencies | Accepted |
 | [0006](0006-single-process-sqlite.md) | One Bun process + SQLite, configured only by env | Accepted |
 | [0007](0007-sms-otp-admin-auth.md) | Admin login by SMS one-time code | Accepted; amended by 0018 |
-| [0008](0008-vite-react-admin.md) | Admin dashboard on Vite + React, run under Bun | Accepted |
+| [0008](0008-vite-react-admin.md) | Admin dashboard on Vite + React, run under Bun | Accepted; amended by 0029 |
 | [0009](0009-drizzle-schema-is-the-spec.md) | The Drizzle schema is the data spec; no `schema.sql` | Accepted |
 | [0010](0010-relay-messages-reference-pairing.md) | Relay messages reference a pairing, not a sender and recipient | Accepted |
 | [0011](0011-no-event-links.md) | Events don't link to each other: no repeat rule, no clone | Accepted |
@@ -36,6 +36,7 @@ Records 0001–0007 capture decisions already made in the PRD (2026-11-09), so t
 | [0026](0026-proactive-topics-and-contact-rules.md) | Proactive topics and contact rules | Accepted |
 | [0027](0027-pronunciation-dictionary-and-keywords.md) | Pronunciation through an ElevenLabs dictionary, names as ASR keywords | Accepted |
 | [0028](0028-dashboard-relay-timing-risk.md) | Keep "not answering" and the delivery error, accept the timing risk | Accepted |
+| [0029](0029-shadcn-tailwind-dashboard.md) | Dashboard styled with shadcn/ui on Tailwind v4 | Accepted |
 
 ## Template
 

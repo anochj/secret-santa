@@ -3,7 +3,9 @@
   "compilerOptions": {
     "lib": ["ESNext", "DOM", "DOM.Iterable"],
     // "bun" is needed because AppType pulls in the API's source types.
-    "types": ["vite/client", "bun"]
+    "types": ["vite/client", "bun"],
+    // shadcn/ui components import from "@/…".
+    "paths": { "@/*": ["./src/*"] }
   },
   // The API's `.md` prompt imports, also reached through AppType.
   "include": [

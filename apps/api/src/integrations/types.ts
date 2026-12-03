@@ -20,8 +20,12 @@ export interface Voice {
     dynamicVariables: DynamicVariables;
     /** Replaces the agent's system prompt (needs the Security tab setting). */
     prompt: string;
-    /** Overrides the agent's language, e.g. "ta" (needs the Security tab setting). */
-    language?: string;
+    /**
+     * Sets the agent's language, which speech-to-text listens for (needs the
+     * Security tab setting). Always sent: left to the agent's default, English
+     * callers were transcribed in Tamil script.
+     */
+    language: "en" | "ta";
     /** Words to boost in speech-to-text (needs the Security tab setting). */
     keywords?: string[];
   }): Promise<{ conversationId: string; callSid: string }>;

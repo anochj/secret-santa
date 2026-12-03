@@ -208,12 +208,15 @@ function openingLine(input: {
       : `Hi ${name}, it's Santa. Got a minute?`;
   }
   if (input.needsWelcome) {
-    return `Hi ${name}, it's Santa. Perfect timing, I've been wanting to talk to you about the ${eventName} Secret Santa.`;
+    return `Ho ho ho, hey ${name}! Perfect timing, I've been wanting to talk to you about the ${eventName} Secret Santa.`;
   }
+  // They dialled Santa, so no "it's Santa": just a festive hello.
   const lines = [
-    `Hey ${name}, it's Santa. What can I do for you?`,
-    `Hi ${name}, Santa here. What's up?`,
-    `Ho ho, ${name}! Good to hear from you.`,
+    `Ho ho ho, hey ${name}!`,
+    `Ho ho, hi ${name}!`,
+    `Ho ho ho! ${name}, good to hear from you!`,
+    `Well, ho ho, if it isn't ${name}!`,
+    `Ho ho ho, ${name}! What's on your mind?`,
   ];
   const index = Math.min(
     Math.floor(input.variety * lines.length),
