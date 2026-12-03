@@ -559,8 +559,8 @@ function Participants({
     <Section title="Participants" count={view.participants.length}>
       {view.participants.length > 0 && (
         <>
-          {/* Laptop: one table row per person. */}
-          <div className="max-md:hidden">
+          {/* Wide screens: one table row per person. */}
+          <div className="max-lg:hidden">
             <Table>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
@@ -607,8 +607,8 @@ function Participants({
             </Table>
           </div>
 
-          {/* Phone: one stacked block per person. */}
-          <ul className="flex flex-col divide-y md:hidden">
+          {/* Phones and narrow windows: one stacked block per person. */}
+          <ul className="flex flex-col divide-y lg:hidden">
             {view.participants.map((p) => (
               <li key={p.id} className="py-3">
                 {editing === p.id ? (

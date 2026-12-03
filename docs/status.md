@@ -12,7 +12,7 @@ Legend: ⬜ not started · 🟨 in progress · ✅ done · ✂️ cut
 | `apps/api/src` layout, Hono app, Zod env | ✅ | `createApp()`, `parseEnv()`, `GET /health` |
 | Drizzle schema + migrations, `bun:sqlite` client with `foreign_keys = ON` | ✅ | All 13 tables in `0000_init`; `0001`–`0002` apply decisions [0011](decisions/0011-no-event-links.md)–[0013](decisions/0013-participant-language.md) (hand-edited, see [data-model.md](implementation/data-model.md)); constraints tested |
 | Test utils: in-memory DB with migrations, integration fakes | ✅ | `createTestDb()`, `createFakeIntegrations()` |
-| `apps/admin` scaffold (web dashboard for all roles) | ✅ | Vite + React, typed `hc` client ([0008](decisions/0008-vite-react-admin.md)) |
+| `apps/admin` scaffold (web dashboard for all roles) | ✅ | Vite + React, typed `hc` client ([0008](decisions/0008-vite-react-admin.md)); styled with shadcn/ui on Tailwind v4 ([0029](decisions/0029-shadcn-tailwind-dashboard.md), `apps/admin/DESIGN.md`) |
 | Integration interfaces: Twilio, ElevenLabs, LLM (OpenAI) | ✅ | [integrations.md](implementation/integrations.md); `createApp({ db, integrations })` |
 | Sim mode: one real phone plus fake participants, played from a terminal UI (`bun run sim`) | ✅ | [sim.md](implementation/sim.md), [0025](decisions/0025-sim-mode.md); not tried with real keys yet |
 

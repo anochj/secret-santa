@@ -9,6 +9,16 @@
 - **First sign-in**: create the superadmin with `add-superadmin` ([auth.md](auth.md)), then sign in with an SMS code.
 - Pages use hash routes (`#/`, `#/events/3`, `#/me`), so the server only ever serves `index.html`. Participants who don't organize only ever see `#/me`; organizers who also take part get a link to it.
 
+## Look
+
+Restyled on 2026-12-03 with shadcn/ui on Tailwind v4 ([decision 0029](../decisions/0029-shadcn-tailwind-dashboard.md)). The visual rules live in `apps/admin/DESIGN.md`, the audience and constraints in `apps/admin/PRODUCT.md`.
+
+- **Tokens** are in `src/index.css`: shadcn's variables mapped to the DESIGN.md palette, plus `--info`, `--warning`, `--brand`, `--cover` and friends. Dark mode follows the system (`prefers-color-scheme`), so `dark:` utilities do too.
+- **Components** from shadcn are in `src/components/ui/`, already tuned to DESIGN.md sizes (38px buttons, 40px fields, 15px text, a `destructive` outline and `text` / `text-destructive` button variants). Add more with `bunx --bun shadcn@latest add <name>` from `apps/admin`, then check them against DESIGN.md.
+- **Shared pieces** are in `src/components/`: `layout.tsx` (Page, Section, Cover, Fields, Inset, List), `status.tsx` (`StatusBadge`, and `notify` for toasts) and `confirm-button.tsx` (the in-page dialog that replaced `window.confirm`).
+- **The pine cover band** on the event and participant pages is the only decoration. Keep everything else plain.
+- Below 1024px the participants table becomes one stacked block per person; editing someone opens a form in place of their row.
+
 ## API (`/api`, all behind `requireSession`)
 
 | Route | Who |
@@ -21,7 +31,7 @@
 | `POST /events/:id/exclusions`, `DELETE …/exclusions/:xid` | Superadmin or organizer |
 | `POST /events/:id/pair`, `/start`, `/archive` | Superadmin or organizer |
 
-An event the viewer doesn't manage is a 404, so organizers can't tell other events exist. Mutations answer `{ ok: true }` or `{ ok: false, message }`, and the page shows the message as is. Dates come in as Toronto `YYYY-MM-DD` and are stored as noon (event date) or 23:59 (gift deadline) Toronto time; the budget comes in as whole dollars.
+An event the viewer doesn't manage is a 404, so organizers can't tell other events exist. Mutations answer `{ ok: true }` or `{ ok: false, message }`, and the page shows the result as a toast, the server's message as is. Dates come in as Toronto `YYYY-MM-DD` and are stored as noon (event date) or 23:59 (gift deadline) Toronto time; the budget comes in as whole dollars.
 
 ## What each role sees
 
@@ -55,4 +65,5 @@ The participant comes only from the session (`roles.participantId`); no route ta
 - **Cap hits** aren't recorded anywhere yet, so the superadmin can't see them. When a cap blocks contacts, the topic is just postponed.
 - **Replaying failed webhooks** is P1; the dashboard only counts them.
 - **Changed event details after Start** don't tell anyone yet (P1 reminders).
+- **The restyle was checked in a browser against a mock API only** (sign-in, events, an event in each status, the Start dialog, the participant page, phone width). It hasn't been clicked through against the real API yet.
 - **Start was clicked through only in tests.** A local browser run covered login, details, exclusions, the nameless-number error, pairing, and the participant page (link-only item, preferences, recipient shown, giver absent); pressing Start would have placed real calls.
