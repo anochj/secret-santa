@@ -186,7 +186,7 @@ function Wishlist({ page, run }: SectionProps) {
           ))}
         </ul>
       )}
-      <form onSubmit={add} className="grid">
+      <form onSubmit={add} className="old-grid">
         <label>
           What would you like?
           <input

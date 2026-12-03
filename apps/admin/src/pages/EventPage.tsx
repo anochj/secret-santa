@@ -296,7 +296,7 @@ function Details({
         Everything is optional and can change up to the last minute. Santa says
         "not decided yet" for blanks.
       </p>
-      <div className="grid">
+      <div className="old-grid">
         <label>
           Name
           <input value={form.name} onChange={set("name")} required />
@@ -633,7 +633,7 @@ function AddParticipant({ run, param }: Omit<SectionProps, "view">) {
         If Santa already knows the number, the name and language on file are
         kept and you can edit them after.
       </p>
-      <div className="grid">
+      <div className="old-grid">
         <label>
           Phone
           <input

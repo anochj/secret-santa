@@ -123,7 +123,7 @@
     @apply border-border outline-ring/50;
   }
   html {
-    @apply font-sans;
+    @apply bg-background font-sans;
     caret-color: var(--primary);
     scrollbar-color: var(--input) transparent;
   }
