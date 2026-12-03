@@ -1,8 +1,15 @@
+import { REGEXP_ONLY_DIGITS } from "input-otp";
 import { type FormEvent, useState } from "react";
 import { Character } from "@/components/character";
 import { Hint } from "@/components/layout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  InputOTP,
+  InputOTPGroup,
+  InputOTPSeparator,
+  InputOTPSlot,
+} from "@/components/ui/input-otp";
 import { Label } from "@/components/ui/label";
 import { api } from "../api";
 
@@ -73,18 +80,33 @@ export function LoginPage({ onSignedIn }: { onSignedIn: () => void }) {
               If {phone} is in a Secret Santa, Santa just texted it a 6-digit
               code.
             </Hint>
-            <Label>
-              Code
-              <Input
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="code">Code</Label>
+              <InputOTP
+                id="code"
+                maxLength={6}
+                pattern={REGEXP_ONLY_DIGITS}
                 inputMode="numeric"
                 autoComplete="one-time-code"
                 value={code}
-                onChange={(e) => setCode(e.target.value)}
-                maxLength={6}
+                onChange={setCode}
+                containerClassName="w-full gap-2"
+                autoFocus
                 required
-                className="h-13 text-center text-2xl tracking-[0.35em] tabular-nums"
-              />
-            </Label>
+              >
+                <InputOTPGroup>
+                  <InputOTPSlot index={0} />
+                  <InputOTPSlot index={1} />
+                  <InputOTPSlot index={2} />
+                </InputOTPGroup>
+                <InputOTPSeparator />
+                <InputOTPGroup>
+                  <InputOTPSlot index={3} />
+                  <InputOTPSlot index={4} />
+                  <InputOTPSlot index={5} />
+                </InputOTPGroup>
+              </InputOTP>
+            </div>
             {error && (
               <p
                 className="text-sm font-semibold text-destructive"
@@ -93,7 +115,7 @@ export function LoginPage({ onSignedIn }: { onSignedIn: () => void }) {
                 {error}
               </p>
             )}
-            <Button type="submit" size="lg" disabled={busy}>
+            <Button type="submit" size="lg" disabled={busy || code.length < 6}>
               Sign in
             </Button>
             <Button
