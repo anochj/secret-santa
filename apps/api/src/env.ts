@@ -7,8 +7,9 @@ const envSchema = z.object({
   // Relative paths resolve against the working directory, which is apps/api
   // when started through `bun run`.
   DATABASE_PATH: z.string().min(1),
-  // The tunnel's URL (decision 0019). Twilio signatures are checked against
-  // it, not the request's own URL. Trailing slash dropped so paths join cleanly.
+  // The public URL: the Railway domain, or the tunnel locally (decisions 0019,
+  // 0030). Twilio signatures are checked against it, not the request's own
+  // URL. Trailing slash dropped so paths join cleanly.
   PUBLIC_BASE_URL: z.url().transform((url) => url.replace(/\/+$/, "")),
 
   TWILIO_ACCOUNT_SID: z.string().startsWith("AC"),

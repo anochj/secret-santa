@@ -41,6 +41,11 @@ app.use("/*", serveStatic({ root: join(import.meta.dir, "../../admin/dist") }));
 const server = Bun.serve({ port: env.PORT, fetch: app.fetch });
 console.log(`API listening on ${server.url}`);
 
+// In the container Bun is PID 1, which has no default SIGTERM handler, so a
+// Railway redeploy would otherwise wait out its kill timeout (decision 0030).
+// SQLite and the scheduler's queue are safe to stop at any point.
+process.on("SIGTERM", () => process.exit(0));
+
 // The scheduler (decision 0006: setInterval in the API process, no library).
 // A tick that runs long is never overlapped by the next one.
 const callLimits = {

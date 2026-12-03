@@ -1,7 +1,7 @@
 # 0006. One Bun process and SQLite, configured only by env
 
 - Date: 2026-11-09
-- Status: Accepted
+- Status: Accepted; amended by [0030](0030-railway-hosting.md)
 
 ## Context
 The app is self-hosted in a homelab for one family, and should move to a VPS without code changes.
