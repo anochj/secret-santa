@@ -19,6 +19,8 @@ The "Storybook" look, chosen 2026-12-03, on shadcn/ui and Tailwind v4 ([decision
 - **Shared pieces** in `src/components/`: `layout.tsx` (Page, Hero, Section, Card, Chip, Fields, Inset, List), `status.tsx` (`StatusBadge`, `notify` for toasts) and `confirm-button.tsx` (the in-page dialog that replaced `window.confirm`).
 - **Copy**: section titles use the clichés ("The Nice List", "Naughty pairs", "Head elves", "Letters from Santa", "My stocking"); hints and dialogs say plainly what things do.
 - `sleepsUntil` (in `src/format.ts`) counts Toronto calendar days to the event date for the countdown.
+- **Sign-in code** uses shadcn's `InputOTP`: six boxes, digits only, `one-time-code` autofill; Sign in stays disabled until all six are in.
+- **New workshop** (superadmin) is a dashed card at the end of the workshop grid that opens into a name field; Escape or Cancel closes it.
 
 ## API (`/api`, all behind `requireSession`)
 

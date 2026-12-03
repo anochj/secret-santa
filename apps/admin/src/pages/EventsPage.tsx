@@ -6,13 +6,13 @@ import { Hint, Page } from "@/components/layout";
 import { StatusBadge } from "@/components/status";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { api, type EventList, type Me, send } from "../api";
 import { characterFor } from "../characters";
 import { formatPhone } from "../format";
 
 export function EventsPage({ me }: { me: Me }) {
   const [list, setList] = useState<EventList | null>(null);
-  const [name, setName] = useState("");
 
   const load = useCallback(async () => {
     const res = await api.events.$get();
@@ -21,15 +21,6 @@ export function EventsPage({ me }: { me: Me }) {
   useEffect(() => {
     void load();
   }, [load]);
-
-  const create = async (e: FormEvent) => {
-    e.preventDefault();
-    const outcome = await send(api.events.$post({ json: { name } }));
-    if (!outcome.ok) return toast.error(outcome.message);
-    toast.success(`Created ${name}.`);
-    setName("");
-    await load();
-  };
 
   if (!list)
     return (
@@ -61,6 +52,11 @@ export function EventsPage({ me }: { me: Me }) {
           </div>
           <p className="text-base font-semibold">No workshops yet.</p>
           <Hint>Santa's waiting by the phone.</Hint>
+          {me.superadmin && (
+            <div className="mt-2 w-full max-w-md text-left">
+              <NewWorkshop onCreated={load} />
+            </div>
+          )}
         </div>
       ) : (
         <ul className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
@@ -95,28 +91,75 @@ export function EventsPage({ me }: { me: Me }) {
               </a>
             </li>
           ))}
+          {me.superadmin && (
+            <li>
+              <NewWorkshop onCreated={load} />
+            </li>
+          )}
         </ul>
       )}
-
-      {me.superadmin && (
-        <form
-          onSubmit={create}
-          className="flex flex-wrap items-center gap-2.5 rounded-2xl bg-muted p-[18px]"
-        >
-          <Input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="New workshop, e.g. Family Christmas 2026"
-            aria-label="New workshop name"
-            required
-            className="min-w-0 flex-1 basis-60 bg-background"
-          />
-          <Button type="submit">
-            <Plus />
-            Create workshop
-          </Button>
-        </form>
-      )}
     </Page>
+  );
+}
+
+/**
+ * A dashed "New workshop" card that opens into a name field, so creating
+ * a workshop stays out of the way until someone wants to.
+ */
+function NewWorkshop({ onCreated }: { onCreated: () => Promise<void> }) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const create = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    const outcome = await send(api.events.$post({ json: { name } }));
+    setBusy(false);
+    if (!outcome.ok) return toast.error(outcome.message);
+    toast.success(`Created ${name}.`);
+    setName("");
+    setOpen(false);
+    await onCreated();
+  };
+
+  if (!open)
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="flex h-full min-h-32 w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-[1.5px] border-dashed border-input p-[18px] font-semibold text-muted-foreground transition-colors hover:border-foreground hover:text-foreground"
+      >
+        <Plus className="size-5" />
+        New workshop
+      </button>
+    );
+  return (
+    <form
+      onSubmit={create}
+      className="flex h-full flex-col gap-3 rounded-2xl border-[1.5px] border-foreground p-[18px]"
+    >
+      <Label>
+        Workshop name
+        <Input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="Family Christmas 2026"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setOpen(false);
+          }}
+          autoFocus
+          required
+        />
+      </Label>
+      <div className="mt-auto flex gap-2">
+        <Button type="submit" disabled={busy || !name.trim()}>
+          Create
+        </Button>
+        <Button type="button" variant="text" onClick={() => setOpen(false)}>
+          Cancel
+        </Button>
+      </div>
+    </form>
   );
 }
