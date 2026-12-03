@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import type { BackgroundJobs } from "./background-jobs";
 import type { Db } from "./db/client";
 import type { LoginLimits } from "./features/auth/auth.service";
 import type { SmsLimits } from "./features/sms/sms.service";
@@ -15,6 +16,8 @@ export type AppDeps = {
   db: Db;
   integrations: Integrations;
   limits: { sms: SmsLimits; login: LoginLimits };
+  /** Webhook work that runs after the reply, so shutdown can wait for it. */
+  background: BackgroundJobs;
 };
 
 export function createApp(deps: AppDeps) {

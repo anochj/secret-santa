@@ -6,7 +6,12 @@ import { createSmsReceiver } from "../features/sms/sms.service";
 const EMPTY_TWIML =
   "<?xml version='1.0' encoding='UTF-8'?><Response></Response>";
 
-export function twilioRoutes({ db, integrations, limits }: AppDeps) {
+export function twilioRoutes({
+  db,
+  integrations,
+  limits,
+  background,
+}: AppDeps) {
   const receiveSms = createSmsReceiver(db, {
     sms: integrations.sms,
     llm: integrations.llm,
@@ -28,9 +33,7 @@ export function twilioRoutes({ db, integrations, limits }: AppDeps) {
     if (!valid) return c.text("unauthorized", 401);
 
     // Answer within Twilio's timeout; the agent replies by SMS when it's done.
-    receiveSms(params, new Date()).catch((error) =>
-      console.error("inbound SMS failed", error),
-    );
+    background.run(receiveSms(params, new Date()), "inbound SMS failed");
     return c.body(EMPTY_TWIML, 200, { "Content-Type": "text/xml" });
   });
 }
