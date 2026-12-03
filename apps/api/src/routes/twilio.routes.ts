@@ -28,7 +28,9 @@ export function twilioRoutes({ db, integrations, limits }: AppDeps) {
     if (!valid) return c.text("unauthorized", 401);
 
     // Answer within Twilio's timeout; the agent replies by SMS when it's done.
-    receiveSms(params, new Date()).catch((error) => console.error("inbound SMS failed", error));
+    receiveSms(params, new Date()).catch((error) =>
+      console.error("inbound SMS failed", error),
+    );
     return c.body(EMPTY_TWIML, 200, { "Content-Type": "text/xml" });
   });
 }
