@@ -3,6 +3,7 @@ import type { Db, Queryable } from "../../db/client";
 import { type RelayLine, relayLines } from "../../db/schema";
 import type { Sms } from "../../integrations";
 import { findParticipantProfile } from "../participants/participants.queries";
+import { routeChannel } from "../scheduler/channel";
 import { isQuiet, nextAllowed } from "../scheduler/quiet-hours";
 import {
   claimTopic,
@@ -103,9 +104,14 @@ export async function sendRelay(
       payload: { relayId, channel: "sms", line } satisfies RelayPayload,
       now,
     });
+    // The router decides, like every topic (decision 0026). The scheduler
+    // asks it again when the call comes due, in case their preference changed.
     const wantsCall =
-      receiver.contactPreference === "call" ||
-      (receiver.contactPreference === "important_only" && urgency === "high");
+      routeChannel({
+        preference: receiver.contactPreference,
+        priority: urgency,
+        textsOnly: false,
+      }) === "call";
     if (wantsCall) {
       insertTopic(tx, {
         participantId: receiverId,

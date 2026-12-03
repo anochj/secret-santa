@@ -297,6 +297,58 @@ describe("relay calls", () => {
     expect(calls[0]?.urgency).toBe("high");
   });
 
+  test("the channel router decides: no call for low urgency, calls for anyone who hasn't said", async () => {
+    const send = (from: number, urgency: "low" | "medium") =>
+      sendRelay(
+        db,
+        fakes.sms,
+        { from, to: "my_giftee", body: "Any allergies?", urgency },
+        afternoon,
+      );
+    const { bala, chitra } = loop("active", "call");
+    await send(bala.id, "low");
+    expect(
+      topicsOf(chitra.id).filter((t) => t.dedupeKey.endsWith(":call")),
+    ).toHaveLength(0);
+
+    // Not set: calls for medium and high, like every other topic.
+    const other = loop("active", null);
+    await send(other.bala.id, "medium");
+    expect(
+      topicsOf(other.chitra.id).filter((t) => t.dedupeKey.endsWith(":call")),
+    ).toHaveLength(1);
+  });
+
+  test("a relay call is dropped if they switch to texts before it's due", async () => {
+    const { bala, chitra } = loop("active", "call");
+    welcomed(chitra.id);
+    await sendRelay(
+      db,
+      fakes.sms,
+      { from: bala.id, to: "my_giftee", body: "Shoe size?", urgency: "medium" },
+      afternoon,
+    );
+    db.update(participants)
+      .set({ contactPreference: "sms" })
+      .where(eq(participants.id, chitra.id))
+      .run();
+
+    await runSchedulerTick(
+      db,
+      {
+        voice: fakes.voice,
+        sms: fakes.sms,
+        limits: { perPersonPerDay: 5, perDay: 300 },
+      },
+      new Date(afternoon.getTime() + 5 * 3_600_000),
+    );
+    expect(fakes.voice.calls).toHaveLength(0);
+    const call = topicsOf(chitra.id).find((t) => t.dedupeKey.endsWith(":call"));
+    expect(call?.status).toBe("canceled");
+    // The text went out when it was sent.
+    expect(fakes.sms.sent.filter((m) => m.to === chitra.phone)).toHaveLength(1);
+  });
+
   test("an urgent relay calls right away and the call covers it", async () => {
     const { bala, chitra } = loop("active", "call");
     welcomed(chitra.id);
@@ -454,7 +506,7 @@ describe("relay calls", () => {
       sendRelay(
         db,
         fakes.sms,
-        { from: bala.id, to: "my_giftee", body, urgency: "low" },
+        { from: bala.id, to: "my_giftee", body, urgency: "medium" },
         at,
       );
 

@@ -1,7 +1,7 @@
 # 0021. Relays are part of the MVP
 
 - Date: 2026-11-10
-- Status: Accepted. Amends [0001](0001-secrecy-by-architecture.md).
+- Status: Accepted. Amends [0001](0001-secrecy-by-architecture.md). Which relays also get a call is now the channel router's choice ([0026](0026-proactive-topics-and-contact-rules.md)): no call for low urgency, and calls for medium and high when no contact method is set.
 
 ## Context
 Givers and receivers need to ask each other questions ("what's your shirt size?") without learning who's on the other end. The PRD had relays in P1. [Decision 0010](0010-relay-messages-reference-pairing.md) already ties each relay message to a pairing.

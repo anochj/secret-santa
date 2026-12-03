@@ -169,6 +169,18 @@ async function contactParticipant(
     if (heard || stale) {
       updateTopic(db, t.id, { status: heard ? "done" : "canceled" });
     }
+    // A relay call is routed again (decision 0026): if they've switched to
+    // texts since it was queued, the text they already got is enough.
+    if (
+      relayChannel(t) === "call" &&
+      routeChannel({
+        preference: target.contactPreference,
+        priority: t.urgency,
+        textsOnly: false,
+      }) === "sms"
+    ) {
+      updateTopic(db, t.id, { status: "canceled" });
+    }
   }
   topics = listPendingTopics(db, participantId);
   const due = topics.filter((t) => t.dueAt <= now.toISOString());
