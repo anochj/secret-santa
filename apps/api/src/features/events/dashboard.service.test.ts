@@ -8,6 +8,7 @@ import {
   pairings,
   participants,
   people,
+  scheduledContacts,
 } from "../../db/schema";
 import {
   createFakeIntegrations,
@@ -216,5 +217,42 @@ describe("organizer progress (decision 0001)", () => {
     expect(after?.filter((p) => p.id !== bala)).toEqual(
       before?.filter((p) => p.id !== bala),
     );
+  });
+});
+
+describe("welcome chip (decision 0034)", () => {
+  test("shows who was welcomed by Santa's text rather than a call", async () => {
+    const { eventId, asha, bala, chitra } = loop();
+    db.update(participants)
+      .set({ onboardedAt: null })
+      .where(eq(participants.id, bala))
+      .run();
+    // Bala missed both calls, so the welcome text is due. Chitra was
+    // welcomed on her first call.
+    for (const [id, attempts] of [
+      [bala, 3],
+      [chitra, 1],
+    ] as const) {
+      insertTopic(db, {
+        participantId: id,
+        kind: "welcome",
+        dedupeKey: `welcome:participant:${id}`,
+        dueAt: afternoon,
+      });
+      db.update(scheduledContacts)
+        .set({ attempts, ...(id === chitra && { status: "done" as const }) })
+        .where(eq(scheduledContacts.participantId, id))
+        .run();
+    }
+    expect(
+      rows(eventId, viewAt)?.find((p) => p.id === bala)?.welcomedByText,
+    ).toBe(false);
+
+    await tick(afternoon);
+
+    const byText = Object.fromEntries(
+      (rows(eventId, viewAt) ?? []).map((p) => [p.id, p.welcomedByText]),
+    );
+    expect(byText).toEqual({ [asha]: false, [bala]: true, [chitra]: false });
   });
 });

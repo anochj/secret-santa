@@ -417,6 +417,8 @@ const contactLabels = {
 
 /** Whether Santa's welcome call got through, once the event has started. */
 function WelcomeChip({ p, started }: { p: Participant; started: boolean }) {
+  if (p.onboarded && p.welcomedByText)
+    return <Chip tone="warn">Welcomed by text</Chip>;
   if (p.onboarded) return <Chip tone="done">Knows their person</Chip>;
   if (p.welcomeStatus === "exhausted")
     return <Chip tone="bad">Couldn't reach them</Chip>;

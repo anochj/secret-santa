@@ -28,6 +28,15 @@ export const CALL_SLOTS = [11 * 60, 15 * 60, 18 * 60 + 30];
 /** A retry slot must be at least this much later in the day than the last try. */
 const SLOT_SHIFT_MINUTES = 120;
 
+/**
+ * Pure: whether Santa's welcome text did the welcome (decision 0034).
+ * `attempts` reaches the plan's length only once that text has gone out; a
+ * welcome done on a call or by the SMS agent stops short of it.
+ */
+export function welcomedByText(attempts: number): boolean {
+  return attempts >= WELCOME_PLAN.length;
+}
+
 export function welcomeStep(index: number): WelcomeAction | undefined {
   const step = WELCOME_PLAN[index];
   if (!step) return undefined;
