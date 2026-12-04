@@ -62,13 +62,14 @@ function welcomedAsha(pref: "call" | "sms" | "important_only" = "call") {
     .get().id;
   return { id, eventId, phone: person.phone };
 }
-function tick(now: Date) {
+function tick(now: Date, goodbye = true) {
   return runSchedulerTick(
     db,
     {
       voice: fakes.voice,
       sms: fakes.sms,
       limits: { perPersonPerDay: 5, perDay: 300, live: 8 },
+      goodbye,
     },
     now,
   );
@@ -289,5 +290,35 @@ describe("goodbye", () => {
     await tick(fromToronto(2026, 12, 24, 9 * 60));
     expect(topics("goodbye")).toHaveLength(0);
     expect(fakes.voice.calls).toHaveLength(0);
+  });
+
+  test("turned off: none queued, a pending one canceled, nothing sent", async () => {
+    welcomedAsha();
+    await tick(fromToronto(2026, 12, 1, 12 * 60));
+    expect(topics("goodbye").map((t) => t.status)).toEqual(["pending"]);
+
+    await tick(fromToronto(2026, 12, 1, 13 * 60), false);
+    expect(topics("goodbye").map((t) => t.status)).toEqual(["canceled"]);
+    await tick(goodbyeAt, false);
+    await tick(goodbyeMissedAt, false);
+    expect(fakes.voice.calls).toHaveLength(0);
+    expect(fakes.sms.sent.map((m) => m.body)).not.toContain(
+      goodbyeSms("Family Christmas", "Nana's"),
+    );
+  });
+
+  test("turned off, a deadline near the event still gets its heads-up", async () => {
+    const asha = welcomedAsha("sms");
+    // The deadline two days before the event would be covered by the goodbye.
+    db.update(events)
+      .set({
+        giftDeadline: fromToronto(2026, 12, 22, 23 * 60 + 59).toISOString(),
+      })
+      .where(eq(events.id, asha.eventId))
+      .run();
+    await tick(fromToronto(2026, 12, 13, 12 * 60));
+    expect(topics("deadline_headsup")).toHaveLength(0);
+    await tick(fromToronto(2026, 12, 13, 12 * 60), false);
+    expect(topics("deadline_headsup")).toHaveLength(1);
   });
 });

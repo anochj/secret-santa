@@ -92,7 +92,7 @@ P0 is the usable MVP, P1 completes the proactive Santa, and P2 is stretch. Build
 | Calls | Confirmation SMS after extraction, listing what changed | P1 |
 | Scheduler | Contact rules: 2 days between proactive calls, a channel router (preference and fixed topic priority decide call or SMS), texts only after an exhausted welcome, the welcome plan stops at the gift deadline, a text from the participant covers waiting information topics ([decision 0026](decisions/0026-proactive-topics-and-contact-rules.md)) | P1 |
 | Onboarding | Welcome by SMS when the participant texts first; it counts as onboarded | P1 |
-| Reminders | Topics: wishlist nudges sized to the time left, new items from your recipient, one deadline heads-up, a goodbye call the day before the event. No gift-buying reminders | P1 |
+| Reminders | Topics: wishlist nudges sized to the time left, new items from your recipient, one deadline heads-up, a goodbye call the day before the event, off by default ([decision 0032](decisions/0032-goodbye-off-by-default.md)). No gift-buying reminders | P1 |
 | Announcements | Organizer sends a verbatim, one-way text to everyone or one person; editing details after Start offers one | P1 |
 | Dashboard | Organizer: a "Needs attention" label per participant (couldn't reach, wishlist empty, not answering) | P1 |
 | Voice | Per-person pronunciation alias applied to Santa's voice, through one ElevenLabs pronunciation dictionary the API keeps in sync ([decision 0027](decisions/0027-pronunciation-dictionary-and-keywords.md)) | P1 |

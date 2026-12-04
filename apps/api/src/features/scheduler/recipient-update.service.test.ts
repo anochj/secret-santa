@@ -1,0 +1,41 @@
+import { describe, expect, test } from "bun:test";
+import { recipientUpdateSms, SMS_MAX_CHARS } from "./recipient-update.service";
+
+const item = (id: number, description: string) => ({
+  id,
+  description,
+  url: null,
+});
+
+describe("recipientUpdateSms", () => {
+  test("names every item that fits", () => {
+    const items = [item(1, "Socks"), item(2, "Scarf")];
+    expect(recipientUpdateSms(items)).toEqual({
+      body: "Santa here! Your giftee added to their wishlist: Socks; Scarf. Text me if you'd like to ask them anything.",
+      named: items,
+    });
+  });
+
+  test("past Twilio's limit, names what fits and counts the rest", () => {
+    const items = Array.from({ length: 40 }, (_, i) =>
+      item(i + 1, `Item ${i + 1} ${"x".repeat(60)}`),
+    );
+    const { body, named } = recipientUpdateSms(items);
+    expect(body.length).toBeLessThanOrEqual(SMS_MAX_CHARS);
+    expect(named.length).toBeGreaterThan(1);
+    expect(named).toEqual(items.slice(0, named.length));
+    expect(body).toContain(
+      `, and ${items.length - named.length} more (ask me about them).`,
+    );
+  });
+
+  test("one item too long on its own is cut short", () => {
+    const { body, named } = recipientUpdateSms([
+      item(1, "y".repeat(2000)),
+      item(2, "Socks"),
+    ]);
+    expect(body.length).toBe(SMS_MAX_CHARS);
+    expect(body).toContain("y…, and 1 more (ask me about them).");
+    expect(named.map((i) => i.id)).toEqual([1]);
+  });
+});

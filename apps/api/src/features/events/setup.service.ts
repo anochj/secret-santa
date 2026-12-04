@@ -171,7 +171,7 @@ function insertOne(
  * after Start too: pairings point at the participant, not the number, so they
  * and the history stay with the person. Only the superadmin can change the
  * number of someone who is superadmin or organizes an event, since the
- * number is their login for every role (decision 0032).
+ * number is their login for every role (decision 0033).
  */
 export function editParticipant(
   db: Db,

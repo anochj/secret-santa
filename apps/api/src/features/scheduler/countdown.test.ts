@@ -27,7 +27,11 @@ describe("goodbyeTimes", () => {
 describe("headsUpPlan", () => {
   test("queued 10 days before, due at 15:00 a week before", () => {
     expect(
-      headsUpPlan({ giftDeadline: deadline, eventDate, onboardedAt: welcomed }),
+      headsUpPlan({
+        giftDeadline: deadline,
+        goodbyeAt: goodbyeTimes(eventDate).at,
+        onboardedAt: welcomed,
+      }),
     ).toEqual({
       queueAt: new Date(deadline.getTime() - 10 * DAY),
       dueAt: fromToronto(2026, 12, 8, 15 * 60),
@@ -37,17 +41,21 @@ describe("headsUpPlan", () => {
 
   test("none without a deadline, near the goodbye, or soon after the welcome", () => {
     const plan = (giftDeadline: Date | null, onboardedAt = welcomed) =>
-      headsUpPlan({ giftDeadline, eventDate, onboardedAt });
+      headsUpPlan({
+        giftDeadline,
+        goodbyeAt: goodbyeTimes(eventDate).at,
+        onboardedAt,
+      });
     expect(plan(null)).toBeNull();
     // The goodbye is 23 December at 15:00.
     expect(plan(fromToronto(2026, 12, 21, 23 * 60 + 59))).toBeNull();
     expect(plan(fromToronto(2026, 12, 19, 23 * 60 + 59))).not.toBeNull();
     expect(plan(deadline, fromToronto(2026, 12, 10, 12 * 60))).toBeNull();
-    // With no event date, only the deadline matters.
+    // With no goodbye, only the deadline matters.
     expect(
       headsUpPlan({
-        giftDeadline: deadline,
-        eventDate: null,
+        giftDeadline: fromToronto(2026, 12, 21, 23 * 60 + 59),
+        goodbyeAt: null,
         onboardedAt: welcomed,
       }),
     ).not.toBeNull();

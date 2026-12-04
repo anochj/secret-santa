@@ -1,7 +1,7 @@
 # 0026. Proactive topics and contact rules
 
 - Date: 2026-11-11
-- Status: Accepted. Amends [0014](0014-smart-scheduler-in-p0.md) and [0020](0020-welcome-and-contact-rules.md).
+- Status: Accepted. Amends [0014](0014-smart-scheduler-in-p0.md) and [0020](0020-welcome-and-contact-rules.md). Amended by [0032](0032-goodbye-off-by-default.md): the goodbye is off unless `GOODBYE_ENABLED` is set.
 
 ## Context
 P1 adds topics beyond the welcome, callbacks and relays. Anoch's priority is that Santa is never annoying: nobody should wish they'd never signed up. Santa should feel like a helpful organizer, account for people's work and sleep, and never call every day until the event. How long an event runs from Start to the gift deadline isn't known in advance, so no timing can be a fixed number of days.
