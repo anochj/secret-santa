@@ -582,7 +582,8 @@ function EditForm({
   done: () => void;
 }) {
   const [name, setName] = useState(participant.name);
-  const [phone, setPhone] = useState(formatPhone(participant.phone));
+  const shownPhone = formatPhone(participant.phone);
+  const [phone, setPhone] = useState(shownPhone);
   const [pronunciation, setPronunciation] = useState(
     participant.pronunciation ?? "",
   );
@@ -598,7 +599,8 @@ function EditForm({
         param: { ...param, participantId: String(participant.id) },
         json: {
           name,
-          phone,
+          // Only when edited, so a stale page can't put back an old number.
+          ...(phone !== shownPhone ? { phone } : {}),
           pronunciation: pronunciation.trim() || null,
           language,
           contactPreference: contact === "" ? null : contact,
