@@ -99,11 +99,17 @@ export const FINAL_WELCOME_SMS =
  */
 export async function runSchedulerTick(
   db: Db,
-  deps: { voice: Voice; sms: Sms; limits: CallLimits },
+  deps: {
+    voice: Voice;
+    sms: Sms;
+    limits: CallLimits;
+    /** The goodbye the day before the event; off unless set (GOODBYE_ENABLED). */
+    goodbye?: boolean;
+  },
   now: Date,
 ): Promise<void> {
   queueRecipientUpdates(db, now);
-  queueCountdown(db, now);
+  queueCountdown(db, now, deps.goodbye ?? false);
   // Everyone is looked at, even past the instance call cap: their calls wait,
   // but texts (relays, the missed-welcome SMS) still go out.
   for (const participantId of listDueParticipantIds(db, now)) {

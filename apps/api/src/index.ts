@@ -70,7 +70,12 @@ async function tick() {
   try {
     await runSchedulerTick(
       db,
-      { voice: integrations.voice, sms: integrations.sms, limits: callLimits },
+      {
+        voice: integrations.voice,
+        sms: integrations.sms,
+        limits: callLimits,
+        goodbye: env.GOODBYE_ENABLED,
+      },
       new Date(),
     );
   } catch (error) {
