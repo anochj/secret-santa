@@ -314,6 +314,26 @@ describe("runSchedulerTick", () => {
     expect(topic(bala.id)?.status).toBe("done");
   });
 
+  test("a welcome left at an old six-call step gets the welcome text", async () => {
+    const { asha } = pairedEvent("active");
+    insertTopic(db, {
+      participantId: asha.id,
+      kind: "welcome",
+      dedupeKey: "welcome:a",
+      dueAt: afternoon,
+    });
+    // Step 5 of the old plan: a fourth call, past this plan's end.
+    db.update(scheduledContacts).set({ attempts: 5 }).run();
+    await tick(afternoon);
+
+    expect(fakes.voice.calls).toHaveLength(0);
+    expect(fakes.sms.sent.map((s) => s.body)).toEqual([
+      expect.stringContaining("you're buying for Bala!"),
+    ]);
+    expect(topic(asha.id)?.status).toBe("done");
+    expect(topic(asha.id)?.payload).toEqual({ byText: true });
+  });
+
   test("a welcome call held past the gift deadline becomes the welcome text", async () => {
     const { asha } = pairedEvent("active");
     db.update(events)

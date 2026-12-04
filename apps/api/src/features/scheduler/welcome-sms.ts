@@ -2,6 +2,11 @@ import type { CallVariables } from "../calls/call-context";
 
 /** How many of their recipient's wishlist items the welcome text names. */
 const WISHLIST_ITEMS = 2;
+/**
+ * Items have no length limit, so each is cut here. With names and the event
+ * name capped at 100, the text stays far under Twilio's 1,600 characters.
+ */
+const ITEM_MAX_CHARS = 100;
 
 /**
  * After the first missed welcome call (decision 0034). Never includes the
@@ -25,7 +30,7 @@ export function welcomeSms(vars: CallVariables): string {
     : vars.recipient_wishlist
         .split("\n")
         .slice(0, WISHLIST_ITEMS)
-        .map((line) => line.replace(/^\d+\. /, ""));
+        .map((line) => clip(line.replace(/^\d+\. /, "")));
   const wishlist =
     items.length > 0
       ? ` A couple of ideas from their list: ${items.join("; ")}.`
@@ -35,4 +40,10 @@ export function welcomeSms(vars: CallVariables): string {
     `Date: ${vars.event_date}. Budget: ${vars.budget}. Gifts due: ${vars.gift_deadline}.`,
     `How should I reach you: calls, texts, or texts with a call only for important things? I stay quiet from ${vars.quiet_hours}; tell me if that doesn't suit you. You can call me any time too!`,
   ].join("\n\n");
+}
+
+function clip(text: string): string {
+  return text.length > ITEM_MAX_CHARS
+    ? `${text.slice(0, ITEM_MAX_CHARS - 1)}…`
+    : text;
 }

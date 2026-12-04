@@ -228,10 +228,11 @@ describe("welcome chip (decision 0034)", () => {
       .where(eq(participants.id, bala))
       .run();
     // Bala missed both calls, so the welcome text is due. Chitra was
-    // welcomed on her first call.
+    // welcomed on her fifth call under the older six-call plan, a step count
+    // past this plan's end.
     for (const [id, attempts] of [
       [bala, 3],
-      [chitra, 1],
+      [chitra, 5],
     ] as const) {
       insertTopic(db, {
         participantId: id,

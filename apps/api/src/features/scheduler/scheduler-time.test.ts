@@ -216,6 +216,13 @@ describe("welcome plan", () => {
     expect(welcomeStepNow(final, after, cutoff)).toBe(final);
   });
 
+  test("a step saved under the older six-call plan becomes the welcome text", () => {
+    const final = WELCOME_PLAN.length - 1;
+    for (const index of [4, 5, 6, 7]) {
+      expect(welcomeStepNow(index, new Date(), null)).toBe(final);
+    }
+  });
+
   test("without a cutoff the plan runs in full", () => {
     let at = new Date();
     const steps = [0];

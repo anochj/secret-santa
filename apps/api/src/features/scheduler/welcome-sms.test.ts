@@ -48,6 +48,22 @@ describe("welcome texts", () => {
     expect(body).not.toContain("Tea");
   });
 
+  test("long items are cut, so the longest text still fits in one Twilio message", () => {
+    const long = "x".repeat(2000);
+    const body = welcomeSms(
+      vars({
+        event_name: "E".repeat(100),
+        recipient_name: "R".repeat(100),
+        event_date: "Wednesday, September 30, 2026",
+        gift_deadline: "Wednesday, September 30, 2026",
+        budget: "$100000",
+        recipient_wishlist: `1. ${long}\n2. ${long}`,
+      }),
+    );
+    expect(body).toContain(`${"x".repeat(99)}…; ${"x".repeat(99)}….`);
+    expect(body.length).toBeLessThanOrEqual(1600);
+  });
+
   test("a recipient who'd rather be surprised gets no list line", () => {
     const body = welcomeSms(
       vars({ recipient_wishlist: "empty: they'd rather be surprised" }),

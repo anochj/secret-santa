@@ -29,12 +29,20 @@ export const CALL_SLOTS = [11 * 60, 15 * 60, 18 * 60 + 30];
 const SLOT_SHIFT_MINUTES = 120;
 
 /**
- * Pure: whether Santa's welcome text did the welcome (decision 0034).
- * `attempts` reaches the plan's length only once that text has gone out; a
- * welcome done on a call or by the SMS agent stops short of it.
+ * Stored on the welcome topic once Santa's welcome text has gone out, so the
+ * dashboard can tell (decision 0034). Step counts can't: a welcome from an
+ * older, longer plan could pass this plan's length on a call.
  */
-export function welcomedByText(attempts: number): boolean {
-  return attempts >= WELCOME_PLAN.length;
+export const WELCOMED_BY_TEXT = { byText: true } as const;
+
+/** Pure: whether a welcome topic's payload says Santa's text did it. */
+export function welcomedByText(payload: unknown): boolean {
+  return (
+    typeof payload === "object" &&
+    payload !== null &&
+    "byText" in payload &&
+    payload.byText === true
+  );
 }
 
 export function welcomeStep(index: number): WelcomeAction | undefined {
@@ -48,7 +56,9 @@ export function welcomeStep(index: number): WelcomeAction | undefined {
 /**
  * Pure: the step to take now for a welcome at step `index`. A retry held
  * past `cutoff` by quiet hours, caps or failed starts becomes the welcome
- * text (decision 0026). The first call, at Start, always goes ahead.
+ * text (decision 0026). The first call, at Start, always goes ahead. A step
+ * past the end, saved under the older six-call plan, is the welcome text too,
+ * so it isn't stuck (decision 0034).
  */
 export function welcomeStepNow(
   index: number,
@@ -56,6 +66,7 @@ export function welcomeStepNow(
   cutoff: Date | null,
 ): number {
   const final = WELCOME_PLAN.length - 1;
+  if (index > final) return final;
   return index > 0 && index < final && cutoff && now > cutoff ? final : index;
 }
 

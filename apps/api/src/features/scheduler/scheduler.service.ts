@@ -37,7 +37,12 @@ import {
   type Topic,
   updateTopic,
 } from "./scheduler.queries";
-import { nextWelcomeStep, welcomeStep, welcomeStepNow } from "./welcome-plan";
+import {
+  nextWelcomeStep,
+  WELCOMED_BY_TEXT,
+  welcomeStep,
+  welcomeStepNow,
+} from "./welcome-plan";
 import { missedWelcomeSms, welcomeSms } from "./welcome-sms";
 import {
   type ContactTarget,
@@ -538,6 +543,7 @@ async function textWelcomeStep(
   const body = welcomeSms(buildCallContext(db, participantId));
   await sendText(sms, db, participantId, target.phone, body, now);
   recordSmsWelcome(db, participantId, now);
+  updateTopic(db, welcome.id, { payload: WELCOMED_BY_TEXT });
   if (seen !== undefined) markRecipientSeen(db, participantId, seen);
 }
 

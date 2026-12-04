@@ -260,6 +260,7 @@ export function listParticipantProgress(
         .select({
           attempts: scheduledContacts.attempts,
           status: scheduledContacts.status,
+          payload: scheduledContacts.payload,
         })
         .from(scheduledContacts)
         .where(
@@ -341,7 +342,7 @@ export function listParticipantProgress(
       welcomeStatus: welcome?.status ?? null,
       // So the organizer can tell they may never have talked with Santa.
       welcomedByText:
-        row.onboardedAt !== null && welcomedByText(welcome?.attempts ?? 0),
+        row.onboardedAt !== null && welcomedByText(welcome?.payload),
       problem: problem ?? null,
       attention: attentionReasons({
         onboarded: row.onboardedAt !== null,
