@@ -71,7 +71,7 @@ Leave the number's voice settings alone: importing it into ElevenLabs (next step
    openssl rand -hex 32
    ```
    and put it in `ELEVENLABS_CALL_START_SECRET`. In the Agents settings, set the conversation-initiation (personalization) webhook to `<PUBLIC_BASE_URL>/webhooks/elevenlabs/call-start` with a custom header `x-santa-secret` set to that same secret, and in the agent's Security tab turn on fetching initiation data for inbound Twilio calls.
-5. **Post-call webhook**: in the Agents settings, add a post-call webhook at `<PUBLIC_BASE_URL>/webhooks/elevenlabs/post-call` for transcripts. ElevenLabs shows its HMAC secret once; copy it into `ELEVENLABS_WEBHOOK_SECRET`.
+5. **Post-call webhook**: in the Agents settings, add a post-call webhook at `<PUBLIC_BASE_URL>/webhooks/elevenlabs/post-call` for transcripts and for call initiation failures, if the settings list them separately. Failures end a busy or unanswered call at once; without them it holds a live-call slot for 20 minutes ([decision 0031](decisions/0031-live-call-cap.md)). ElevenLabs shows its HMAC secret once; copy it into `ELEVENLABS_WEBHOOK_SECRET`.
 6. **Pronunciation dictionary**: create it once; the placeholder rule is replaced by the first sync.
    ```bash
    curl -s https://api.elevenlabs.io/v1/pronunciation-dictionaries/add-from-rules -H "xi-api-key: $ELEVENLABS_API_KEY" -H "Content-Type: application/json" -d '{"name":"Santa names","rules":[{"string_to_replace":"Santa","type":"alias","alias":"Santa"}]}'
