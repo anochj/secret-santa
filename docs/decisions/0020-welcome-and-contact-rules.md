@@ -1,7 +1,7 @@
 # 0020. Welcome calls, contact method and contact limits
 
 - Date: 2026-11-10
-- Status: Accepted. Amends [0014](0014-smart-scheduler-in-p0.md). Amended by [0026](0026-proactive-topics-and-contact-rules.md): an SMS welcome counts, the plan stops at the gift deadline.
+- Status: Accepted. Amends [0014](0014-smart-scheduler-in-p0.md). Amended by [0026](0026-proactive-topics-and-contact-rules.md): an SMS welcome counts, the plan stops at the gift deadline. Amended by [0034](0034-two-welcome-calls.md): two welcome calls, then the welcome by text.
 
 ## Context
 [Decision 0014](0014-smart-scheduler-in-p0.md) counted a welcome as done once extraction found a contact preference, and let callback requests override quiet hours. Anoch wants every participant to hear the welcome call, quiet hours never broken, and generous limits that still protect his bill now that other groups share it ([decision 0018](0018-shared-instance-roles.md)). Keep it simple.

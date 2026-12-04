@@ -19,11 +19,9 @@ import { createTestDb } from "../../test-utils/db";
 import { buildCallContext } from "../calls/calls.service";
 import { startEvent } from "../events/events.service";
 import { markRecipientSeen } from "../participants/participants.queries";
-import { isQuiet } from "./quiet-hours";
 import { insertTopic } from "./scheduler.queries";
 import {
   type CallLimits,
-  FINAL_WELCOME_SMS,
   runSchedulerTick,
   WISHLIST_FOLLOW_UP_SMS,
   WISHLIST_NUDGE_SMS,
@@ -154,9 +152,10 @@ describe("runSchedulerTick", () => {
 
     const call = db.select().from(calls).get();
     expect(call?.direction).toBe("outbound");
+    // Next, the missed-call text an hour on.
     expect(topic(bala.id)?.attempts).toBe(1);
     expect(topic(bala.id)?.dueAt).toBe(
-      fromToronto(2026, 12, 2, 18 * 60 + 30).toISOString(),
+      fromToronto(2026, 12, 1, 15 * 60).toISOString(),
     );
 
     // Nothing else is due, so the next minute does nothing.
@@ -189,10 +188,9 @@ describe("runSchedulerTick", () => {
     expect(topic(asha.id)?.status).toBe("done");
   });
 
-  test("six spaced calls, the missed SMS after the third, then a final SMS", async () => {
-    const { eventId, bala } = pairedEvent();
+  /** Only Bala's welcome stays pending, so the others don't get in the way. */
+  function onlyBalaWelcome(eventId: number, bala: { id: number }) {
     startEvent(db, eventId, afternoon);
-    // Only Bala, so the others' topics don't get in the way.
     db.update(scheduledContacts)
       .set({ status: "canceled" })
       .where(eq(scheduledContacts.kind, "welcome"))
@@ -201,10 +199,12 @@ describe("runSchedulerTick", () => {
       .set({ status: "pending" })
       .where(eq(scheduledContacts.participantId, bala.id))
       .run();
-
+  }
+  /** Ticks at each due time of Bala's welcome until it's over. */
+  async function runWelcome(balaId: number) {
     const contacts: { kind: string; at: Date }[] = [];
     for (let i = 0; i < 20; i++) {
-      const row = topic(bala.id);
+      const row = topic(balaId);
       if (row?.status !== "pending") break;
       const at = new Date(row.dueAt);
       const callsBefore = fakes.voice.calls.length;
@@ -214,74 +214,107 @@ describe("runSchedulerTick", () => {
         contacts.push({ kind: "call", at });
       if (fakes.sms.sent.length > smsBefore) contacts.push({ kind: "sms", at });
     }
+    return contacts;
+  }
+  function participantRow(id: number) {
+    return db.select().from(participants).where(eq(participants.id, id)).get();
+  }
 
-    expect(contacts.map((c) => c.kind)).toEqual([
-      "call",
-      "call",
-      "call",
-      "sms",
-      "call",
-      "call",
-      "call",
-      "sms",
+  test("two calls a day apart, a text after the first, then the welcome by text", async () => {
+    const { eventId, bala, chitra } = pairedEvent();
+    // Chitra, whom Bala buys for, has a list.
+    db.insert(wishlistItems)
+      .values([
+        { participantId: chitra.id, description: "Wool socks" },
+        { participantId: chitra.id, description: "A novel" },
+      ])
+      .run();
+    onlyBalaWelcome(eventId, bala);
+    const contacts = await runWelcome(bala.id);
+
+    // Tuesday 14:00 at Start, the text an hour on, then Wednesday's evening
+    // slot and the welcome text an hour after that.
+    expect(contacts).toEqual([
+      { kind: "call", at: afternoon },
+      { kind: "sms", at: fromToronto(2026, 12, 1, 15 * 60) },
+      { kind: "call", at: fromToronto(2026, 12, 2, 18 * 60 + 30) },
+      { kind: "sms", at: fromToronto(2026, 12, 2, 19 * 60 + 30) },
     ]);
-    expect(topic(bala.id)?.status).toBe("exhausted");
-    for (const c of contacts) {
-      expect(isQuiet(c.at, { start: "21:00", end: "09:00" })).toBe(false);
-    }
-    for (let i = 1; i < 3; i++) {
-      const gap =
-        (contacts[i]?.at.getTime() ?? 0) - (contacts[i - 1]?.at.getTime() ?? 0);
-      expect(gap).toBeGreaterThanOrEqual(i * 24 * 3_600_000);
-    }
-    expect(fakes.sms.sent.map((s) => s.body)).toEqual([
-      expect.stringContaining("Santa tried calling you about Family Christmas"),
-      FINAL_WELCOME_SMS,
-    ]);
-    expect(fakes.sms.sent[0]?.body).toContain("Save it as Santa");
-    // Neither SMS gives away the pairing.
-    expect(fakes.sms.sent.some((s) => s.body.includes("Chitra"))).toBe(false);
+    const [missed, welcome] = fakes.sms.sent.map((s) => s.body);
+    expect(missed).toContain("you didn't pick up");
+    // The missed text doesn't give away the pairing.
+    expect(missed).not.toContain("Chitra");
+    expect(welcome).toContain("you're buying for Chitra!");
+    expect(welcome).toContain("Wool socks; A novel");
+    // Never the person who has Bala.
+    expect(welcome).not.toContain("Asha");
 
-    await tick(new Date(afternoon.getTime() + 30 * 24 * 3_600_000));
-    expect(fakes.voice.calls).toHaveLength(6);
-  });
-
-  test("on a short event the welcome stops at the gift deadline, then the final SMS", async () => {
-    const { eventId, bala } = pairedEvent();
-    db.update(events)
-      .set({
-        giftDeadline: fromToronto(2026, 12, 4, 23 * 60 + 59).toISOString(),
+    // The text counts as the welcome: no more welcome calls, the wishlist
+    // nudge starts, and Chitra's list counts as heard.
+    expect(topic(bala.id)?.status).toBe("done");
+    const row = participantRow(bala.id);
+    expect(row?.onboardedAt).toBe(contacts[3]?.at.toISOString());
+    expect(row?.recipientSeenItemId).not.toBeNull();
+    const kinds = db
+      .select({
+        kind: scheduledContacts.kind,
+        status: scheduledContacts.status,
       })
-      .run();
-    startEvent(db, eventId, afternoon);
-    db.update(scheduledContacts)
-      .set({ status: "canceled" })
-      .where(eq(scheduledContacts.kind, "welcome"))
-      .run();
-    db.update(scheduledContacts)
-      .set({ status: "pending" })
+      .from(scheduledContacts)
       .where(eq(scheduledContacts.participantId, bala.id))
-      .run();
-
-    const kinds: string[] = [];
-    for (let i = 0; i < 20; i++) {
-      const row = topic(bala.id);
-      if (row?.status !== "pending") break;
-      const callsBefore = fakes.voice.calls.length;
-      const smsBefore = fakes.sms.sent.length;
-      await tick(new Date(row.dueAt));
-      if (fakes.voice.calls.length > callsBefore) kinds.push("call");
-      if (fakes.sms.sent.length > smsBefore) kinds.push("sms");
-    }
-
-    // Tuesday 14:00, Wednesday 18:30, then the next call would be Saturday,
-    // past Friday's deadline, so the final SMS comes instead.
-    expect(kinds).toEqual(["call", "call", "sms"]);
-    expect(fakes.sms.sent.map((s) => s.body)).toEqual([FINAL_WELCOME_SMS]);
-    expect(topic(bala.id)?.status).toBe("exhausted");
+      .all();
+    expect(kinds).toContainEqual({ kind: "wishlist_nudge", status: "pending" });
+    expect(fakes.voice.calls).toHaveLength(2);
   });
 
-  test("a welcome call held past the gift deadline becomes the final SMS", async () => {
+  test("no 'you didn't pick up' text when they talked on the first call", async () => {
+    const { eventId, bala } = pairedEvent();
+    onlyBalaWelcome(eventId, bala);
+    await tick(afternoon);
+    // Bala answered but wasn't somewhere private, so no reveal yet.
+    db.update(calls).set({ status: "completed" }).run();
+    await tick(fromToronto(2026, 12, 1, 15 * 60));
+
+    expect(fakes.sms.sent).toHaveLength(0);
+    // The second call is still on for tomorrow.
+    expect(topic(bala.id)?.attempts).toBe(2);
+    expect(topic(bala.id)?.dueAt).toBe(
+      fromToronto(2026, 12, 2, 18 * 60 + 30).toISOString(),
+    );
+  });
+
+  test("a failed welcome text retries, and records nothing until it's sent", async () => {
+    const { asha } = pairedEvent("active");
+    insertTopic(db, {
+      participantId: asha.id,
+      kind: "welcome",
+      dedupeKey: "welcome:a",
+      dueAt: afternoon,
+    });
+    db.update(scheduledContacts).set({ attempts: 3 }).run();
+    fakes.sms.failNext = new Error("Twilio is down");
+    await tick(afternoon);
+
+    expect(topic(asha.id)?.status).toBe("pending");
+    expect(topic(asha.id)?.lastError).not.toBeNull();
+    expect(participantRow(asha.id)?.onboardedAt).toBeNull();
+  });
+
+  test("on a short event the second call is dropped for the welcome text", async () => {
+    const { eventId, bala } = pairedEvent();
+    // Wednesday noon, before the second call's evening slot.
+    db.update(events)
+      .set({ giftDeadline: fromToronto(2026, 12, 2, 12 * 60).toISOString() })
+      .run();
+    onlyBalaWelcome(eventId, bala);
+    const contacts = await runWelcome(bala.id);
+
+    expect(contacts.map((c) => c.kind)).toEqual(["call", "sms", "sms"]);
+    expect(fakes.sms.sent[1]?.body).toContain("you're buying for Chitra!");
+    expect(topic(bala.id)?.status).toBe("done");
+  });
+
+  test("a welcome call held past the gift deadline becomes the welcome text", async () => {
     const { asha } = pairedEvent("active");
     db.update(events)
       .set({
@@ -295,12 +328,14 @@ describe("runSchedulerTick", () => {
       dedupeKey: "welcome:a",
       dueAt: new Date(afternoon.getTime() - 2 * 3_600_000),
     });
-    db.update(scheduledContacts).set({ attempts: 1 }).run();
+    db.update(scheduledContacts).set({ attempts: 2 }).run();
     await tick(afternoon);
 
     expect(fakes.voice.calls).toHaveLength(0);
-    expect(fakes.sms.sent.map((s) => s.body)).toEqual([FINAL_WELCOME_SMS]);
-    expect(topic(asha.id)?.status).toBe("exhausted");
+    expect(fakes.sms.sent.map((s) => s.body)).toEqual([
+      expect.stringContaining("you're buying for Bala!"),
+    ]);
+    expect(topic(asha.id)?.status).toBe("done");
   });
 
   test("a due callback triggers one call that also counts as a welcome attempt", async () => {
@@ -363,7 +398,7 @@ describe("runSchedulerTick", () => {
 
   test("past the instance cap, calls wait but texts still go out", async () => {
     const { asha, bala } = pairedEvent("active");
-    // Asha's welcome call is due first; Bala is at the missed-welcome SMS step.
+    // Asha's welcome call is due first; Bala is at the missed-call text.
     insertTopic(db, {
       participantId: asha.id,
       kind: "welcome",
@@ -377,7 +412,7 @@ describe("runSchedulerTick", () => {
       dueAt: afternoon,
     });
     db.update(scheduledContacts)
-      .set({ attempts: 3 })
+      .set({ attempts: 1 })
       .where(eq(scheduledContacts.participantId, bala.id))
       .run();
 
@@ -387,7 +422,7 @@ describe("runSchedulerTick", () => {
     expect(fakes.voice.calls).toHaveLength(0);
     expect(topic(asha.id)?.attempts).toBe(0);
     expect(fakes.sms.sent.map((s) => s.to)).toEqual([bala.phone]);
-    expect(topic(bala.id)?.attempts).toBe(4);
+    expect(topic(bala.id)?.attempts).toBe(2);
   });
 
   test("at the live cap, a Start's welcomes wait for a call to end", async () => {

@@ -59,7 +59,7 @@ A participant's season runs from Santa's first call to gift day, in this order.
    - How they want to be contacted: calls only, SMS only, or calls only when it's important.
    - Their quiet hours, defaulting to 9pm to 9am.
 
-   Once they've answered, and after checking they're somewhere private, Santa tells them who they have. Everyone gets this call. Missed calls are retried, spread over days, and after six misses Santa stops and texts them instead ([decision 0020](decisions/0020-welcome-and-contact-rules.md)). Quiet hours are never broken.
+   Once they've answered, and after checking they're somewhere private, Santa tells them who they have. Everyone gets this call. If they miss it, Santa texts that it tried calling and calls once more the next day; if they miss that too, Santa sends the welcome by text ([decision 0034](decisions/0034-two-welcome-calls.md)). Quiet hours are never broken.
 5. **Wishlist.** Participants tell Santa what they want, by call or SMS. Each item is a spoken description plus an optional link. After a call, an SMS confirms what was added.
 6. **Shopping.** Givers ask Santa what their person wants, by call or SMS. Either side can send an anonymous question or reply through Santa by SMS or call, like asking for a clothing size ([decision 0021](decisions/0021-relays-in-mvp.md)). Santa reminds people with empty wishlists and anyone close to the gift deadline.
 7. **Gift day.** The event ends, and the organizer archives it. Its participants' numbers are then free to join another event.
@@ -87,7 +87,7 @@ P0 is the usable MVP, P1 completes the proactive Santa, and P2 is stretch. Build
 | Reliability | Save raw webhooks before processing; dedupe retries by external ID | P0 |
 | Reliability | Limits from env: calls per instance and per person per day, SMS agent replies, login code sends, call length ([decision 0020](decisions/0020-welcome-and-contact-rules.md)) | P0 |
 | Scheduler | Loop every minute over a queue of topics per person; one contact covers every pending topic ([decision 0014](decisions/0014-smart-scheduler-in-p0.md)) | P0 |
-| Scheduler | Smart retry: urgency, spaced-out retries after misses, quiet hours always respected, daily caps; a welcome is done only once revealed on a call (or in an SMS welcome, [decision 0026](decisions/0026-proactive-topics-and-contact-rules.md)); after the third missed welcome an SMS asks them to call Santa; after the sixth it's exhausted | P0 |
+| Scheduler | Smart retry: urgency, spaced-out retries after misses, quiet hours always respected, daily caps; a welcome is done only once revealed on a call (or in an SMS welcome, [decision 0026](decisions/0026-proactive-topics-and-contact-rules.md)); after the first missed welcome call a text says Santa tried calling; after the second, the welcome goes by text ([decision 0034](decisions/0034-two-welcome-calls.md)) | P0 |
 | Scheduler | Callback requests from calls ("call me at 7", "between 5 and 8", "in a couple of days") override backoff, never quiet hours | P0 |
 | Calls | Confirmation SMS after extraction, listing what changed | P1 |
 | Scheduler | Contact rules: 2 days between proactive calls, a channel router (preference and fixed topic priority decide call or SMS), texts only after an exhausted welcome, the welcome plan stops at the gift deadline, a text from the participant covers waiting information topics ([decision 0026](decisions/0026-proactive-topics-and-contact-rules.md)) | P1 |
@@ -132,7 +132,7 @@ Twilio carries call audio to the ElevenLabs agent and posts texts to the API. Th
 
 1. Services add topics for a person (welcome, empty wishlist, recipient updates, reminders, changed details).
 2. Every minute, the scheduler finds people who are due. A pure `nextContact` decides from urgency, past misses, quiet hours, caps and callback requests. One call or SMS covers every pending topic, like a manager's check-in.
-3. On voicemail, Santa hangs up silently. A welcome stays pending until the person is onboarded; after the third miss, an SMS asks them to call Santa.
+3. On voicemail, Santa hangs up silently. A welcome stays pending until the person is onboarded; after the first miss a text says Santa tried calling, and after the second the welcome goes by text.
 
 **Shared context between channels**
 
@@ -259,7 +259,7 @@ Test services and pure functions where a bug would hurt, not routes, and don't c
 | --- | --- |
 | Pairing | One loop through everyone, so each person gives exactly once and receives exactly once; no self; exclusions respected in both directions; only this event's participants; fewer than 3 people rejected; a clear error when no valid pairing exists (for example 3 people with one excluded couple) |
 | Event lifecycle | No call context or SMS tool returns a recipient before Start; re-pairing replaces pairings; changing participants or exclusions while paired clears them; pairing is locked after Start |
-| Scheduler and quiet hours | `nextContact` never contacts inside quiet hours, including ones that wrap midnight (21:00 to 09:00) and callback requests; daily caps and retry spacing hold; callback windows are honoured; a welcome stays pending until revealed on a call or in an SMS welcome; the third missed welcome sends the SMS; the sixth exhausts it |
+| Scheduler and quiet hours | `nextContact` never contacts inside quiet hours, including ones that wrap midnight (21:00 to 09:00) and callback requests; daily caps and retry spacing hold; callback windows are honoured; a welcome stays pending until revealed on a call or in an SMS welcome; the first missed welcome call sends the "tried calling" text; the second sends the welcome by text, which onboards them |
 | Secrecy | A giver can read only their own recipient's wishlist; no service returns who has a given person; a reply to your Secret Santa returns and sends nothing that identifies the giver, including under injection attempts; a relay containing the sender's name is rejected |
 | Roles | An organizer gets nothing from another event; a participant gets only their own data; no role gets pairings or message contents; a phone can't join a second non-archived event |
 | Relays | A reply on the line cancels the pending call topic; relay SMS waits out quiet hours |

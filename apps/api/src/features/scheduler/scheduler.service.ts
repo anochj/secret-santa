@@ -11,6 +11,7 @@ import {
   relayPayload,
 } from "../relay/relay.service";
 import { countIncomingSms, insertSms } from "../sms/sms.queries";
+import { recordSmsWelcome } from "../sms/sms-tools";
 import { listWishlist } from "../wishlist/wishlist.queries";
 import { routeChannel } from "./channel";
 import { goodbyeTimes, HEADS_UP_CALL_LATEST_MS } from "./countdown";
@@ -37,6 +38,7 @@ import {
   updateTopic,
 } from "./scheduler.queries";
 import { nextWelcomeStep, welcomeStep, welcomeStepNow } from "./welcome-plan";
+import { missedWelcomeSms, welcomeSms } from "./welcome-sms";
 import {
   type ContactTarget,
   nudgeDeadline,
@@ -77,20 +79,11 @@ const HOUR_MS = 60 * 60 * 1000;
 /** How long a heads-up call waits for its outcome before the text. */
 const HEADS_UP_SETTLE_MS = 3 * HOUR_MS;
 
-/**
- * Never includes the pairing (decision 0014). Asks to be saved as a contact,
- * since phones screen or silence unsaved numbers (decision 0023).
- */
-export function missedWelcomeSms(eventName: string): string {
-  return `Ho ho ho! Santa tried calling you about ${eventName}. Call me back on this number whenever you're free! Save it as Santa in your contacts so my calls get through.`;
-}
 /** Wishlist nudges by text (decision 0026). Never a name. */
 export const WISHLIST_NUDGE_SMS =
   "Ho ho ho! Your Secret Santa would love a few gift ideas. Text me one or two whenever you get a chance, or tell me if you'd rather be surprised.";
 export const WISHLIST_FOLLOW_UP_SMS =
   'Santa here! Your wishlist is still empty. Text me an idea or two for your Secret Santa, or "surprise me" if you\'d rather not make a list.';
-export const FINAL_WELCOME_SMS =
-  "Ho ho ho! I couldn't catch you by phone. Call me any time, or text me \"who do I have?\" to find out who you're buying for.";
 
 /**
  * One scheduler pass, run every minute. For each person with something due,
@@ -499,12 +492,15 @@ async function contactParticipant(
     welcomeAction?.action === "sms" &&
     due.includes(pendingWelcome)
   ) {
-    const body =
-      welcomeAction.message === "missed"
-        ? missedWelcomeSms(target.eventName)
-        : FINAL_WELCOME_SMS;
     try {
-      await sendText(deps.sms, db, participantId, target.phone, body, now);
+      await textWelcomeStep(
+        db,
+        deps.sms,
+        pendingWelcome,
+        welcomeAction.message,
+        target,
+        now,
+      );
     } catch (error) {
       failed(db, [pendingWelcome], error, now);
       return;
@@ -512,6 +508,37 @@ async function contactParticipant(
     advanceWelcome(db, pendingWelcome, welcomeIndex, now, quiet, cutoff);
   }
   return;
+}
+
+/**
+ * A welcome step's text (decision 0034). The "you didn't pick up" text is
+ * skipped if they talked on the call after all. The welcome text counts as
+ * their welcome, like one done by the SMS agent (decision 0026), and covers
+ * their recipient's list as it stands. Throws if the send fails.
+ */
+async function textWelcomeStep(
+  db: Db,
+  sms: Sms,
+  welcome: Topic,
+  message: "missed" | "welcome",
+  target: ContactTarget,
+  now: Date,
+): Promise<void> {
+  const participantId = welcome.participantId;
+  if (message === "missed") {
+    const answered =
+      welcome.lastAttemptAt !== null &&
+      hasTalkedOnCallSince(db, participantId, welcome.lastAttemptAt);
+    if (answered) return;
+    const body = missedWelcomeSms(target.eventName);
+    await sendText(sms, db, participantId, target.phone, body, now);
+    return;
+  }
+  const seen = recipientSnapshot(db, participantId);
+  const body = welcomeSms(buildCallContext(db, participantId));
+  await sendText(sms, db, participantId, target.phone, body, now);
+  recordSmsWelcome(db, participantId, now);
+  if (seen !== undefined) markRecipientSeen(db, participantId, seen);
 }
 
 /**
@@ -642,7 +669,10 @@ function advanceNudge(
   });
 }
 
-/** Moves a welcome to its next step, or marks it exhausted after the last. */
+/**
+ * Moves a welcome to its next step, or marks it done after the last, which
+ * is the welcome by text (decision 0034).
+ */
 function advanceWelcome(
   db: Parameters<typeof updateTopic>[0],
   welcome: Topic,
@@ -659,7 +689,7 @@ function advanceWelcome(
     lastError: null,
     ...(next
       ? { dueAt: next.dueAt.toISOString() }
-      : { status: "exhausted" as const }),
+      : { status: "done" as const }),
   });
 }
 
