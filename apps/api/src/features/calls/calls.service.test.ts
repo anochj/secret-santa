@@ -572,6 +572,68 @@ describe("receivePostCall", () => {
     expect(db.select().from(webhookEvents).get()?.processedAt).not.toBeNull();
   });
 
+  test("a failed call start ends the call, with the reason as its status", async () => {
+    const me = addParticipant(addEvent("active"), "Priya");
+    const reasons = { conv_a: "busy", conv_b: "no-answer", conv_c: "unknown" };
+    for (const conversationId of Object.keys(reasons)) {
+      db.insert(calls)
+        .values({
+          participantId: me.id,
+          direction: "outbound",
+          elevenlabsConversationId: conversationId,
+          startedAt: now.toISOString(),
+        })
+        .run();
+    }
+    const later = new Date(now.getTime() + 60_000);
+    for (const [conversationId, reason] of Object.entries(reasons)) {
+      await receivePostCall(
+        db,
+        { llm, sms },
+        JSON.stringify({
+          type: "call_initiation_failure",
+          event_timestamp: 1,
+          data: {
+            agent_id: "agent",
+            conversation_id: conversationId,
+            failure_reason: reason,
+            metadata: {},
+          },
+        }),
+        later,
+      );
+    }
+
+    const rows = db.select().from(calls).all();
+    expect(rows.map((r) => [r.status, r.endedAt])).toEqual([
+      ["busy", later.toISOString()],
+      ["no_answer", later.toISOString()],
+      ["failed", later.toISOString()],
+    ]);
+    expect(llm.objectRequests).toHaveLength(0);
+    expect(db.select().from(messages).all()).toHaveLength(0);
+  });
+
+  test("a failed start for a call that already ended changes nothing", async () => {
+    const me = addParticipant(addEvent("active"), "Priya");
+    callStart(me.phone);
+    await receivePostCall(db, { llm, sms }, postCallBody("conv_1", []), now);
+    await receivePostCall(
+      db,
+      { llm, sms },
+      JSON.stringify({
+        type: "call_initiation_failure",
+        event_timestamp: 1,
+        data: { conversation_id: "conv_1", failure_reason: "busy" },
+      }),
+      new Date(now.getTime() + 60_000),
+    );
+    expect(db.select().from(calls).get()).toMatchObject({
+      status: "no_answer",
+      endedAt: now.toISOString(),
+    });
+  });
+
   test("a call summary shows up as one entry in the next call's memory", async () => {
     const eventId = addEvent();
     const me = addParticipant(eventId, "Priya");
@@ -604,7 +666,7 @@ describe("confirmation SMS", () => {
       {
         voice: createFakeIntegrations().voice,
         sms,
-        limits: { perPersonPerDay: 5, perDay: 300 },
+        limits: { perPersonPerDay: 5, perDay: 300, live: 8 },
       },
       at,
     );

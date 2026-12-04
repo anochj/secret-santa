@@ -207,6 +207,8 @@ const postCallPayload = z.object({
   type: z.string(),
   data: z.object({
     conversation_id: z.string(),
+    /** On `call_initiation_failure`: `busy`, `no-answer` or `unknown`. */
+    failure_reason: z.string().nullish(),
     transcript: z
       .array(
         z.object({
@@ -254,6 +256,26 @@ export async function receivePostCall(
 }
 
 /**
+ * A call Santa placed that never connected: busy, unanswered or failed.
+ * Ending it frees its live-call slot at once (decision 0031). A call that
+ * already ended is left alone.
+ */
+function endFailedCall(db: Db, payload: PostCallPayload, now: Date): void {
+  const call = findCallByConversationId(db, payload.data.conversation_id);
+  if (!call || call.endedAt !== null) return;
+  const reason = payload.data.failure_reason;
+  updateCall(db, call.id, {
+    status:
+      reason === "busy"
+        ? "busy"
+        : reason === "no-answer"
+          ? "no_answer"
+          : "failed",
+    endedAt: now.toISOString(),
+  });
+}
+
+/**
  * Stores the transcript once, then runs extraction once (a call with a
  * summary is done). Every write goes to the participant on the call row.
  */
@@ -263,6 +285,10 @@ export async function processPostCall(
   payload: PostCallPayload,
   now: Date,
 ): Promise<void> {
+  if (payload.type === "call_initiation_failure") {
+    endFailedCall(db, payload, now);
+    return;
+  }
   if (payload.type !== "post_call_transcription") return;
   const call = findCallByConversationId(db, payload.data.conversation_id);
   if (!call) return;

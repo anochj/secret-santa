@@ -25,6 +25,7 @@ import {
   recipientUpdateSms,
 } from "./recipient-update.service";
 import {
+  countLiveCalls,
   countOutboundCalls,
   findContactTarget,
   findLastOutboundCallAt,
@@ -49,11 +50,23 @@ import {
   wishlistNudgeStep,
 } from "./wishlist-nudge-plan";
 
-export type CallLimits = { perPersonPerDay: number; perDay: number };
+export type CallLimits = {
+  perPersonPerDay: number;
+  perDay: number;
+  /** Calls on the line at once, inbound included (decision 0031). */
+  live: number;
+};
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** After an integration error, try again without using up a step. */
 const RETRY_AFTER_ERROR_MS = 30 * 60 * 1000;
+/**
+ * A call with no post-call webhook stops counting as live after this, so a
+ * lost webhook frees its slot then. The agent's 900-second limit plus room
+ * for ringing, and for a long tick: a call's `started_at` is when the tick
+ * began, not when it dialled.
+ */
+const LIVE_CALL_MAX_MS = 20 * 60 * 1000;
 /** A person at their daily call cap is looked at again an hour later. */
 const CAP_DELAY_MS = 60 * 60 * 1000;
 /** How long a finished nudge waits for its last call's transcript. */
@@ -312,9 +325,15 @@ async function contactParticipant(
 
   if (callTopics.length > 0) {
     const since = new Date(now.getTime() - DAY_MS);
-    // At the instance cap the call topics stay due for the next tick; at
-    // the person's cap they wait an hour. Either way, due texts still go.
-    if (countOutboundCalls(db, since) >= deps.limits.perDay) {
+    // At the live or instance cap the call topics stay due for the next
+    // tick; at the person's cap they wait an hour. Either way, due texts
+    // still go. The live cap spreads a Start's welcomes over several ticks
+    // instead of paying ElevenLabs' burst rate (decision 0031).
+    const liveSince = new Date(now.getTime() - LIVE_CALL_MAX_MS);
+    if (
+      countLiveCalls(db, liveSince) >= deps.limits.live ||
+      countOutboundCalls(db, since) >= deps.limits.perDay
+    ) {
       callTopics = [];
     } else if (
       countOutboundCalls(db, since, participantId) >=

@@ -61,6 +61,7 @@ console.log(`API listening on ${server.url}`);
 const callLimits = {
   perPersonPerDay: env.CALLS_PER_PERSON_PER_DAY,
   perDay: env.CALLS_PER_DAY,
+  live: env.LIVE_CALLS,
 };
 let ticking = false;
 async function tick() {

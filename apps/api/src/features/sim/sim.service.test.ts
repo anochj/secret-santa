@@ -256,7 +256,10 @@ describe("sim calls", () => {
     });
     await runSchedulerTick(
       db,
-      { ...withSim(fakes, state), limits: { perPersonPerDay: 5, perDay: 300 } },
+      {
+        ...withSim(fakes, state),
+        limits: { perPersonPerDay: 5, perDay: 300, live: 8 },
+      },
       now,
     );
 
@@ -303,18 +306,38 @@ describe("sim calls", () => {
     });
   });
 
-  test("declining lets the call ring out without post-call processing", async () => {
+  test("declining rings out like a real call: the call ends unanswered", async () => {
+    const bob = addParticipant(addEvent(), "Bob", BOB);
     const ids = await withSim(fakes, state).voice.startCall({
       to: BOB,
       dynamicVariables: { first_message: "Hi" },
       prompt: "Santa",
       language: "en",
     });
+    db.insert(calls)
+      .values({
+        participantId: bob,
+        direction: "outbound",
+        elevenlabsConversationId: ids.conversationId,
+        startedAt: now.toISOString(),
+      })
+      .run();
 
-    expect(declineSimCall(state, ids.conversationId, now).ok).toBe(true);
+    const declined = await declineSimCall(
+      db,
+      fakes,
+      state,
+      ids.conversationId,
+      now,
+    );
+    expect(declined.ok).toBe(true);
     expect(state.calls.size).toBe(0);
     expect(answerSimCall(state, ids.conversationId, now).ok).toBe(false);
     expect(fakes.llm.objectRequests).toEqual([]);
+    expect(db.select().from(calls).get()).toMatchObject({
+      status: "no_answer",
+      endedAt: now.toISOString(),
+    });
   });
 
   test("can't touch a call the sim didn't start, such as a real one", async () => {

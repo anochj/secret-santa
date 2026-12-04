@@ -190,7 +190,7 @@ describe("sending relays", () => {
       {
         voice: fakes.voice,
         sms: fakes.sms,
-        limits: { perPersonPerDay: 5, perDay: 300 },
+        limits: { perPersonPerDay: 5, perDay: 300, live: 8 },
       },
       nineAm,
     );
@@ -224,7 +224,7 @@ describe("relay delivery", () => {
       {
         voice: fakes.voice,
         sms,
-        limits: { perPersonPerDay: 5, perDay: 300 },
+        limits: { perPersonPerDay: 5, perDay: 300, live: 8 },
       },
       afternoon,
     );
@@ -338,7 +338,7 @@ describe("relay calls", () => {
       {
         voice: fakes.voice,
         sms: fakes.sms,
-        limits: { perPersonPerDay: 5, perDay: 300 },
+        limits: { perPersonPerDay: 5, perDay: 300, live: 8 },
       },
       new Date(afternoon.getTime() + 5 * 3_600_000),
     );
@@ -368,7 +368,7 @@ describe("relay calls", () => {
       {
         voice: fakes.voice,
         sms: fakes.sms,
-        limits: { perPersonPerDay: 5, perDay: 300 },
+        limits: { perPersonPerDay: 5, perDay: 300, live: 8 },
       },
       afternoon,
     );
@@ -398,7 +398,7 @@ describe("relay calls", () => {
         {
           voice: fakes.voice,
           sms: fakes.sms,
-          limits: { perPersonPerDay: 5, perDay: 300 },
+          limits: { perPersonPerDay: 5, perDay: 300, live: 8 },
         },
         now,
       );
@@ -451,7 +451,7 @@ describe("relay calls", () => {
       {
         voice: fakes.voice,
         sms: fakes.sms,
-        limits: { perPersonPerDay: 5, perDay: 300 },
+        limits: { perPersonPerDay: 5, perDay: 300, live: 8 },
       },
       afternoon,
     );
@@ -486,7 +486,7 @@ describe("relay calls", () => {
       {
         voice: fakes.voice,
         sms: fakes.sms,
-        limits: { perPersonPerDay: 5, perDay: 300 },
+        limits: { perPersonPerDay: 5, perDay: 300, live: 8 },
       },
       afternoon,
     );

@@ -1,4 +1,14 @@
-import { and, asc, count, eq, gte, isNotNull, lte, max } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  eq,
+  gte,
+  isNotNull,
+  isNull,
+  lte,
+  max,
+} from "drizzle-orm";
 import type { Queryable } from "../../db/client";
 import {
   calls,
@@ -158,6 +168,23 @@ export function countOutboundCalls(
             ? undefined
             : eq(calls.participantId, participantId),
         ),
+      )
+      .get()?.n ?? 0
+  );
+}
+
+/**
+ * Calls, either way, that may still be on the line: started since `since`
+ * and not yet ended by a post-call webhook (a transcript or a failed start).
+ * Each one holds an ElevenLabs concurrency slot.
+ */
+export function countLiveCalls(db: Queryable, since: Date): number {
+  return (
+    db
+      .select({ n: count() })
+      .from(calls)
+      .where(
+        and(isNull(calls.endedAt), gte(calls.startedAt, since.toISOString())),
       )
       .get()?.n ?? 0
   );

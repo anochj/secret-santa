@@ -43,6 +43,9 @@ const envSchema = z.object({
   // Outbound calls per rolling 24 hours (decision 0020).
   CALLS_PER_PERSON_PER_DAY: z.coerce.number().int().positive().default(5),
   CALLS_PER_DAY: z.coerce.number().int().positive().default(300),
+  // Calls on the line at once, inbound included (decision 0031). Below the
+  // ElevenLabs plan's concurrency (Creator: 10), so callbacks have room.
+  LIVE_CALLS: z.coerce.number().int().positive().default(8),
   // Login codes per phone (decision 0020).
   LOGIN_CODES_PER_HOUR: z.coerce.number().int().positive().default(5),
   LOGIN_CODES_PER_DAY: z.coerce.number().int().positive().default(20),

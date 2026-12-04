@@ -42,6 +42,7 @@ export function findCallByConversationId(
       participantId: calls.participantId,
       summary: calls.summary,
       startedAt: calls.startedAt,
+      endedAt: calls.endedAt,
       recipientSeenItemId: calls.recipientSeenItemId,
     })
     .from(calls)

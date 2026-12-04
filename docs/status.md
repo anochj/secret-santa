@@ -44,6 +44,7 @@ All P0 code is built and tested with fakes. What's left is the real-phone rehear
 | Scheduler | Minute loop over per-person topics | ✅ | [scheduler.md](implementation/scheduler.md). [0014](decisions/0014-smart-scheduler-in-p0.md) |
 | Scheduler | Spaced retries, quiet hours always, missed-welcome SMS, exhaustion at 6 | ✅ | |
 | Scheduler | Callback requests from calls | ✅ | |
+| Scheduler | Live-call cap: at most `LIVE_CALLS` (8) on the line at once, so a Start stays under ElevenLabs' concurrency | ✅ | [scheduler.md](implementation/scheduler.md). [0031](decisions/0031-live-call-cap.md) |
 
 ## P1 (proactive Santa)
 

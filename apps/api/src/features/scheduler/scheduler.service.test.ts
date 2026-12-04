@@ -40,7 +40,7 @@ const afternoon = fromToronto(2026, 12, 1, 14 * 60);
 beforeEach(() => {
   db = createTestDb();
   fakes = createFakeIntegrations();
-  limits = { perPersonPerDay: 5, perDay: 300 };
+  limits = { perPersonPerDay: 5, perDay: 300, live: 8 };
 });
 
 let phoneCounter = 0;
@@ -341,14 +341,14 @@ describe("runSchedulerTick", () => {
     const { eventId, asha } = pairedEvent();
     startEvent(db, eventId, afternoon);
 
-    limits = { perPersonPerDay: 0, perDay: 300 };
+    limits = { perPersonPerDay: 0, perDay: 300, live: 8 };
     await tick(afternoon);
     expect(fakes.voice.calls).toHaveLength(0);
     expect(topic(asha.id)?.dueAt).toBe(
       new Date(afternoon.getTime() + 3_600_000).toISOString(),
     );
 
-    limits = { perPersonPerDay: 5, perDay: 1 };
+    limits = { perPersonPerDay: 5, perDay: 1, live: 8 };
     const later = new Date(afternoon.getTime() + 3_600_000);
     await tick(later);
     // One call fits under the instance cap; the other two wait for the next tick.
@@ -381,13 +381,67 @@ describe("runSchedulerTick", () => {
       .where(eq(scheduledContacts.participantId, bala.id))
       .run();
 
-    limits = { perPersonPerDay: 5, perDay: 0 };
+    limits = { perPersonPerDay: 5, perDay: 0, live: 8 };
     await tick(afternoon);
 
     expect(fakes.voice.calls).toHaveLength(0);
     expect(topic(asha.id)?.attempts).toBe(0);
     expect(fakes.sms.sent.map((s) => s.to)).toEqual([bala.phone]);
     expect(topic(bala.id)?.attempts).toBe(4);
+  });
+
+  test("at the live cap, a Start's welcomes wait for a call to end", async () => {
+    const { eventId } = pairedEvent();
+    startEvent(db, eventId, afternoon);
+    limits = { ...limits, live: 2 };
+
+    await tick(afternoon);
+    expect(fakes.voice.calls).toHaveLength(2);
+    const waiting = db
+      .select()
+      .from(scheduledContacts)
+      .where(eq(scheduledContacts.attempts, 0))
+      .all();
+    // The third welcome stays due as it was, for the next tick.
+    expect(waiting).toHaveLength(1);
+    expect(waiting[0]?.dueAt).toBe(afternoon.toISOString());
+
+    const minuteLater = new Date(afternoon.getTime() + 60_000);
+    await tick(minuteLater);
+    expect(fakes.voice.calls).toHaveLength(2);
+
+    // A post-call webhook ends the first call, freeing its slot.
+    const first = db.select().from(calls).get();
+    db.update(calls)
+      .set({ endedAt: minuteLater.toISOString() })
+      .where(eq(calls.id, first?.id ?? 0))
+      .run();
+    await tick(new Date(minuteLater.getTime() + 60_000));
+    expect(fakes.voice.calls).toHaveLength(3);
+  });
+
+  test("inbound calls take a live slot until 20 minutes without a webhook", async () => {
+    const { eventId, bala } = pairedEvent();
+    startEvent(db, eventId, afternoon);
+    limits = { ...limits, live: 1 };
+    db.insert(calls)
+      .values({
+        participantId: bala.id,
+        direction: "inbound",
+        status: "in_progress",
+        startedAt: afternoon.toISOString(),
+      })
+      .run();
+
+    await tick(afternoon);
+    expect(fakes.voice.calls).toHaveLength(0);
+
+    await tick(new Date(afternoon.getTime() + 20 * 60_000));
+    expect(fakes.voice.calls).toHaveLength(0);
+
+    // No post-call webhook came, so the call stops counting.
+    await tick(new Date(afternoon.getTime() + 20 * 60_000 + 1));
+    expect(fakes.voice.calls).toHaveLength(1);
   });
 
   test("a failed call start retries in 30 minutes without using a step", async () => {
@@ -517,7 +571,7 @@ describe("wishlist nudges", () => {
       dedupeKey: "callback:b",
       dueAt: textDue,
     });
-    limits = { perPersonPerDay: 0, perDay: 300 };
+    limits = { perPersonPerDay: 0, perDay: 300, live: 8 };
     await tick(textDue);
     expect(fakes.voice.calls).toHaveLength(0);
     expect(fakes.sms.sent.map((m) => m.body)).toEqual([WISHLIST_NUDGE_SMS]);
