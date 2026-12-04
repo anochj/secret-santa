@@ -91,7 +91,9 @@ export function dashboardRoutes({ db, integrations }: AppDeps) {
   ) => eventAccess(c.get("viewer").roles, eventId);
 
   const reply = <T extends object>(
-    c: { json: (body: unknown, status?: 200 | 400 | 404 | 409) => Response },
+    c: {
+      json: (body: unknown, status?: 200 | 400 | 403 | 404 | 409) => Response;
+    },
     result: SetupResult<T>,
   ) =>
     result.ok
@@ -207,6 +209,7 @@ export function dashboardRoutes({ db, integrations }: AppDeps) {
         "json",
         z.object({
           name: z.string().min(1).max(100).optional(),
+          phone: z.string().max(32).optional(),
           pronunciation: z.string().max(100).nullable().optional(),
           language: z.enum(languages).optional(),
           contactPreference: z.enum(contactPreferences).nullable().optional(),
@@ -214,11 +217,13 @@ export function dashboardRoutes({ db, integrations }: AppDeps) {
       ),
       (c) => {
         const { eventId, participantId } = c.req.valid("param");
-        if (access(c, eventId) === "none") {
+        const editor = access(c, eventId);
+        if (editor === "none") {
           return c.json({ ok: false, message: "Event not found." }, 404);
         }
         const result = editParticipant(
           db,
+          editor,
           eventId,
           participantId,
           c.req.valid("json"),

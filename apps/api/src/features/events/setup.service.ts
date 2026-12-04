@@ -1,5 +1,6 @@
 import type { Db, Queryable } from "../../db/client";
 import type { contactPreferences, languages } from "../../db/schema";
+import { findRoles } from "../auth/auth.queries";
 import { normalizePhone } from "../auth/phone";
 import { clearPairingsForChange } from "../pairing/pairing.service";
 import { updatePreferences } from "../participants/participants.queries";
@@ -25,12 +26,12 @@ import { parseParticipantList } from "./participant-list";
 /** Errors carry the sentence the dashboard shows. */
 export type SetupError = {
   ok: false;
-  status: 400 | 404 | 409;
+  status: 400 | 403 | 404 | 409;
   message: string;
 };
 export type SetupResult<T = object> = ({ ok: true } & T) | SetupError;
 
-const fail = (status: 400 | 404 | 409, message: string): SetupError => ({
+const fail = (status: 400 | 403 | 404 | 409, message: string): SetupError => ({
   ok: false,
   status,
   message,
@@ -165,12 +166,21 @@ function insertOne(
   return { ok: true, participantId };
 }
 
+/**
+ * Edits a participant's person and contact method. The phone can change
+ * after Start too: pairings point at the participant, not the number, so they
+ * and the history stay with the person. Only the superadmin can change the
+ * number of someone who is superadmin or organizes an event, since the
+ * number is their login for every role (decision 0033).
+ */
 export function editParticipant(
   db: Db,
+  editor: "superadmin" | "organizer",
   eventId: number,
   participantId: number,
   changes: {
     name?: string;
+    phone?: string;
     pronunciation?: string | null;
     language?: (typeof languages)[number];
     contactPreference?: (typeof contactPreferences)[number] | null;
@@ -179,10 +189,29 @@ export function editParticipant(
   return db.transaction((tx): SetupResult => {
     const row = findParticipantInEvent(tx, eventId, participantId);
     if (!row) return fail(404, "Participant not found.");
-    const { contactPreference, ...person } = changes;
+    const { contactPreference, phone: phoneInput, ...person } = changes;
+    let phone: string | undefined;
+    if (phoneInput !== undefined) {
+      phone = normalizePhone(phoneInput);
+      if (!phone) return fail(400, "That doesn't look like a phone number.");
+      const owner = findPersonByPhone(tx, phone);
+      if (owner?.id !== row.personId) {
+        if (owner) return fail(409, "Someone else already has this number.");
+        if (findEvent(tx, eventId)?.status === "archived") {
+          return fail(409, "This event is archived.");
+        }
+        const roles = findRoles(tx, row.personId);
+        const privileged =
+          roles.superadmin || roles.organizerEventIds.length > 0;
+        if (privileged && editor !== "superadmin") {
+          return fail(403, "Only the superadmin can change this number.");
+        }
+      }
+    }
     updatePerson(tx, row.personId, {
       ...person,
       ...(person.name !== undefined ? { name: person.name.trim() } : {}),
+      ...(phone !== undefined ? { phone } : {}),
     });
     // Null is a real value here: "let them choose" on the welcome call.
     if (contactPreference !== undefined) {
