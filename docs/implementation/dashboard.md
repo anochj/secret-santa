@@ -65,6 +65,14 @@ The participant comes only from the session (`roles.participantId`); no route ta
 - Removing someone deletes their wishlist, messages, calls, topics and exclusions.
 - Event details can change at any status except `archived`. Archiving cancels the event's topics on the next scheduler tick.
 
+## Tab, icons and link previews
+
+- `apps/admin/public/` holds `favicon.svg` (the Santa badge from `character.tsx`), `apple-touch-icon.png` (180×180, for "Add to Home Screen") and `og-image.png` (1200×630, the picture in a pasted link's preview). Vite copies the folder into `dist/`.
+- The PNGs were rendered once from the character SVGs with headless Chrome. There's no script for it; to change them, edit and re-render by hand.
+- `index.html` carries the description, Open Graph and `twitter:card` tags. Previews need absolute URLs, but only the API knows its domain, so the tags say `%PUBLIC_BASE_URL%` and `apps/api/src/index.ts` fills it in when it serves `/` (read once at startup). The Vite dev server leaves the placeholder as is, which is fine since nothing previews localhost.
+- `robots` is `noindex, nofollow`: the app is private, and the sign-in page has no reason to be in search results.
+- Chat apps cache previews, sometimes for days. After changing the image or text, a link that was already shared may keep showing the old card.
+
 ## Not done
 
 - **Cap hits** aren't recorded anywhere yet, so the superadmin can't see them. When a cap blocks contacts, the topic is just postponed.
