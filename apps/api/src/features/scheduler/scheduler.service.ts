@@ -434,16 +434,16 @@ async function contactParticipant(
     const items = newRecipientItems(db, participantId);
     const text = recipientUpdateSms(items);
     try {
-      await sendText(deps.sms, db, participantId, target.phone, text, now);
+      await sendText(deps.sms, db, participantId, target.phone, text.body, now);
     } catch (error) {
       failed(db, [pendingUpdate], error, now);
       return;
     }
     db.transaction((tx) => {
-      // The text named every new item, so they've heard them all.
-      const through = items.at(-1)?.id ?? 0;
-      finishRecipientUpdate(tx, pendingUpdate, through);
-      if (through) markRecipientSeen(tx, participantId, through);
+      // The whole batch had its one try; only the named items were heard.
+      finishRecipientUpdate(tx, pendingUpdate, items.at(-1)?.id ?? 0);
+      const lastNamed = text.named.at(-1);
+      if (lastNamed) markRecipientSeen(tx, participantId, lastNamed.id);
     });
   }
 
