@@ -10,8 +10,10 @@ import { Label } from "@/components/ui/label";
 import { api, type EventList, type Me, send } from "../api";
 import { characterFor } from "../characters";
 import { formatPhone } from "../format";
+import { useTitle } from "../use-title";
 
 export function EventsPage({ me }: { me: Me }) {
+  useTitle("Workshops");
   const [list, setList] = useState<EventList | null>(null);
 
   const load = useCallback(async () => {

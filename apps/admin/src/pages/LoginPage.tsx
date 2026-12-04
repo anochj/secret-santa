@@ -12,8 +12,10 @@ import {
 } from "@/components/ui/input-otp";
 import { Label } from "@/components/ui/label";
 import { api } from "../api";
+import { useTitle } from "../use-title";
 
 export function LoginPage({ onSignedIn }: { onSignedIn: () => void }) {
+  useTitle("Sign in");
   const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
   const [sent, setSent] = useState(false);

@@ -35,6 +35,7 @@ import {
 } from "../api";
 import { characterFor } from "../characters";
 import { formatPhone, sleepsUntil } from "../format";
+import { useTitle } from "../use-title";
 
 type Props = { eventId: number; me: Me };
 
@@ -49,6 +50,7 @@ function torontoDay(iso: string | null): string {
 export function EventPage({ eventId, me }: Props) {
   const [view, setView] = useState<EventView | null>(null);
   const [missing, setMissing] = useState(false);
+  useTitle(view?.event.name ?? "Workshops");
   const param = { eventId: String(eventId) };
   // What changed in the details, offered as an announcement once started.
   const [draft, setDraft] = useState<{ text: string; key: number } | null>(
