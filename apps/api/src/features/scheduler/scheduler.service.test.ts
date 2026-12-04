@@ -410,10 +410,10 @@ describe("runSchedulerTick", () => {
     await tick(minuteLater);
     expect(fakes.voice.calls).toHaveLength(2);
 
-    // A post-call webhook closes the first call, freeing its slot.
+    // A post-call webhook ends the first call, freeing its slot.
     const first = db.select().from(calls).get();
     db.update(calls)
-      .set({ status: "completed" })
+      .set({ endedAt: minuteLater.toISOString() })
       .where(eq(calls.id, first?.id ?? 0))
       .run();
     await tick(new Date(minuteLater.getTime() + 60_000));

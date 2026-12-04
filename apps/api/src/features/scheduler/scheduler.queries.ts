@@ -4,8 +4,8 @@ import {
   count,
   eq,
   gte,
-  inArray,
   isNotNull,
+  isNull,
   lte,
   max,
 } from "drizzle-orm";
@@ -175,8 +175,8 @@ export function countOutboundCalls(
 
 /**
  * Calls, either way, that may still be on the line: started since `since`
- * and not yet closed by their post-call webhook. Each one holds an ElevenLabs
- * concurrency slot.
+ * and not yet ended by a post-call webhook (a transcript or a failed start).
+ * Each one holds an ElevenLabs concurrency slot.
  */
 export function countLiveCalls(db: Queryable, since: Date): number {
   return (
@@ -184,10 +184,7 @@ export function countLiveCalls(db: Queryable, since: Date): number {
       .select({ n: count() })
       .from(calls)
       .where(
-        and(
-          inArray(calls.status, ["initiated", "in_progress"]),
-          gte(calls.startedAt, since.toISOString()),
-        ),
+        and(isNull(calls.endedAt), gte(calls.startedAt, since.toISOString())),
       )
       .get()?.n ?? 0
   );

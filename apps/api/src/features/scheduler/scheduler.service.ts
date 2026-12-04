@@ -62,9 +62,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const RETRY_AFTER_ERROR_MS = 30 * 60 * 1000;
 /**
  * A call with no post-call webhook stops counting as live after this: the
- * agent's 900-second limit plus a minute of ringing. A lost webhook (or an
- * unanswered call, whose `call_initiation_failure` is ignored) frees its
- * slot then.
+ * agent's 900-second limit plus a minute of ringing, so a lost webhook
+ * frees its slot then.
  */
 const LIVE_CALL_MAX_MS = 16 * 60 * 1000;
 /** A person at their daily call cap is looked at again an hour later. */
