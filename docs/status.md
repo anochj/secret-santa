@@ -42,7 +42,7 @@ All P0 code is built and tested with fakes. What's left is the real-phone rehear
 | Reliability | Raw webhooks saved first; dedupe by external ID | ✅ | ElevenLabs call-start and post-call, Twilio SMS; call status comes with outbound calls |
 | Reliability | Limits from env (calls, SMS replies, login codes, call length) | ✅ | Call length is set on the ElevenLabs agent. [0020](decisions/0020-welcome-and-contact-rules.md) |
 | Scheduler | Minute loop over per-person topics | ✅ | [scheduler.md](implementation/scheduler.md). [0014](decisions/0014-smart-scheduler-in-p0.md) |
-| Scheduler | Spaced retries, quiet hours always, missed-welcome SMS, exhaustion at 6 | ✅ | |
+| Scheduler | Two welcome calls a day apart, a "you didn't pick up" text after the first, the welcome by text after the second; quiet hours always | ✅ | [0034](decisions/0034-two-welcome-calls.md) |
 | Scheduler | Callback requests from calls | ✅ | |
 | Scheduler | Live-call cap: at most `LIVE_CALLS` (8) on the line at once, so a Start stays under ElevenLabs' concurrency | ✅ | [scheduler.md](implementation/scheduler.md). [0031](decisions/0031-live-call-cap.md) |
 

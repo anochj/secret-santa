@@ -134,11 +134,14 @@ describe("quiet hours", () => {
 });
 
 describe("welcome plan", () => {
-  test("has six calls, with the missed SMS after the third and a final SMS", () => {
+  test("has two calls, each followed by a text: missed, then the welcome", () => {
     const actions = WELCOME_PLAN.map((_, i) => welcomeStep(i));
-    expect(actions.filter((a) => a?.action === "call")).toHaveLength(6);
-    expect(actions[3]).toEqual({ action: "sms", message: "missed" });
-    expect(actions.at(-1)).toEqual({ action: "sms", message: "final" });
+    expect(actions).toEqual([
+      { action: "call" },
+      { action: "sms", message: "missed" },
+      { action: "call" },
+      { action: "sms", message: "welcome" },
+    ]);
     expect(welcomeStep(WELCOME_PLAN.length)).toBeUndefined();
   });
 
@@ -151,27 +154,35 @@ describe("welcome plan", () => {
         if (!due) throw new Error("plan step without a due time");
         expect(isQuiet(due, quiet)).toBe(false);
         const gap = WELCOME_PLAN[index]?.gap;
-        const floor = !gap
-          ? 0
-          : "days" in gap
-            ? gap.days * 24 * HOUR - HOUR
-            : gap.hours * HOUR;
-        // An hour of slack for DST changes inside the gap.
-        expect(due.getTime() - last.getTime()).toBeGreaterThanOrEqual(floor);
+        if (gap && "days" in gap) {
+          // On a later Toronto day, at least `days` on.
+          const day = (d: Date) => {
+            const p = torontoParts(d);
+            return Date.UTC(p.year, p.month - 1, p.day) / (24 * HOUR);
+          };
+          expect(day(due) - day(last)).toBeGreaterThanOrEqual(gap.days);
+        } else {
+          const floor = gap ? gap.hours * HOUR : 0;
+          expect(due.getTime() - last.getTime()).toBeGreaterThanOrEqual(floor);
+        }
       }
     }
   });
 
-  test("retries move to a later time of day under default quiet hours", () => {
-    const last = fromToronto(2026, 12, 1, 18 * 60 + 30);
-    const second = welcomeDueAt(1, last, DEFAULT_QUIET);
-    expect(second && formatTorontoLocal(second)).toBe("2026-12-03T11:00");
-
-    const morning = fromToronto(2026, 12, 1, 10 * 60);
-    const fromMorning = welcomeDueAt(2, morning, DEFAULT_QUIET);
-    expect(fromMorning && formatTorontoLocal(fromMorning)).toBe(
-      "2026-12-03T15:00",
-    );
+  test("the second call is the next day, at a different time of day", () => {
+    const at = (minutes: number) => {
+      const due = welcomeDueAt(
+        2,
+        fromToronto(2026, 12, 1, minutes),
+        DEFAULT_QUIET,
+      );
+      return due && formatTorontoLocal(due);
+    };
+    // The missed text an hour after a 14:00 call; the next slot 2 hours on.
+    expect(at(15 * 60)).toBe("2026-12-02T18:30");
+    expect(at(10 * 60)).toBe("2026-12-02T15:00");
+    // An evening Start rolls to the next morning, not the day after.
+    expect(at(19 * 60 + 30)).toBe("2026-12-02T11:00");
   });
 
   test("no step but the final SMS lands after the cutoff, and the plan always ends with it", () => {
@@ -203,6 +214,13 @@ describe("welcome plan", () => {
     expect(welcomeStepNow(2, after, null)).toBe(2);
     expect(welcomeStepNow(0, after, cutoff)).toBe(0);
     expect(welcomeStepNow(final, after, cutoff)).toBe(final);
+  });
+
+  test("a step saved under the older six-call plan becomes the welcome text", () => {
+    const final = WELCOME_PLAN.length - 1;
+    for (const index of [4, 5, 6, 7]) {
+      expect(welcomeStepNow(index, new Date(), null)).toBe(final);
+    }
   });
 
   test("without a cutoff the plan runs in full", () => {

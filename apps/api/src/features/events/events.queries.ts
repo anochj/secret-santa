@@ -26,6 +26,7 @@ import {
   webhookEvents,
   wishlistItems,
 } from "../../db/schema";
+import { welcomedByText } from "../scheduler/welcome-plan";
 import { attentionReasons } from "./attention";
 
 export type EventDetails = {
@@ -259,6 +260,7 @@ export function listParticipantProgress(
         .select({
           attempts: scheduledContacts.attempts,
           status: scheduledContacts.status,
+          payload: scheduledContacts.payload,
         })
         .from(scheduledContacts)
         .where(
@@ -338,6 +340,9 @@ export function listParticipantProgress(
       wishlistCount,
       welcomeAttempts: welcome?.attempts ?? 0,
       welcomeStatus: welcome?.status ?? null,
+      // So the organizer can tell they may never have talked with Santa.
+      welcomedByText:
+        row.onboardedAt !== null && welcomedByText(welcome?.payload),
       problem: problem ?? null,
       attention: attentionReasons({
         onboarded: row.onboardedAt !== null,
