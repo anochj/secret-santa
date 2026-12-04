@@ -420,7 +420,7 @@ describe("runSchedulerTick", () => {
     expect(fakes.voice.calls).toHaveLength(3);
   });
 
-  test("inbound calls take a live slot until 16 minutes without a webhook", async () => {
+  test("inbound calls take a live slot until 20 minutes without a webhook", async () => {
     const { eventId, bala } = pairedEvent();
     startEvent(db, eventId, afternoon);
     limits = { ...limits, live: 1 };
@@ -436,8 +436,11 @@ describe("runSchedulerTick", () => {
     await tick(afternoon);
     expect(fakes.voice.calls).toHaveLength(0);
 
+    await tick(new Date(afternoon.getTime() + 20 * 60_000));
+    expect(fakes.voice.calls).toHaveLength(0);
+
     // No post-call webhook came, so the call stops counting.
-    await tick(new Date(afternoon.getTime() + 16 * 60_000 + 1));
+    await tick(new Date(afternoon.getTime() + 20 * 60_000 + 1));
     expect(fakes.voice.calls).toHaveLength(1);
   });
 

@@ -61,11 +61,12 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** After an integration error, try again without using up a step. */
 const RETRY_AFTER_ERROR_MS = 30 * 60 * 1000;
 /**
- * A call with no post-call webhook stops counting as live after this: the
- * agent's 900-second limit plus a minute of ringing, so a lost webhook
- * frees its slot then.
+ * A call with no post-call webhook stops counting as live after this, so a
+ * lost webhook frees its slot then. The agent's 900-second limit plus room
+ * for ringing, and for a long tick: a call's `started_at` is when the tick
+ * began, not when it dialled.
  */
-const LIVE_CALL_MAX_MS = 16 * 60 * 1000;
+const LIVE_CALL_MAX_MS = 20 * 60 * 1000;
 /** A person at their daily call cap is looked at again an hour later. */
 const CAP_DELAY_MS = 60 * 60 * 1000;
 /** How long a finished nudge waits for its last call's transcript. */
