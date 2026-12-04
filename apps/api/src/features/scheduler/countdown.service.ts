@@ -13,24 +13,33 @@ import {
  * Run each scheduler tick: keeps each welcomed participant's goodbye and
  * deadline heads-up in step with the event's dates (decision 0026). Keys
  * carry the date, so moving it cancels the old topic and queues a new one;
- * moving it back reopens the old one.
+ * moving it back reopens the old one. With the goodbye off, pending goodbyes
+ * are canceled and none are queued.
  */
-export function queueCountdown(db: Queryable, now: Date): void {
+export function queueCountdown(
+  db: Queryable,
+  now: Date,
+  goodbyeOn: boolean,
+): void {
   for (const participantId of listWelcomedInActiveEvents(db)) {
     const target = findContactTarget(db, participantId);
     if (!target?.onboardedAt) continue;
     const pending = listPendingTopics(db, participantId);
 
-    const goodbyeKey = target.eventDate
-      ? `goodbye:participant:${participantId}:${target.eventDate}`
-      : null;
+    const goodbyeKey =
+      goodbyeOn && target.eventDate
+        ? `goodbye:participant:${participantId}:${target.eventDate}`
+        : null;
+    const times =
+      goodbyeOn && target.eventDate
+        ? goodbyeTimes(new Date(target.eventDate))
+        : null;
     for (const t of pending) {
       if (t.kind === "goodbye" && t.dedupeKey !== goodbyeKey) {
         updateTopic(db, t.id, { status: "canceled" });
       }
     }
-    if (goodbyeKey && target.eventDate) {
-      const times = goodbyeTimes(new Date(target.eventDate));
+    if (goodbyeKey && times) {
       if (now < times.endsAt) {
         insertTopic(db, {
           participantId,
@@ -47,7 +56,7 @@ export function queueCountdown(db: Queryable, now: Date): void {
 
     const plan = headsUpPlan({
       giftDeadline: target.giftDeadline ? new Date(target.giftDeadline) : null,
-      eventDate: target.eventDate ? new Date(target.eventDate) : null,
+      goodbyeAt: times?.at ?? null,
       onboardedAt: new Date(target.onboardedAt),
     });
     const headsUpKey = plan

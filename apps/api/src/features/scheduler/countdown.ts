@@ -33,20 +33,21 @@ export function goodbyeTimes(eventDate: Date): {
  * conversation in between covers it, due at 15:00 seven days before. None
  * without a deadline, when the deadline is within 3 days of the goodbye
  * (that call covers it), or when they were welcomed less than a week before
- * it (the welcome just told them).
+ * it (the welcome just told them). `goodbyeAt` is null when no goodbye goes
+ * out: no event date, or the goodbye is off.
  */
 export function headsUpPlan(input: {
   giftDeadline: Date | null;
-  eventDate: Date | null;
+  goodbyeAt: Date | null;
   onboardedAt: Date;
 }): { queueAt: Date; dueAt: Date; deadline: Date } | null {
-  const { giftDeadline: deadline, eventDate, onboardedAt } = input;
+  const { giftDeadline: deadline, goodbyeAt, onboardedAt } = input;
   if (!deadline) return null;
-  if (eventDate) {
-    const goodbye = goodbyeTimes(eventDate).at;
-    if (Math.abs(goodbye.getTime() - deadline.getTime()) < 3 * DAY_MS) {
-      return null;
-    }
+  if (
+    goodbyeAt &&
+    Math.abs(goodbyeAt.getTime() - deadline.getTime()) < 3 * DAY_MS
+  ) {
+    return null;
   }
   if (deadline.getTime() - onboardedAt.getTime() < 7 * DAY_MS) return null;
   return {
