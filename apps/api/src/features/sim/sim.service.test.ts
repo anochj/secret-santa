@@ -256,7 +256,10 @@ describe("sim calls", () => {
     });
     await runSchedulerTick(
       db,
-      { ...withSim(fakes, state), limits: { perPersonPerDay: 5, perDay: 300 } },
+      {
+        ...withSim(fakes, state),
+        limits: { perPersonPerDay: 5, perDay: 300, live: 8 },
+      },
       now,
     );
 

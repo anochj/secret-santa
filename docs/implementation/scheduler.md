@@ -60,6 +60,8 @@ Context marks new items: `recipient_wishlist` shows them with " (new)" on calls 
 
 `CALLS_PER_PERSON_PER_DAY` (5) and `CALLS_PER_DAY` (300) count outbound calls in the last 24 hours. A person at their cap has their call topics looked at again an hour later; at the instance cap, calls wait for a later tick. Either way the tick carries on, so due texts (relays, welcome SMS, wishlist nudges, recipient updates) still go out, for that person too. Outbound `calls.created_at` is stamped with the scheduler's clock so the caps use the same time as the rows they count.
 
+`LIVE_CALLS` (8) caps calls on the line at once, inbound included, below ElevenLabs' Creator concurrency of 10 ([decision 0031](../decisions/0031-live-call-cap.md)). `countLiveCalls` counts calls still `initiated` or `in_progress` that started in the last 16 minutes (`LIVE_CALL_MAX_MS`: the agent's 900-second limit plus ringing), so a call whose post-call webhook never comes stops counting then. At the cap, call topics stay due for the next tick, like the instance cap, so a Start's welcomes go out as earlier calls end.
+
 ## Call gap
 
 Santa leaves at least 2 days between calls it decides on ([decision 0026](../decisions/0026-proactive-topics-and-contact-rules.md)), measured from the last outbound call of any kind. If every due call topic is subject to the gap and it hasn't passed, they move to when it ends (then quiet hours), and the tick carries on with any texts. Callbacks, welcome retries and high-urgency relays skip it; when one of them places a call, that call covers the waiting topics too. Texts don't count.

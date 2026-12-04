@@ -68,7 +68,7 @@ function tick(now: Date) {
     {
       voice: fakes.voice,
       sms: fakes.sms,
-      limits: { perPersonPerDay: 5, perDay: 300 },
+      limits: { perPersonPerDay: 5, perDay: 300, live: 8 },
     },
     now,
   );

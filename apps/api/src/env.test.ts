@@ -27,6 +27,7 @@ describe("parseEnv", () => {
     expect(env.SMS_REPLIES_PER_DAY).toBe(2000);
     expect(env.CALLS_PER_PERSON_PER_DAY).toBe(5);
     expect(env.CALLS_PER_DAY).toBe(300);
+    expect(env.LIVE_CALLS).toBe(8);
     expect(env.LOGIN_CODES_PER_HOUR).toBe(5);
     expect(env.LOGIN_CODES_PER_DAY).toBe(20);
     expect(env.SIM_MODE).toBe(false);

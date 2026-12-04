@@ -38,6 +38,7 @@ Records 0001–0007 capture decisions already made in the PRD (2026-11-09), so t
 | [0028](0028-dashboard-relay-timing-risk.md) | Keep "not answering" and the delivery error, accept the timing risk | Accepted |
 | [0029](0029-shadcn-tailwind-dashboard.md) | Dashboard styled with shadcn/ui on Tailwind v4 | Accepted |
 | [0030](0030-railway-hosting.md) | Host on Railway, deployed from a Dockerfile | Accepted |
+| [0031](0031-live-call-cap.md) | Cap calls on the line at once | Accepted |
 
 ## Template
 

@@ -604,7 +604,7 @@ describe("confirmation SMS", () => {
       {
         voice: createFakeIntegrations().voice,
         sms,
-        limits: { perPersonPerDay: 5, perDay: 300 },
+        limits: { perPersonPerDay: 5, perDay: 300, live: 8 },
       },
       at,
     );
