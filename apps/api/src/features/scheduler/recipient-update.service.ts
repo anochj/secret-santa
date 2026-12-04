@@ -24,9 +24,6 @@ export const RECIPIENT_UPDATE_WAIT_MS = 2 * 60 * 60 * 1000;
  */
 const updatePayload = z.object({ throughItemId: z.number() });
 
-/** How many new items the update text names. */
-const SMS_ITEMS = 3;
-
 /**
  * Where their recipient's list stands, by item ID, for recording what a
  * conversation showed them: 0 for an empty list, undefined with no recipient.
@@ -121,20 +118,10 @@ function throughItemId(update: Topic): number {
 }
 
 /**
- * The update by text, naming the first few new items. Says "your giftee",
- * never a name (decision 0014). `named` are the items it names, which are
- * the only ones it tells them about; the rest stay new.
+ * The update by text, naming every new item. Says "your giftee", never a
+ * name (decision 0014).
  */
-export function recipientUpdateSms(items: WishlistItem[]): {
-  body: string;
-  named: WishlistItem[];
-} {
-  const named = items.slice(0, SMS_ITEMS);
-  const shown = named.map((i) => i.description).join("; ");
-  const rest = items.length - named.length;
-  const more = rest > 0 ? `, and ${rest} more (ask me about them)` : "";
-  return {
-    body: `Santa here! Your giftee added to their wishlist: ${shown}${more}. Text me if you'd like to ask them anything.`,
-    named,
-  };
+export function recipientUpdateSms(items: WishlistItem[]): string {
+  const shown = items.map((i) => i.description).join("; ");
+  return `Santa here! Your giftee added to their wishlist: ${shown}. Text me if you'd like to ask them anything.`;
 }
