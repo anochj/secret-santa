@@ -113,6 +113,7 @@ export function updatePerson(
   personId: number,
   changes: {
     name?: string;
+    phone?: string;
     pronunciation?: string | null;
     language?: "en" | "ta";
   },

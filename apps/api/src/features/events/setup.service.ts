@@ -165,12 +165,18 @@ function insertOne(
   return { ok: true, participantId };
 }
 
+/**
+ * Edits a participant's person and contact method at any status but
+ * archived. The phone can change after Start too: pairings point at the
+ * participant, not the number, so they and the history stay with the person.
+ */
 export function editParticipant(
   db: Db,
   eventId: number,
   participantId: number,
   changes: {
     name?: string;
+    phone?: string;
     pronunciation?: string | null;
     language?: (typeof languages)[number];
     contactPreference?: (typeof contactPreferences)[number] | null;
@@ -179,10 +185,23 @@ export function editParticipant(
   return db.transaction((tx): SetupResult => {
     const row = findParticipantInEvent(tx, eventId, participantId);
     if (!row) return fail(404, "Participant not found.");
-    const { contactPreference, ...person } = changes;
+    const { contactPreference, phone: phoneInput, ...person } = changes;
+    let phone: string | undefined;
+    if (phoneInput !== undefined) {
+      phone = normalizePhone(phoneInput);
+      if (!phone) return fail(400, "That doesn't look like a phone number.");
+      const owner = findPersonByPhone(tx, phone);
+      if (owner?.id !== row.personId) {
+        if (owner) return fail(409, "Someone else already has this number.");
+        if (findEvent(tx, eventId)?.status === "archived") {
+          return fail(409, "This event is archived.");
+        }
+      }
+    }
     updatePerson(tx, row.personId, {
       ...person,
       ...(person.name !== undefined ? { name: person.name.trim() } : {}),
+      ...(phone !== undefined ? { phone } : {}),
     });
     // Null is a real value here: "let them choose" on the welcome call.
     if (contactPreference !== undefined) {

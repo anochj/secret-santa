@@ -582,6 +582,7 @@ function EditForm({
   done: () => void;
 }) {
   const [name, setName] = useState(participant.name);
+  const [phone, setPhone] = useState(formatPhone(participant.phone));
   const [pronunciation, setPronunciation] = useState(
     participant.pronunciation ?? "",
   );
@@ -597,6 +598,7 @@ function EditForm({
         param: { ...param, participantId: String(participant.id) },
         json: {
           name,
+          phone,
           pronunciation: pronunciation.trim() || null,
           language,
           contactPreference: contact === "" ? null : contact,
@@ -618,12 +620,21 @@ function EditForm({
           </span>
         </h3>
       </div>
-      <Fields className="md:grid-cols-4">
+      <Fields>
         <Label>
           Name
           <Input
             value={name}
             onChange={(e) => setName(e.target.value)}
+            required
+          />
+        </Label>
+        <Label>
+          Phone
+          <Input
+            type="tel"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
             required
           />
         </Label>

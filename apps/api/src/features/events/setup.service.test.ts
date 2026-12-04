@@ -226,6 +226,67 @@ describe("editing and removing", () => {
     expect(db.select().from(people).get()?.name).toBe("Priya");
   });
 
+  test("the phone can change after Start, keeping the pairing", () => {
+    const eventId = newEvent();
+    const a = add(eventId, "4165550100", "A");
+    add(eventId, "4165550101", "B");
+    add(eventId, "4165550102", "C");
+    runPairing(db, eventId);
+    db.update(events)
+      .set({ status: "active" })
+      .where(eq(events.id, eventId))
+      .run();
+    const before = db.select().from(pairings).all();
+
+    expect(
+      editParticipant(db, eventId, a, { phone: "(647) 555-0199" }),
+    ).toEqual({ ok: true });
+    const person = db.select().from(people).where(eq(people.name, "A")).get();
+    expect(person?.phone).toBe("+16475550199");
+    expect(db.select().from(pairings).all()).toEqual(before);
+    expect(status(eventId)).toBe("active");
+
+    // The same number again is fine; nothing changes.
+    expect(editParticipant(db, eventId, a, { phone: "6475550199" }).ok).toBe(
+      true,
+    );
+  });
+
+  test("a phone change is refused if invalid, taken or archived", () => {
+    const eventId = newEvent();
+    const a = add(eventId, "4165550100", "A");
+    add(eventId, "4165550101", "B");
+    // Someone kept from another event, not in this one.
+    add(newEvent(), "4165550102", "C");
+
+    expect(editParticipant(db, eventId, a, { phone: "12" })).toMatchObject({
+      ok: false,
+      status: 400,
+    });
+    for (const taken of ["4165550101", "4165550102"]) {
+      expect(
+        editParticipant(db, eventId, a, { name: "Changed", phone: taken }),
+      ).toMatchObject({ ok: false, status: 409 });
+    }
+    db.update(events)
+      .set({ status: "archived" })
+      .where(eq(events.id, eventId))
+      .run();
+    expect(
+      editParticipant(db, eventId, a, { phone: "6475550199" }),
+    ).toMatchObject({ ok: false, status: 409 });
+    // The dashboard always sends the phone; unchanged is fine when archived.
+    expect(
+      editParticipant(db, eventId, a, { name: "A", phone: "4165550100" }),
+    ).toEqual({ ok: true });
+
+    // A refused edit changes nothing, not even the name sent with it.
+    expect(
+      db.select().from(people).where(eq(people.phone, "+14165550100")).get()
+        ?.name,
+    ).toBe("A");
+  });
+
   test("removing someone deletes their rows and exclusions", () => {
     const eventId = newEvent();
     const a = add(eventId, "4165550100", "A");

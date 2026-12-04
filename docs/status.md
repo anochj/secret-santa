@@ -37,7 +37,7 @@ All P0 code is built and tested with fakes. What's left is the real-phone rehear
 | Relay | Anonymous giver ↔ receiver questions by SMS and call | 🟨 | Built and tested with fakes ([relays.md](implementation/relays.md)); not tried on a real phone. [0021](decisions/0021-relays-in-mvp.md) |
 | Auth | SMS one-time code login for every role | ✅ | [auth.md](implementation/auth.md). [0018](decisions/0018-shared-instance-roles.md) |
 | Dashboard | Superadmin: events, organizers, everything but pairings and message contents | ✅ | [dashboard.md](implementation/dashboard.md); cap hits not recorded yet |
-| Dashboard | Organizer: own events, participants by phone, exclusions, pairing, Start, progress | ✅ | |
+| Dashboard | Organizer: own events, participants by phone, exclusions, pairing, Start, progress | ✅ | A participant's phone can be changed at any status ([dashboard.md](implementation/dashboard.md)) |
 | Dashboard | Participant: event details, own preferences and wishlist, recipient once active | ✅ | [dashboard.md](implementation/dashboard.md) |
 | Reliability | Raw webhooks saved first; dedupe by external ID | ✅ | ElevenLabs call-start and post-call, Twilio SMS; call status comes with outbound calls |
 | Reliability | Limits from env (calls, SMS replies, login codes, call length) | ✅ | Call length is set on the ElevenLabs agent. [0020](decisions/0020-welcome-and-contact-rules.md) |

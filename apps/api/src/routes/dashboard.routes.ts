@@ -207,6 +207,7 @@ export function dashboardRoutes({ db, integrations }: AppDeps) {
         "json",
         z.object({
           name: z.string().min(1).max(100).optional(),
+          phone: z.string().max(32).optional(),
           pronunciation: z.string().max(100).nullable().optional(),
           language: z.enum(languages).optional(),
           contactPreference: z.enum(contactPreferences).nullable().optional(),
