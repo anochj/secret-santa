@@ -17,6 +17,7 @@ import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { api, type MyPageData, type Sendable, send } from "../api";
 import { sleepsUntil } from "../format";
+import { useTitle } from "../use-title";
 
 const contactOptions = [
   { value: "call", label: "Phone calls" },
@@ -38,6 +39,7 @@ function day(iso: string): string {
 
 /** A participant's own page: their event, preferences and wishlist, and their recipient once Santa reveals it. */
 export function MyPage() {
+  useTitle("My stocking");
   const [page, setPage] = useState<MyPageData | null>(null);
 
   const load = useCallback(async () => {

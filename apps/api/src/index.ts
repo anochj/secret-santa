@@ -39,7 +39,19 @@ const app = createApp({
 
 // The built dashboard, same origin as the API (decision 0019). apps/admin
 // sits next to apps/api.
-app.use("/*", serveStatic({ root: join(import.meta.dir, "../../admin/dist") }));
+const adminDist = join(import.meta.dir, "../../admin/dist");
+// Link previews need absolute URLs and only the API knows its domain, so the
+// page's %PUBLIC_BASE_URL% placeholders are filled in once here.
+const indexFile = Bun.file(join(adminDist, "index.html"));
+if (await indexFile.exists()) {
+  const indexHtml = (await indexFile.text()).replaceAll(
+    "%PUBLIC_BASE_URL%",
+    env.PUBLIC_BASE_URL,
+  );
+  app.get("/", (c) => c.html(indexHtml));
+  app.get("/index.html", (c) => c.html(indexHtml));
+}
+app.use("/*", serveStatic({ root: adminDist }));
 
 const server = Bun.serve({ port: env.PORT, fetch: app.fetch });
 console.log(`API listening on ${server.url}`);
