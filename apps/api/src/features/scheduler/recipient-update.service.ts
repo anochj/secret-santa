@@ -24,9 +24,6 @@ export const RECIPIENT_UPDATE_WAIT_MS = 2 * 60 * 60 * 1000;
  */
 const updatePayload = z.object({ throughItemId: z.number() });
 
-/** How many new items the update text names. */
-const SMS_ITEMS = 3;
-
 /**
  * Where their recipient's list stands, by item ID, for recording what a
  * conversation showed them: 0 for an empty list, undefined with no recipient.
@@ -120,21 +117,30 @@ function throughItemId(update: Topic): number {
   return updatePayload.safeParse(update.payload).data?.throughItemId ?? 0;
 }
 
+/** Twilio refuses a text longer than this. */
+export const SMS_MAX_CHARS = 1600;
+
 /**
- * The update by text, naming the first few new items. Says "your giftee",
- * never a name (decision 0014). `named` are the items it names, which are
- * the only ones it tells them about; the rest stay new.
+ * The update by text, naming every new item that fits in one Twilio message.
+ * Says "your giftee", never a name (decision 0014). `named` are the items it
+ * names, the only ones it tells them about; the rest stay new. It always
+ * names the first, cut short if it alone is too long.
  */
 export function recipientUpdateSms(items: WishlistItem[]): {
   body: string;
   named: WishlistItem[];
 } {
-  const named = items.slice(0, SMS_ITEMS);
-  const shown = named.map((i) => i.description).join("; ");
-  const rest = items.length - named.length;
-  const more = rest > 0 ? `, and ${rest} more (ask me about them)` : "";
-  return {
-    body: `Santa here! Your giftee added to their wishlist: ${shown}${more}. Text me if you'd like to ask them anything.`,
-    named,
-  };
+  const text = (shown: string, rest: number) =>
+    `Santa here! Your giftee added to their wishlist: ${shown}${rest > 0 ? `, and ${rest} more (ask me about them)` : ""}. Text me if you'd like to ask them anything.`;
+  const list = (n: number) =>
+    items
+      .slice(0, n)
+      .map((i) => i.description)
+      .join("; ");
+  let n = items.length;
+  while (n > 1 && text(list(n), items.length - n).length > SMS_MAX_CHARS) n--;
+  let shown = list(n);
+  const room = SMS_MAX_CHARS - text("", items.length - n).length;
+  if (shown.length > room) shown = `${shown.slice(0, room - 1)}…`;
+  return { body: text(shown, items.length - n), named: items.slice(0, n) };
 }

@@ -804,7 +804,7 @@ describe("recipient updates", () => {
     expect(updates(asha.id)).toHaveLength(1);
   });
 
-  test("a text names three items; the rest stay new for next time", async () => {
+  test("a text names every new item, and they're all heard", async () => {
     const { asha, bala } = welcomedAsha("sms");
     for (const item of ["Socks", "Scarf", "Mug", "Gloves"]) {
       addItem(bala.id, item);
@@ -812,12 +812,11 @@ describe("recipient updates", () => {
     await tick(afternoon);
     await tick(later(2 * HOUR));
     expect(fakes.sms.sent.map((m) => m.body)).toEqual([
-      "Santa here! Your giftee added to their wishlist: Socks; Scarf; Mug, and 1 more (ask me about them). Text me if you'd like to ask them anything.",
+      "Santa here! Your giftee added to their wishlist: Socks; Scarf; Mug; Gloves. Text me if you'd like to ask them anything.",
     ]);
     expect(buildCallContext(db, asha.id).recipient_wishlist).toBe(
-      "1. Socks\n2. Scarf\n3. Mug\n4. Gloves (new)",
+      "1. Socks\n2. Scarf\n3. Mug\n4. Gloves",
     );
-    // That batch had its text; no second one for Gloves alone.
     await tick(later(5 * HOUR));
     expect(fakes.sms.sent).toHaveLength(1);
     expect(updates(asha.id)).toHaveLength(1);
