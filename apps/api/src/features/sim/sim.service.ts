@@ -155,19 +155,32 @@ export function answerSimCall(
 }
 
 /**
- * Lets one of Santa's calls ring out. Nothing reaches the post-call path,
- * as with a real call nobody answers; the scheduler retries as usual.
+ * Lets one of Santa's calls ring out. Like a real call nobody answers, it
+ * sends a `call_initiation_failure` through the post-call path, which ends
+ * the call and frees its live-call slot (decision 0031). The scheduler
+ * retries as usual.
  */
-export function declineSimCall(
+export async function declineSimCall(
+  db: Db,
+  deps: { llm: Llm; sms: Sms },
   state: SimState,
   conversationId: string,
   now: Date,
-): SimResult {
+): Promise<SimResult> {
   const call = state.calls.get(conversationId);
   if (call?.state !== "ringing") return NO_CALL;
   state.calls.delete(conversationId);
   state.record(
     { kind: "call_ended", phone: call.phone, conversationId, how: "declined" },
+    now,
+  );
+  await receivePostCall(
+    db,
+    deps,
+    JSON.stringify({
+      type: "call_initiation_failure",
+      data: { conversation_id: conversationId, failure_reason: "no-answer" },
+    }),
     now,
   );
   return { ok: true };

@@ -72,8 +72,14 @@ export function simRoutes({ db, integrations, limits, state, tick }: SimDeps) {
       const result = answerSimCall(state, c.req.valid("param").id, new Date());
       return result.ok ? c.json(result, 200) : c.json(result, 400);
     })
-    .post("/calls/:id/decline", zValidator("param", callParam), (c) => {
-      const result = declineSimCall(state, c.req.valid("param").id, new Date());
+    .post("/calls/:id/decline", zValidator("param", callParam), async (c) => {
+      const result = await declineSimCall(
+        db,
+        { llm: integrations.llm, sms: integrations.sms },
+        state,
+        c.req.valid("param").id,
+        new Date(),
+      );
       return result.ok ? c.json(result, 200) : c.json(result, 400);
     })
     .post(

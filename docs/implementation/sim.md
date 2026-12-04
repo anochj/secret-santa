@@ -31,7 +31,7 @@ In the TUI:
 | Tab, ↑, ↓ | Switch fake participant (clears the half-typed line) |
 | Plain text | Text Santa as them, or speak on their live call |
 | `/call` | Call Santa, or answer if Santa is calling |
-| `/answer`, `/decline` | Pick up or let Santa's call ring out |
+| `/answer`, `/decline` | Pick up, or let Santa's call ring out (a `call_initiation_failure` with `no-answer` goes through the post-call path, as for a real call) |
 | `/hangup` | End the call; post-call processing runs |
 | `/skip` | Make their pending topics due now and run a tick |
 | `/quit` | Exit |
