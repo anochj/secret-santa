@@ -42,6 +42,7 @@ Records 0001–0007 capture decisions already made in the PRD (2026-11-09), so t
 | [0032](0032-goodbye-off-by-default.md) | Goodbye off by default | Accepted |
 | [0033](0033-phone-edits-after-start.md) | Organizers can change a phone number after Start | Accepted |
 | [0034](0034-two-welcome-calls.md) | Two welcome calls, then the welcome by text | Accepted |
+| [0036](0036-budget-nudge.md) | Santa nudges on over-budget wishlist items, then adds them | Accepted |
 
 ## Template
 

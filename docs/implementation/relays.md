@@ -22,6 +22,8 @@ Every relay travels along one pairing, in `relay_messages` with a `direction` ([
 
 Senders: the SMS tools `message_my_giftee` and `message_my_santa`, and `relays` in post-call extraction.
 
+Only those two lines exist, so a message for anyone else by name can't be sent. The voice and SMS prompts tell Santa to say so and offer the two lines instead, never to promise it, and never to guess whether a named person is their Secret Santa. Extraction leaves such a message out even if Santa agreed to it. Before this, Santa told a caller it would say hi to a relative they named, and nothing went out.
+
 ## Delivery
 
 - **SMS**: "A message from your Secret Santa: …" or "A message from your giftee: …", stored as a Santa SMS with `relay_line` set, so memory labels it `[from your Secret Santa]` ([decision 0022](../decisions/0022-agent-context-window.md)). The text goes out as soon as it's queued, and the minute tick sends any that are held or retrying. Whichever gets there first claims the topic (`claimTopic` pushes its due time 30 minutes on) and sends it, so a tick that lands mid-send can't send it twice. If the process dies mid-send, the claim runs out and it's sent again.

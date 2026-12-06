@@ -31,7 +31,7 @@ All P0 code is built and tested with fakes. What's left is the real-phone rehear
 | Calls | Prompt built from sections in code (who called, why, welcome, screening); lighter tone; opening line per situation | 🟨 | Tested with fakes; tone not tried on a real call. Tamil lines pending. [0024](decisions/0024-prompt-sections-and-tone.md) |
 | Onboarding | Welcome call: contact method + quiet hours, then reveal | 🟨 | Built and tested with fakes; not tried on a real phone. [0020](decisions/0020-welcome-and-contact-rules.md) |
 | SMS | Inbound SMS LLM agent with sender-scoped tools | 🟨 | Built and tested with fakes ([sms.md](implementation/sms.md)); not tried on a real phone |
-| Wishlist | Add/remove; URL optional; link-only gets generated description | ✅ | By call (extraction) and SMS (tools); link-only described from the URL |
+| Wishlist | Add/remove; URL optional; link-only gets generated description | ✅ | By call (extraction) and SMS (tools); link-only described from the URL; Santa mentions the budget before adding an item clearly over it ([0036](decisions/0036-budget-nudge.md)) |
 | Pairing | One-loop random pairing with all constraints and clear failure | ✅ | Done ([0016](decisions/0016-pairing-one-loop-backtracking.md), [pairing.md](implementation/pairing.md)); run from the dashboard |
 | Pairing | Start: unlock pairings, begin welcome calls | ✅ | [scheduler.md](implementation/scheduler.md); Start button on the event page. [0012](decisions/0012-event-lifecycle.md) |
 | Relay | Anonymous giver ↔ receiver questions by SMS and call | 🟨 | Built and tested with fakes ([relays.md](implementation/relays.md)); not tried on a real phone. [0021](decisions/0021-relays-in-mvp.md) |
