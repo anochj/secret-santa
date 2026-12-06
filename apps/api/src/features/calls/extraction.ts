@@ -95,7 +95,9 @@ export const extractionSchema = z.object({
           ),
       }),
     )
-    .describe("Anonymous messages the caller asked Santa to pass on."),
+    .describe(
+      "Anonymous messages the caller asked Santa to pass on to the person they're buying for or to their own Secret Santa. Leave out messages meant for anyone else, even if Santa said it would pass them on.",
+    ),
   call_summary: z
     .string()
     .describe(
