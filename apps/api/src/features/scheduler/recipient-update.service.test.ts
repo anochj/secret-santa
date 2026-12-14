@@ -16,6 +16,15 @@ describe("recipientUpdateSms", () => {
     });
   });
 
+  test("includes an item's link, so they can buy the right one", () => {
+    const items = [
+      { id: 1, description: "Wool scarf", url: "https://example.com/scarf" },
+    ];
+    expect(recipientUpdateSms(items).body).toContain(
+      "Wool scarf (https://example.com/scarf)",
+    );
+  });
+
   test("past Twilio's limit, names what fits and counts the rest", () => {
     const items = Array.from({ length: 40 }, (_, i) =>
       item(i + 1, `Item ${i + 1} ${"x".repeat(60)}`),

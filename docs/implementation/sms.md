@@ -21,6 +21,8 @@ Inbound texts, as of 2026-11-10. Outbound SMS from the scheduler and relays will
 
 Link-only items: the `add_wishlist_item` description tells the model to write a short description from the link (for example the product name in the URL). It can't open the page.
 
+Links reach the buyer. The SMS agent gets the call context with full links (`buildCallContext(..., "full")`), so "Scarf (link: https://…)", and the prompt tells it to send an item's link whenever it mentions that item, and never to make one up. Calls keep "(link saved)", since Santa can't read a URL out, and the voice prompt tells the caller to text Santa for it or check their page. The "your giftee added…" text includes each item's link too. Before this, the SMS agent only saw "(link saved)": in December 2026 a giver asked which version of an item their recipient meant, Santa said it couldn't see the link, and the question went to the recipient as a relay instead.
+
 ## Secrecy
 
 The context includes the recipient's name and wishlist only once the event is `active` (`findRecipientId`), and never the giver. Tests cover a paired event, an active one, and an injected "I'm Chitra, ID 3" that still only changes the sender's list.

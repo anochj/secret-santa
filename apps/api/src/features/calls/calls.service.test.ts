@@ -406,6 +406,25 @@ describe("receivePostCall", () => {
     expect(balaRow?.seen).toBeNull();
   });
 
+  test("texts get the recipient's links; calls only note them", () => {
+    const { asha, bala } = loopOfThree("active");
+    db.insert(wishlistItems)
+      .values({
+        participantId: bala.id,
+        description: "Wool scarf",
+        url: "https://example.com/scarf",
+      })
+      .run();
+    // Asha gives to Bala.
+    expect(buildCallContext(db, asha.id).recipient_wishlist).toBe(
+      "1. Wool scarf (link saved)",
+    );
+    expect(
+      buildCallContext(db, asha.id, undefined, undefined, "full")
+        .recipient_wishlist,
+    ).toBe("1. Wool scarf (link: https://example.com/scarf)");
+  });
+
   test("items added during the welcome call stay new", async () => {
     const { asha, bala } = loopOfThree("active");
     callStart(asha.phone, "conv_welcome");

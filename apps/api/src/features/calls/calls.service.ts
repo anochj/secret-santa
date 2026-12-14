@@ -70,6 +70,8 @@ export function buildCallContext(
   call: CallSituation = { direction: "inbound" },
   /** 0 to 1, picks the opening line. */
   variety = Math.random(),
+  /** Texts can carry a link; a call can't read one out, so it only notes it. */
+  links: "full" | "noted" = "noted",
 ): CallVariables {
   const profile = findParticipantProfile(db, participantId);
   if (!profile) return unknownCallerVariables();
@@ -84,7 +86,7 @@ export function buildCallContext(
       ? {
           name: recipientName,
           wishlist: listWishlist(db, recipientId).map((item) => ({
-            text: describe(item),
+            text: describe(item, links),
             isNew: seen !== null && item.id > seen,
           })),
           surpriseMe: wantsSurprise(db, recipientId),
@@ -95,7 +97,9 @@ export function buildCallContext(
     profile,
     call,
     variety,
-    myWishlist: listWishlist(db, participantId).map(describe),
+    myWishlist: listWishlist(db, participantId).map((item) =>
+      describe(item, links),
+    ),
     recipient,
     relayNews: pendingRelayCalls(db, participantId).map((r) => ({
       line: r.line,
@@ -110,8 +114,14 @@ function varietyFrom(conversationId: string): number {
   return hash.readUInt32BE(0) / 2 ** 32;
 }
 
-function describe(item: { description: string; url: string | null }) {
-  return item.url ? `${item.description} (link saved)` : item.description;
+function describe(
+  item: { description: string; url: string | null },
+  links: "full" | "noted",
+) {
+  if (!item.url) return item.description;
+  return links === "full"
+    ? `${item.description} (link: ${item.url})`
+    : `${item.description} (link saved)`;
 }
 
 const callStartPayload = z.object({

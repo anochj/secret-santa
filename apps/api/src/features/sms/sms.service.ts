@@ -158,7 +158,13 @@ async function answerSms(
   }
 
   // Context first, so its recent entries don't repeat the message itself.
-  const vars = buildCallContext(db, participantId);
+  const vars = buildCallContext(
+    db,
+    participantId,
+    undefined,
+    undefined,
+    "full",
+  );
   const recipientSeen = recipientSnapshot(db, participantId);
   const context = renderSmsContext(vars);
   // Texting before the welcome call gets the welcome by text (decision 0026).

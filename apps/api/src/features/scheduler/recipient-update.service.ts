@@ -135,7 +135,7 @@ export function recipientUpdateSms(items: WishlistItem[]): {
   const list = (n: number) =>
     items
       .slice(0, n)
-      .map((i) => i.description)
+      .map((i) => (i.url ? `${i.description} (${i.url})` : i.description))
       .join("; ");
   let n = items.length;
   while (n > 1 && text(list(n), items.length - n).length > SMS_MAX_CHARS) n--;
