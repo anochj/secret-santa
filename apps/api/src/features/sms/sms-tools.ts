@@ -153,8 +153,13 @@ export async function runSmsTool(
         { from: participantId, to, body: message, urgency },
         now,
       );
-      if (result.ok)
-        return `Sent to ${to === "my_giftee" ? "the person they're buying for" : "their Secret Santa, the one buying for them"}.`;
+      const who =
+        to === "my_giftee"
+          ? "the person they're buying for"
+          : "their Secret Santa, the one buying for them";
+      if (result.ok && result.duplicate)
+        return `Not sent again: that exact message already went to ${who} in the last hour.`;
+      if (result.ok) return `Sent to ${who}.`;
       return result.reason === "not_active"
         ? "Not sent: pairings aren't out yet."
         : "Not sent: the message mentions the sender's name. Rewrite it without names and try again.";

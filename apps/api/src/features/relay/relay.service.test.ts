@@ -120,6 +120,19 @@ describe("sending relays", () => {
     expect(row?.relayLine).toBe("my_santa");
   });
 
+  test("the same message within an hour isn't sent twice", async () => {
+    const { bala } = loop();
+    const ask = { message: "What's your shirt size?", urgency: "medium" };
+    await tool(bala.id, "message_my_giftee", ask);
+    const again = await tool(bala.id, "message_my_giftee", ask);
+
+    expect(again).toBe(
+      "Not sent again: that exact message already went to the person they're buying for in the last hour.",
+    );
+    expect(fakes.sms.sent).toHaveLength(1);
+    expect(db.select().from(relayMessages).all()).toHaveLength(1);
+  });
+
   test("a reply to my Secret Santa reaches the giver and reveals nothing to me", async () => {
     const { asha, bala } = loop();
     // Asha gives to Bala. Bala replies to his Secret Santa without knowing who.

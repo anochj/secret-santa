@@ -25,6 +25,7 @@ import {
 import {
   findPairingAsGiver,
   findPairingAsReceiver,
+  findRecentRelay,
   findRelayMessage,
   findSenderNames,
   insertRelayMessage,
@@ -40,10 +41,12 @@ export const relayPayload = z.object({
 export type RelayPayload = z.infer<typeof relayPayload>;
 
 export type SendRelayResult =
-  | { ok: true }
+  | { ok: true; duplicate?: true }
   | { ok: false; reason: "not_active" | "contains_name" };
 
 const RETRY_AFTER_ERROR_MS = 30 * 60 * 1000;
+/** A "Perfect!" after Santa sent something once made the agent send it again. */
+const DUPLICATE_WINDOW_MS = 60 * 60 * 1000;
 
 /**
  * Sends an anonymous message along the sender's own pairing (decision 0021).
@@ -75,6 +78,16 @@ export async function sendRelay(
     return { ok: false, reason: "contains_name" };
   }
 
+  const direction =
+    input.to === "my_giftee" ? "giver_to_receiver" : "receiver_to_giver";
+  const repeat = findRecentRelay(db, {
+    pairingId: pairing.pairingId,
+    direction,
+    body,
+    since: new Date(now.getTime() - DUPLICATE_WINDOW_MS),
+  });
+  if (repeat) return { ok: true, duplicate: true };
+
   const receiverId = pairing.otherId;
   const receiver = findContactTarget(db, receiverId);
   if (!receiver) return { ok: false, reason: "not_active" };
@@ -87,8 +100,7 @@ export async function sendRelay(
   const smsTopic = db.transaction((tx) => {
     const relayId = insertRelayMessage(tx, {
       pairingId: pairing.pairingId,
-      direction:
-        input.to === "my_giftee" ? "giver_to_receiver" : "receiver_to_giver",
+      direction,
       body,
       now,
     });
