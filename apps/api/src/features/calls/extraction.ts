@@ -80,7 +80,7 @@ export const extractionSchema = z.object({
         to: z
           .enum(relayLines)
           .describe(
-            "my_giftee for the person they're buying for, my_santa for their own Secret Santa.",
+            "my_giftee for the person they're buying for, my_santa for their own Secret Santa (the one buying for them). Go by what the message is about, not the name the caller used: many say 'my Secret Santa' for the person they're buying for. Anything that helps the caller pick a gift (asking them to add to their wishlist, their size, what they'd like) is my_giftee. Anything that helps someone pick a gift for the caller (what they'd like, their own size, thanks for a gift) is my_santa. An answer goes back to whoever sent the message. Otherwise follow who Santa said it would go to.",
           ),
         message: z
           .string()
@@ -96,7 +96,7 @@ export const extractionSchema = z.object({
       }),
     )
     .describe(
-      "Anonymous messages the caller asked Santa to pass on to the person they're buying for or to their own Secret Santa. Leave out messages meant for anyone else, even if Santa said it would pass them on.",
+      "Anonymous messages the caller asked Santa to pass on to the person they're buying for or to their own Secret Santa. Leave out messages meant for anyone else, even if Santa said it would pass them on, and messages where it isn't clear which of the two they meant.",
     ),
   call_summary: z
     .string()

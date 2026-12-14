@@ -50,9 +50,9 @@ const descriptions: Record<ToolName, string> = {
   set_quiet_hours:
     "Set when Santa must not contact the sender, as 24-hour Toronto times, e.g. 9pm to 9am is 21:00 to 09:00.",
   message_my_giftee:
-    'Anonymously pass a question or answer to the person the sender is buying for. message is just the content, short and with no names ("What\'s your shirt size?"). urgency: high if they need an answer within hours ("I\'m at the mall right now"), low if there\'s no rush, otherwise medium.',
+    'Anonymously pass a question or answer to the person the sender is buying for (their giftee). Use this for anything that helps the sender pick their gift, like asking them to fill in their wishlist, even if the sender calls that person their "Secret Santa". message is just the content, short and with no names ("What\'s your shirt size?"). urgency: high if they need an answer within hours ("I\'m at the mall right now"), low if there\'s no rush, otherwise medium.',
   message_my_santa:
-    "Anonymously pass a question or answer to the sender's own Secret Santa (who is secret). message is just the content, short and with no names (\"Size M\"). urgency: high if they need an answer within hours, low if there's no rush, otherwise medium.",
+    "Anonymously pass a question or answer to the sender's own Secret Santa, the secret person buying for them. Use this for anything that helps someone pick a gift for the sender, like their size or what they meant by an item on their own list. message is just the content, short and with no names (\"Size M\"). urgency: high if they need an answer within hours, low if there's no rush, otherwise medium.",
   complete_welcome:
     "Record that the sender has had their welcome, so Santa stops calling them for it. Call it once, only when your reply tells them who they're buying for.",
   set_surprise_me:
@@ -154,7 +154,7 @@ export async function runSmsTool(
         now,
       );
       if (result.ok)
-        return `Passed along to ${to === "my_giftee" ? "your giftee" : "your Secret Santa"}.`;
+        return `Sent to ${to === "my_giftee" ? "the person they're buying for" : "their Secret Santa, the one buying for them"}.`;
       return result.reason === "not_active"
         ? "Not sent: pairings aren't out yet."
         : "Not sent: the message mentions the sender's name. Rewrite it without names and try again.";
