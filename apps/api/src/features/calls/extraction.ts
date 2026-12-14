@@ -30,7 +30,7 @@ export const extractionSchema = z.object({
       }),
     )
     .describe(
-      "Gifts the caller asked to add to their own wishlist, one per item. Not things already on their list, things they only mused about, or gifts they plan to buy for someone else.",
+      "Gifts the caller asked to add to their own wishlist, one per item. Not things already on their list, things they only mused about, or gifts they plan to buy for someone else. A size or colour goes in the description of the item it's for, never as an item of its own; for an item already on their list, remove it and add it again with the detail.",
     ),
   /** Positions in the numbered wishlist the LLM was shown, not IDs. */
   wishlist_remove: z

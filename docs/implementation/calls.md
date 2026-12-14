@@ -38,5 +38,6 @@ Calls end to end, as of 2026-11-10. Outbound calls from the scheduler ([schedule
 ## Not done yet
 
 - Callback requests are extracted as `callback_at` and queued as topics ([scheduler.md](scheduler.md)). "Call me later" or "any time" with no time means the next day at 18:00, and voice Santa says so; before this, such a promise was never kept.
+- On calls, Santa doesn't make up rules the event details don't cover (it once told a caller gift cards were fine), and a screening assistant's English may arrive written in Tamil letters, so the screening prompt gives examples to sound out; before this, Santa chatted to a screener in Tamil twice.
 - Voice Santa can't text during a call. Twice in December 2026 it promised to text someone their recipient's list or a link after the call, and nothing went out. The only text it may promise now is that list, which the confirmation carries. Relays aren't extracted yet; they come with the relay branch.
 - Not tried on a real phone. Before the rehearsal: paste the prompt, set the agent config above, point both webhooks at the tunnel, and run test calls in English and Tamil, including a voicemail, a screened call (iPhone "Ask Reason for Calling", Pixel Call Screen) and an injection attempt.
