@@ -11,7 +11,7 @@ describe("recipientUpdateSms", () => {
   test("names every item that fits", () => {
     const items = [item(1, "Socks"), item(2, "Scarf")];
     expect(recipientUpdateSms(items)).toEqual({
-      body: "Santa here! Your giftee added to their wishlist: Socks; Scarf. Text me if you'd like to ask them anything.",
+      body: "Santa here! The person you're buying for added to their wishlist: Socks; Scarf. Text me if you'd like to ask them anything.",
       named: items,
     });
   });

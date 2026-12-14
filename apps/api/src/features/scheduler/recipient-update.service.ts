@@ -122,7 +122,7 @@ export const SMS_MAX_CHARS = 1600;
 
 /**
  * The update by text, naming every new item that fits in one Twilio message.
- * Says "your giftee", never a name (decision 0014). `named` are the items it
+ * Says "the person you're buying for", never a name (decision 0014). `named` are the items it
  * names, the only ones it tells them about; the rest stay new. It always
  * names the first, cut short if it alone is too long.
  */
@@ -131,7 +131,7 @@ export function recipientUpdateSms(items: WishlistItem[]): {
   named: WishlistItem[];
 } {
   const text = (shown: string, rest: number) =>
-    `Santa here! Your giftee added to their wishlist: ${shown}${rest > 0 ? `, and ${rest} more (ask me about them)` : ""}. Text me if you'd like to ask them anything.`;
+    `Santa here! The person you're buying for added to their wishlist: ${shown}${rest > 0 ? `, and ${rest} more (ask me about them)` : ""}. Text me if you'd like to ask them anything.`;
   const list = (n: number) =>
     items
       .slice(0, n)

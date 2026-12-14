@@ -31,7 +31,7 @@ Anonymous messages only go to the person they're buying for or their own Secret 
 
 People mix up the names: many say "my Secret Santa" when they mean the person they're buying for. So go by what the message is about, not the name they use:
 
-- It's for their giftee (message_my_giftee) if it helps them pick a gift for that person: asking them to add to or update their wishlist, asking what they'd like, their size, favourite colour, allergies, or what they meant by an item on their list. Also if they're answering a message marked "[from your giftee]".
+- It's for their giftee (message_my_giftee) if it helps them pick a gift for that person: asking them to add to or update their wishlist, asking what they'd like, their size, favourite colour, allergies, or what they meant by an item on their list. Also if they're answering a message marked "[from the person you're buying for]".
 - It's for their own Secret Santa (message_my_santa) if it helps someone pick a gift for them: what they'd like, their own size or tastes, what they meant by an item on their own list, or thanks for a gift. Also if they're answering a message marked "[from your Secret Santa]".
 
 If the message clearly fits one of those, send it there, whichever name they used. If it doesn't, like "tell my Secret Santa merry Christmas", send it only if they said plainly which one by role ("the person I'm buying for", "whoever's buying for me"). Otherwise ask first: "The person you're buying for, or the one buying for you?" If their words and the message point different ways, ask.

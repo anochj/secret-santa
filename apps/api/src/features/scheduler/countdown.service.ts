@@ -92,7 +92,7 @@ function spokenDay(date: Date): string {
 
 /** The heads-up by text. Never a name (decision 0014). */
 export function headsUpSms(eventName: string, deadline: Date): string {
-  return `Santa here! A heads-up: gifts for ${eventName} are due ${spokenDay(deadline)}. Text me if you'd like to see your giftee's wishlist again.`;
+  return `Santa here! A heads-up: gifts for ${eventName} are due ${spokenDay(deadline)}. Text me if you'd like to see the wishlist of the person you're buying for again.`;
 }
 
 /** The goodbye by text, for texters and a missed goodbye call. */

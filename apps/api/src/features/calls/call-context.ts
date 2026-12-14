@@ -152,7 +152,7 @@ export function buildCallVariables(input: CallContextInput): CallVariables {
         : input.relayNews
             .map(
               (r) =>
-                `From ${r.line === "my_santa" ? "your Secret Santa" : "your giftee"}: ${r.body}`,
+                `From ${r.line === "my_santa" ? "your Secret Santa" : "the person you're buying for"}: ${r.body}`,
             )
             .join("\n"),
     memory: input.memory,

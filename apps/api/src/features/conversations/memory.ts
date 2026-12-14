@@ -23,7 +23,7 @@ export function renderMemory(
     const line = entry.relayLine
       ? entry.relayLine === "my_santa"
         ? " [from your Secret Santa]"
-        : " [from your giftee]"
+        : " [from the person you're buying for]"
       : "";
     return `[${day} SMS]${line} ${who}: ${entry.body}`;
   });

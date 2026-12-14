@@ -716,7 +716,7 @@ describe("confirmation SMS", () => {
         "Ho ho ho! Here's what I noted from our call:",
         "- Added to your wishlist: Board game",
         "- Removed: Old mug",
-        '- Passed on to your giftee: "someone asks your size"',
+        `- Passed on to the person you're buying for: "someone asks your size"`,
         "Text me if I got anything wrong.",
       ].join("\n"),
     );

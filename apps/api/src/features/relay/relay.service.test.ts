@@ -131,7 +131,9 @@ describe("sending relays", () => {
     expect(result).toBe("Sent to their Secret Santa, the one buying for them.");
     expect(result).not.toContain("Asha");
     expect(fakes.sms.sent.map((s) => s.to)).toEqual([asha.phone]);
-    expect(fakes.sms.sent[0]?.body).toContain("A message from your giftee");
+    expect(fakes.sms.sent[0]?.body).toContain(
+      "A message from the person you're buying for",
+    );
     expect(fakes.sms.sent[0]?.body).not.toContain("Bala");
 
     // Bala's own context still never names his giver.

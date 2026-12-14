@@ -867,7 +867,7 @@ describe("recipient updates", () => {
     await tick(afternoon);
     await tick(later(2 * HOUR));
     expect(fakes.sms.sent.map((m) => m.body)).toEqual([
-      "Santa here! Your giftee added to their wishlist: Socks; Scarf; Mug; Gloves. Text me if you'd like to ask them anything.",
+      "Santa here! The person you're buying for added to their wishlist: Socks; Scarf; Mug; Gloves. Text me if you'd like to ask them anything.",
     ]);
     expect(buildCallContext(db, asha.id).recipient_wishlist).toBe(
       "1. Socks\n2. Scarf\n3. Mug\n4. Gloves",
@@ -889,7 +889,7 @@ describe("recipient updates", () => {
       expect(fakes.sms.sent.map((m) => [m.to, m.body])).toEqual([
         [
           asha.phone,
-          "Santa here! Your giftee added to their wishlist: Socks. Text me if you'd like to ask them anything.",
+          "Santa here! The person you're buying for added to their wishlist: Socks. Text me if you'd like to ask them anything.",
         ],
       ]);
       expect(fakes.sms.sent[0]?.body).not.toContain("Bala");
