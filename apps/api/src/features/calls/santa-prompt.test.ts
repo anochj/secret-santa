@@ -92,10 +92,10 @@ describe("renderSantaPrompt", () => {
   test("messages appear only when some are waiting", () => {
     expect(renderSantaPrompt(known())).not.toContain("# Messages waiting");
     const prompt = renderSantaPrompt(
-      known({ relay_news: "From your giftee: thanks!" }),
+      known({ relay_news: "From the person you're buying for: thanks!" }),
     );
     expect(prompt).toContain("# Messages waiting");
-    expect(prompt).toContain("From your giftee: thanks!");
+    expect(prompt).toContain("From the person you're buying for: thanks!");
   });
 
   test("an unknown caller gets only the hang-up prompt", () => {
@@ -110,7 +110,7 @@ describe("renderSantaPrompt", () => {
       known({
         ...paired,
         call_direction: "outbound",
-        relay_news: "From your giftee: thanks!",
+        relay_news: "From the person you're buying for: thanks!",
       }),
     );
     const screening = prompt.slice(

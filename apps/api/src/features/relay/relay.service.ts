@@ -17,7 +17,9 @@ import { insertSms } from "../sms/sms.queries";
 import {
   callDelayMs,
   containsName,
+  containsPhone,
   nameTerms,
+  RELAY_MAX_CHARS,
   relaySmsText,
   relayUrgency,
   type Urgency,
@@ -25,8 +27,10 @@ import {
 import {
   findPairingAsGiver,
   findPairingAsReceiver,
+  findRecentRelay,
   findRelayMessage,
   findSenderNames,
+  hasRelaySince,
   insertRelayMessage,
   markRelayDelivered,
 } from "./relay.queries";
@@ -40,10 +44,15 @@ export const relayPayload = z.object({
 export type RelayPayload = z.infer<typeof relayPayload>;
 
 export type SendRelayResult =
-  | { ok: true }
-  | { ok: false; reason: "not_active" | "contains_name" };
+  | { ok: true; duplicate?: true }
+  | {
+      ok: false;
+      reason: "not_active" | "contains_name" | "contains_phone" | "too_long";
+    };
 
 const RETRY_AFTER_ERROR_MS = 30 * 60 * 1000;
+/** A "Perfect!" after Santa sent something once made the agent send it again. */
+const DUPLICATE_WINDOW_MS = 60 * 60 * 1000;
 
 /**
  * Sends an anonymous message along the sender's own pairing (decision 0021).
@@ -74,6 +83,36 @@ export async function sendRelay(
   ) {
     return { ok: false, reason: "contains_name" };
   }
+  const senderPhone = findContactTarget(db, input.from)?.phone;
+  if (senderPhone && containsPhone(body, senderPhone)) {
+    return { ok: false, reason: "contains_phone" };
+  }
+  if (body.length > RELAY_MAX_CHARS) return { ok: false, reason: "too_long" };
+
+  const direction =
+    input.to === "my_giftee" ? "giver_to_receiver" : "receiver_to_giver";
+  const repeat = findRecentRelay(db, {
+    pairingId: pairing.pairingId,
+    direction,
+    body,
+    since: new Date(now.getTime() - DUPLICATE_WINDOW_MS),
+  });
+  // A repeat only if nothing came back since: "Yes please!" to a new
+  // question is a new answer.
+  const opposite =
+    direction === "giver_to_receiver"
+      ? "receiver_to_giver"
+      : "giver_to_receiver";
+  if (
+    repeat &&
+    !hasRelaySince(db, {
+      pairingId: pairing.pairingId,
+      direction: opposite,
+      since: repeat.createdAt,
+    })
+  ) {
+    return { ok: true, duplicate: true };
+  }
 
   const receiverId = pairing.otherId;
   const receiver = findContactTarget(db, receiverId);
@@ -87,8 +126,7 @@ export async function sendRelay(
   const smsTopic = db.transaction((tx) => {
     const relayId = insertRelayMessage(tx, {
       pairingId: pairing.pairingId,
-      direction:
-        input.to === "my_giftee" ? "giver_to_receiver" : "receiver_to_giver",
+      direction,
       body,
       now,
     });

@@ -88,6 +88,8 @@ export type CallContextInput = {
     wishlist: { text: string; isNew: boolean }[];
     /** They said they'd rather be surprised than make a list. */
     surpriseMe: boolean;
+    /** Taken off since they last heard the list, when they'd heard of it. */
+    removed?: string[];
   } | null;
   /** Anonymous messages waiting to be read out, by line from the caller's side. */
   relayNews: { line: "my_santa" | "my_giftee"; body: string }[];
@@ -140,7 +142,10 @@ export function buildCallVariables(input: CallContextInput): CallVariables {
       ? formatList(
           recipient.wishlist.map((i) => (i.isNew ? `${i.text} (new)` : i.text)),
           recipient.surpriseMe,
-        )
+        ) +
+        (recipient.removed?.length
+          ? `\nTaken off their list since you last heard: ${recipient.removed.join("; ")}`
+          : "")
       : "",
     my_wishlist: formatList(input.myWishlist, profile.surpriseMeAt !== null),
     contact_method: profile.contactPreference ?? "not set",
@@ -152,7 +157,7 @@ export function buildCallVariables(input: CallContextInput): CallVariables {
         : input.relayNews
             .map(
               (r) =>
-                `From ${r.line === "my_santa" ? "your Secret Santa" : "your giftee"}: ${r.body}`,
+                `From ${r.line === "my_santa" ? "your Secret Santa" : "the person you're buying for"}: ${r.body}`,
             )
             .join("\n"),
     memory: input.memory,
@@ -177,7 +182,7 @@ function callReasons(input: {
     input.wishlistNudge &&
       "- Their wishlist is still empty. Ask for an idea or two for their Secret Santa, or whether they'd rather be surprised. Ask once, gently.",
     input.recipientNews &&
-      "- The person they're buying for added to their wishlist. Tell them what's new: the items marked (new).",
+      "- The person they're buying for changed their wishlist. Tell them what's new: the items marked (new), and anything taken off their list.",
     input.deadlineHeadsUp &&
       "- A heads-up about the gift deadline (below). Mention it once, lightly; no pressure.",
     input.goodbye &&

@@ -20,7 +20,7 @@ Givers and receivers need to ask each other questions ("what's your shirt size?"
 - An SMS goes to the receiver right away, unless they're in quiet hours, in which case it waits until quiet hours end ([decision 0020](0020-welcome-and-contact-rules.md)).
 - If the receiver's contact method is `call`, a relay topic is also queued so Santa reads it out on the next call. For `important_only`, only when urgency is high. For `sms`, no call topic.
 - Any message the receiver sends back on that line (by the SMS tool, or extracted from a call) cancels the pending call topic. This is done in code, not by the LLM.
-- Messages are delivered as from "your Secret Santa" or "your giftee", never with a name or number.
+- Messages are delivered as from "your Secret Santa" or "the person you're buying for", never with a name or number.
 
 **The one "who has me" exception.** Replying to your Secret Santa needs the pairing where you're the receiver. Only `findPairingAsReceiver` in `relay.queries.ts` may look that up, and only `sendRelay` calls it; it stores and delivers the message and returns nothing about the giver. No other code filters pairings by `receiver_id`, and a test checks that.
 

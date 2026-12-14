@@ -10,6 +10,7 @@ function plan(overrides: Partial<ExtractionPlan> = {}): ExtractionPlan {
     callSummary: "They called.",
     answered: true,
     callbackAt: null,
+    textRecipientList: false,
     relays: [],
     ...overrides,
   };
@@ -67,4 +68,81 @@ test("equal start and end reads as no quiet hours", () => {
     relays: [],
   });
   expect(text).toContain("- Quiet hours: none");
+});
+
+test("adds their recipient's list with links when they asked for it", () => {
+  const text = confirmationSms({
+    plan: plan({ textRecipientList: true }),
+    removed: [],
+    relays: [],
+    recipientList: [
+      { description: "Wool scarf", url: "https://example.com/scarf" },
+      { description: "Candle", url: null },
+    ],
+  });
+  expect(text).toBe(
+    [
+      "Ho ho ho! Here's what I noted from our call:",
+      "- The wishlist of the person you're buying for: Wool scarf (https://example.com/scarf); Candle",
+      "Text me if I got anything wrong.",
+    ].join("\n"),
+  );
+});
+
+test("a list too long for one text drops the links", () => {
+  const text = confirmationSms({
+    plan: plan({ textRecipientList: true }),
+    removed: [],
+    relays: [],
+    recipientList: Array.from({ length: 20 }, (_, i) => ({
+      description: `Item ${i + 1}`,
+      url: `https://example.com/${"x".repeat(100)}`,
+    })),
+  });
+  expect(text?.length).toBeLessThanOrEqual(1600);
+  expect(text).toContain("Item 20. Links: santa.anoch.vip");
+  expect(text).not.toContain("https://");
+});
+
+test("long changes never push the website line out", () => {
+  const text = confirmationSms({
+    plan: plan({ textRecipientList: true }),
+    removed: Array.from(
+      { length: 6 },
+      (_, i) => `Removed ${i} ${"x".repeat(300)}`,
+    ),
+    relays: [],
+    recipientList: [{ description: "y".repeat(1700), url: null }],
+  });
+  expect(text?.length).toBeLessThanOrEqual(1600);
+  expect(text).toContain("is on santa.anoch.vip");
+  expect(text).toEndWith("Text me if I got anything wrong.");
+});
+
+test("when no item fits, it points to the website instead", () => {
+  const text = confirmationSms({
+    plan: plan({ textRecipientList: true }),
+    removed: [],
+    relays: [],
+    recipientList: [{ description: "x".repeat(1700), url: null }],
+  });
+  expect(text).toContain(
+    "The wishlist of the person you're buying for is on santa.anoch.vip",
+  );
+  expect(text).not.toContain("empty so far");
+});
+
+test("a list too long even without links keeps what fits and the website", () => {
+  const text = confirmationSms({
+    plan: plan({ textRecipientList: true }),
+    removed: [],
+    relays: [],
+    recipientList: Array.from({ length: 40 }, (_, i) => ({
+      description: `Item ${i + 1} ${"x".repeat(60)}`,
+      url: null,
+    })),
+  });
+  expect(text?.length).toBeLessThanOrEqual(1600);
+  expect(text).toMatch(/, and \d+ more\. Links: santa\.anoch\.vip/);
+  expect(text).toEndWith("Text me if I got anything wrong.");
 });

@@ -24,7 +24,10 @@ import {
   pendingRelayCalls,
   sendRelay,
 } from "../relay/relay.service";
-import { recipientSnapshot } from "../scheduler/recipient-update.service";
+import {
+  recipientSnapshot,
+  removedRecipientItems,
+} from "../scheduler/recipient-update.service";
 import { insertTopic } from "../scheduler/scheduler.queries";
 import { queueWishlistNudge } from "../scheduler/wishlist-nudge.service";
 import {
@@ -70,6 +73,8 @@ export function buildCallContext(
   call: CallSituation = { direction: "inbound" },
   /** 0 to 1, picks the opening line. */
   variety = Math.random(),
+  /** Texts can carry a link; a call can't read one out, so it only notes it. */
+  links: "full" | "noted" = "noted",
 ): CallVariables {
   const profile = findParticipantProfile(db, participantId);
   if (!profile) return unknownCallerVariables();
@@ -84,10 +89,13 @@ export function buildCallContext(
       ? {
           name: recipientName,
           wishlist: listWishlist(db, recipientId).map((item) => ({
-            text: describe(item),
+            text: describe(item, links),
             isNew: seen !== null && item.id > seen,
           })),
           surpriseMe: wantsSurprise(db, recipientId),
+          removed: removedRecipientItems(db, participantId).map(
+            (item) => item.description,
+          ),
         }
       : null;
 
@@ -95,7 +103,9 @@ export function buildCallContext(
     profile,
     call,
     variety,
-    myWishlist: listWishlist(db, participantId).map(describe),
+    myWishlist: listWishlist(db, participantId).map((item) =>
+      describe(item, links),
+    ),
     recipient,
     relayNews: pendingRelayCalls(db, participantId).map((r) => ({
       line: r.line,
@@ -110,8 +120,14 @@ function varietyFrom(conversationId: string): number {
   return hash.readUInt32BE(0) / 2 ** 32;
 }
 
-function describe(item: { description: string; url: string | null }) {
-  return item.url ? `${item.description} (link saved)` : item.description;
+function describe(
+  item: { description: string; url: string | null },
+  links: "full" | "noted",
+) {
+  if (!item.url) return item.description;
+  return links === "full"
+    ? `${item.description} (link: ${item.url})`
+    : `${item.description} (link saved)`;
 }
 
 const callStartPayload = z.object({
@@ -365,7 +381,12 @@ export async function processPostCall(
     }
     // They heard their recipient's list as it was when the call started.
     if (plan.answered && call.recipientSeenItemId !== null) {
-      markRecipientSeen(tx, call.participantId, call.recipientSeenItemId);
+      markRecipientSeen(
+        tx,
+        call.participantId,
+        call.recipientSeenItemId,
+        new Date(call.startedAt ?? now),
+      );
     }
     if (plan.preferences.onboardedAt)
       queueWishlistNudge(tx, call.participantId);
@@ -398,17 +419,26 @@ export async function processPostCall(
       },
       now,
     );
-    if (result.ok) sent.push({ to: relay.to, message: message.trim() });
+    // A repeat of a message already passed on isn't news for the confirmation.
+    if (result.ok && !result.duplicate)
+      sent.push({ to: relay.to, message: message.trim() });
   }
 
   // A text listing what Santa wrote down, so they can correct a mistake.
   // The scheduler sends it on its next tick, held for quiet hours.
+  // Only for a call they actually took part in, not voicemail or a screener.
+  const recipientId =
+    plan.textRecipientList && plan.answered
+      ? findRecipientId(db, call.participantId)
+      : undefined;
   const body = confirmationSms({
     plan,
     removed: wishlist
       .filter((item) => plan.removeIds.includes(item.id))
       .map((item) => item.description),
     relays: sent,
+    recipientList:
+      recipientId === undefined ? undefined : listWishlist(db, recipientId),
   });
   if (body) {
     insertTopic(db, {

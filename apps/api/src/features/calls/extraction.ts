@@ -25,18 +25,18 @@ export const extractionSchema = z.object({
           .string()
           .nullable()
           .describe(
-            "Only if the caller spelled out a real web address, otherwise null.",
+            "Only if the caller spelled out a real web address, or the item is one from their current wishlist being added again with a new detail: then its link from that list. Otherwise null.",
           ),
       }),
     )
     .describe(
-      "Gifts the caller asked to add to their own wishlist, one per item. Not things already on their list, things they only mused about, or gifts they plan to buy for someone else.",
+      "Gifts the caller asked to add to their own wishlist, one per item. Not things already on their list, things they only mused about, or gifts they plan to buy for someone else. A size or colour goes in the description of the item it's for, never as an item of its own; for an item already on their list, remove it and add it again with the detail.",
     ),
   /** Positions in the numbered wishlist the LLM was shown, not IDs. */
   wishlist_remove: z
     .array(z.number().int())
     .describe(
-      "Numbers from the current wishlist of items the caller clearly asked to remove.",
+      "Numbers from the current wishlist of items the caller clearly asked to remove, or that you're adding again with a new detail such as a size.",
     ),
   contact_method: z
     .enum(contactPreferences)
@@ -48,7 +48,7 @@ export const extractionSchema = z.object({
     .object({ start: hhmm, end: hhmm })
     .nullable()
     .describe(
-      "Only if the caller said when Santa shouldn't contact them, as 24-hour Toronto HH:MM (9pm to 9am is 21:00 to 09:00). Otherwise null.",
+      "Only if the caller said when Santa shouldn't contact them, as 24-hour Toronto HH:MM (9pm to 9am is 21:00 to 09:00). If they gave only one end ('don't call after ten'), keep the other end of their current quiet hours. Otherwise null.",
     ),
   /** Santa told them who they're buying for, after the name and privacy checks. */
   revealed: z
@@ -64,14 +64,20 @@ export const extractionSchema = z.object({
   surprise_me: z
     .boolean()
     .describe(
-      "True only if the caller said they'd rather be surprised than make a wishlist.",
+      "True only if the caller clearly said they don't want to make a wishlist and would rather be surprised. Not a passing 'surprise me' about something else.",
+    ),
+  /** Santa can't text during a call, so the list goes out with the confirmation. */
+  text_recipient_list: z
+    .boolean()
+    .describe(
+      "True if the caller asked Santa to text them the wishlist of the person they're buying for, or a link or details from it, or Santa said it would. Otherwise false.",
     ),
   /** When they asked Santa to call back: Toronto `YYYY-MM-DDTHH:MM`. */
   callback_at: z
     .string()
     .nullable()
     .describe(
-      "If the caller asked Santa to call back ('call me at 7', 'in a couple of days'), or agreed to a time Santa offered, the earliest time that fits, as Toronto local YYYY-MM-DDTHH:MM, worked out from when the call ended. A day with no time means 18:00 that day. Otherwise null.",
+      "If the caller asked Santa to call back ('call me at 7', 'in a couple of days'), or agreed to a time Santa offered, the earliest time that fits, as Toronto local YYYY-MM-DDTHH:MM, worked out from when the call ended. A day with no time means 18:00 that day. If they asked to be called later with no day or time ('call me later', 'any time'), the next day at 18:00. Otherwise null.",
     ),
   /** Anonymous messages to pass on, by line from the caller's side (decision 0021). */
   relays: z
@@ -80,13 +86,13 @@ export const extractionSchema = z.object({
         to: z
           .enum(relayLines)
           .describe(
-            "my_giftee for the person they're buying for, my_santa for their own Secret Santa.",
+            "my_giftee for the person they're buying for, my_santa for their own Secret Santa (the one buying for them). Go by what the message is about, not the name the caller used: many say 'my Secret Santa' for the person they're buying for. Anything that helps the caller pick a gift (asking them to add to their wishlist, their size, what they'd like) is my_giftee. Anything that helps someone pick a gift for the caller (what they'd like, their own size, thanks for a gift) is my_santa. An answer goes back to whoever sent the message. If the caller said plainly by role who it's for ('the person I'm buying for', 'whoever's buying for me'), or corrected Santa, follow that over the content; the bare words 'my Secret Santa' don't count. Otherwise follow who Santa said it would go to.",
           ),
         message: z
           .string()
           .min(1)
           .describe(
-            "Just the content, in short English, with no names ('What's your shirt size?', 'Size M, and I love blue').",
+            "Just the content, in English, with no names or phone numbers, clear enough to answer without hearing the call: name the item it's about ('What's your shirt size?', 'Which scarf on your list do you mean?', 'Size M, and I love blue').",
           ),
         urgency: z
           .enum(urgencies)
@@ -96,7 +102,7 @@ export const extractionSchema = z.object({
       }),
     )
     .describe(
-      "Anonymous messages the caller asked Santa to pass on to the person they're buying for or to their own Secret Santa. Leave out messages meant for anyone else, even if Santa said it would pass them on.",
+      "Anonymous messages the caller asked Santa to pass on to the person they're buying for or to their own Secret Santa. Leave out messages meant for anyone else, even if Santa said it would pass them on, and messages where it isn't clear which of the two they meant.",
     ),
   call_summary: z
     .string()
@@ -128,6 +134,8 @@ export type ExtractionPlan = {
   answered: boolean;
   /** A callback they asked for, in the future and within a month. */
   callbackAt: Date | null;
+  /** They asked for their recipient's list by text. */
+  textRecipientList: boolean;
   relays: Extraction["relays"];
 };
 
@@ -177,6 +185,7 @@ export function planExtraction(input: {
     callSummary: extraction.call_summary.trim(),
     answered: extraction.spoke_with_them,
     callbackAt: callbackTime(extraction.callback_at, input.now),
+    textRecipientList: extraction.text_recipient_list,
     relays: extraction.relays.filter((r) => r.message.trim()),
   };
 }

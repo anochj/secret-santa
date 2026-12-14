@@ -19,6 +19,7 @@ import {
   type FakeSms,
 } from "../../integrations/fakes";
 import { createTestDb } from "../../test-utils/db";
+import { sendRelay } from "../relay/relay.service";
 import { runSchedulerTick } from "../scheduler/scheduler.service";
 import { callVariableNames, UNKNOWN_CALLER_LINE } from "./call-context";
 import {
@@ -120,6 +121,7 @@ function extraction(overrides: Partial<Extraction> = {}): Extraction {
     spoke_with_them: true,
     surprise_me: false,
     callback_at: null,
+    text_recipient_list: false,
     relays: [],
     call_summary: "They called Santa.",
     rolling_summary: "Likes the outdoors.",
@@ -406,6 +408,25 @@ describe("receivePostCall", () => {
     expect(balaRow?.seen).toBeNull();
   });
 
+  test("texts get the recipient's links; calls only note them", () => {
+    const { asha, bala } = loopOfThree("active");
+    db.insert(wishlistItems)
+      .values({
+        participantId: bala.id,
+        description: "Wool scarf",
+        url: "https://example.com/scarf",
+      })
+      .run();
+    // Asha gives to Bala.
+    expect(buildCallContext(db, asha.id).recipient_wishlist).toBe(
+      "1. Wool scarf (link saved)",
+    );
+    expect(
+      buildCallContext(db, asha.id, undefined, undefined, "full")
+        .recipient_wishlist,
+    ).toBe("1. Wool scarf (link: https://example.com/scarf)");
+  });
+
   test("items added during the welcome call stay new", async () => {
     const { asha, bala } = loopOfThree("active");
     callStart(asha.phone, "conv_welcome");
@@ -671,6 +692,78 @@ describe("confirmation SMS", () => {
       at,
     );
 
+  test("asking for their recipient's list on a call texts it, links and all", async () => {
+    const { asha, bala } = loopOfThree("active");
+    // Asha gives to Bala.
+    db.insert(wishlistItems)
+      .values({
+        participantId: bala.id,
+        description: "Wool scarf",
+        url: "https://example.com/scarf",
+      })
+      .run();
+    callStart(asha.phone);
+    llm.objects.push(extraction({ text_recipient_list: true }));
+    await receivePostCall(
+      db,
+      { llm, sms },
+      postCallBody("conv_1", [{ role: "user", message: "Text me the link" }]),
+      now,
+    );
+    await tick(now);
+
+    const text = sms.sent.find((m) => m.to === asha.phone)?.body;
+    expect(text).toContain(
+      "The wishlist of the person you're buying for: Wool scarf (https://example.com/scarf)",
+    );
+    expect(text).not.toContain("Bala");
+  });
+
+  test("a list request from a call nobody took part in texts nothing", async () => {
+    const { asha, bala } = loopOfThree("active");
+    addItem(bala.id, "Wool scarf");
+    callStart(asha.phone);
+    llm.objects.push(
+      extraction({ text_recipient_list: true, spoke_with_them: false }),
+    );
+    await receivePostCall(
+      db,
+      { llm, sms },
+      postCallBody("conv_1", [{ role: "user", message: "Leave a message" }]),
+      now,
+    );
+    await tick(now);
+    expect(sms.sent.filter((m) => m.to === asha.phone)).toHaveLength(0);
+  });
+
+  test("a call repeating a message already passed on doesn't confirm it again", async () => {
+    const { asha, bala } = loopOfThree("active");
+    // Asha gives to Bala; she texted the same question an hour ago less a minute.
+    await sendRelay(
+      db,
+      sms,
+      { from: asha.id, to: "my_giftee", body: "What size?", urgency: "low" },
+      new Date(now.getTime() - 59 * 60_000),
+    );
+    callStart(asha.phone);
+    llm.objects.push(
+      extraction({
+        relays: [{ to: "my_giftee", message: "What size?", urgency: "low" }],
+      }),
+    );
+    await receivePostCall(
+      db,
+      { llm, sms },
+      postCallBody("conv_1", [
+        { role: "user", message: "Ask them their size" },
+      ]),
+      now,
+    );
+    await tick(now);
+    expect(sms.sent.filter((m) => m.to === bala.phone)).toHaveLength(1);
+    expect(sms.sent.find((m) => m.to === asha.phone)).toBeUndefined();
+  });
+
   test("a call that changed things gets one text listing them, sent as Santa's", async () => {
     const { asha } = loopOfThree("active");
     addItem(asha.id, "Old mug");
@@ -697,7 +790,7 @@ describe("confirmation SMS", () => {
         "Ho ho ho! Here's what I noted from our call:",
         "- Added to your wishlist: Board game",
         "- Removed: Old mug",
-        '- Passed on to your giftee: "someone asks your size"',
+        `- Passed on to the person you're buying for: "someone asks your size"`,
         "Text me if I got anything wrong.",
       ].join("\n"),
     );

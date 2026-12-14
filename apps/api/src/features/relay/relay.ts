@@ -31,6 +31,19 @@ export function containsName(text: string, terms: string[]): boolean {
   });
 }
 
+/**
+ * Whether the text holds the last seven digits of their phone number, in
+ * any format ("416 555 0123", "(416) 555-0123"). Phone numbers give the
+ * sender away as surely as names (decision 0001).
+ */
+export function containsPhone(text: string, phone: string): boolean {
+  const tail = phone.replace(/\D/g, "").slice(-7);
+  return tail.length === 7 && text.replace(/\D/g, "").includes(tail);
+}
+
+/** The longest message a relay carries, so its text stays within one SMS. */
+export const RELAY_MAX_CHARS = 1400;
+
 /** Replaces each name term with "someone", for relays from calls, which can't be rewritten. */
 export function redactNames(text: string, terms: string[]): string {
   let result = text;
@@ -71,10 +84,10 @@ export function callDelayMs(urgency: Urgency): number {
 export function relaySmsText(line: RelayLine, body: string): string {
   return line === "my_santa"
     ? `Ho ho ho! A message from your Secret Santa: "${body}" Text me back and I'll pass your answer along.`
-    : `Ho ho ho! A message from your giftee: "${body}" Text me back to reply.`;
+    : `Ho ho ho! A message from the person you're buying for: "${body}" Text me back to reply.`;
 }
 
 export const lineLabel: Record<RelayLine, string> = {
   my_santa: "your Secret Santa",
-  my_giftee: "your giftee",
+  my_giftee: "the person you're buying for",
 };

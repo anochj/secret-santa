@@ -20,10 +20,12 @@ import { isQuiet, nextAllowed, type QuietHours } from "./quiet-hours";
 import {
   finishRecipientUpdate,
   isRecipientUpdateCovered,
+  latestRemoval,
   newRecipientItems,
   queueRecipientUpdates,
   recipientSnapshot,
   recipientUpdateSms,
+  removedRecipientItems,
 } from "./recipient-update.service";
 import {
   countLiveCalls,
@@ -366,6 +368,11 @@ async function contactParticipant(
       goodbye: pendingGoodbye !== undefined && due.includes(pendingGoodbye),
     });
     const recipientSeenItemId = recipientSnapshot(db, participantId);
+    // The removals this call's context holds; one made while it dials
+    // isn't covered by it.
+    const removedInCall = latestRemoval(
+      removedRecipientItems(db, participantId),
+    );
     let started: { conversationId: string; callSid: string };
     try {
       started = await deps.voice.startCall({
@@ -407,7 +414,12 @@ async function contactParticipant(
       // Santa brings up the new items: one try, like a relay. If they miss
       // it, the items stay new until they talk (post-call) or text.
       if (pendingUpdate) {
-        finishRecipientUpdate(tx, pendingUpdate, recipientSeenItemId ?? 0);
+        finishRecipientUpdate(
+          tx,
+          pendingUpdate,
+          recipientSeenItemId ?? 0,
+          removedInCall,
+        );
       }
       // A heads-up or goodbye on this call waits for its outcome, then
       // texts if they didn't talk.
@@ -436,7 +448,8 @@ async function contactParticipant(
 
   if (pendingUpdate && updateChannel === "sms") {
     const items = newRecipientItems(db, participantId);
-    const text = recipientUpdateSms(items);
+    const removed = removedRecipientItems(db, participantId);
+    const text = recipientUpdateSms(items, removed);
     try {
       await sendText(deps.sms, db, participantId, target.phone, text.body, now);
     } catch (error) {
@@ -445,9 +458,16 @@ async function contactParticipant(
     }
     db.transaction((tx) => {
       // The whole batch had its one try; only the named items were heard.
-      finishRecipientUpdate(tx, pendingUpdate, items.at(-1)?.id ?? 0);
+      finishRecipientUpdate(
+        tx,
+        pendingUpdate,
+        items.at(-1)?.id ?? 0,
+        latestRemoval(removed),
+      );
       const lastNamed = text.named.at(-1);
-      if (lastNamed) markRecipientSeen(tx, participantId, lastNamed.id);
+      if (lastNamed || removed.length > 0) {
+        markRecipientSeen(tx, participantId, lastNamed?.id ?? 0, now);
+      }
     });
   }
 
@@ -544,7 +564,7 @@ async function textWelcomeStep(
   await sendText(sms, db, participantId, target.phone, body, now);
   recordSmsWelcome(db, participantId, now);
   updateTopic(db, welcome.id, { payload: WELCOMED_BY_TEXT });
-  if (seen !== undefined) markRecipientSeen(db, participantId, seen);
+  if (seen !== undefined) markRecipientSeen(db, participantId, seen, now);
 }
 
 /**

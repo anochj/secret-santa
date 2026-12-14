@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq, gt } from "drizzle-orm";
 import type { Queryable } from "../../db/client";
 import {
   events,
@@ -56,6 +56,55 @@ export function insertRelayMessage(
     })
     .returning({ id: relayMessages.id })
     .get().id;
+}
+
+/** The same message on the same line after `since`, if one was already sent. */
+export function findRecentRelay(
+  db: Queryable,
+  input: {
+    pairingId: number;
+    direction: (typeof relayDirections)[number];
+    body: string;
+    since: Date;
+  },
+) {
+  return db
+    .select({ id: relayMessages.id, createdAt: relayMessages.createdAt })
+    .from(relayMessages)
+    .where(
+      and(
+        eq(relayMessages.pairingId, input.pairingId),
+        eq(relayMessages.direction, input.direction),
+        eq(relayMessages.body, input.body),
+        gt(relayMessages.createdAt, input.since.toISOString()),
+      ),
+    )
+    .orderBy(desc(relayMessages.createdAt))
+    .get();
+}
+
+/** Whether a message went along the pairing in `direction` after `since`. */
+export function hasRelaySince(
+  db: Queryable,
+  input: {
+    pairingId: number;
+    direction: (typeof relayDirections)[number];
+    since: string;
+  },
+): boolean {
+  return (
+    db
+      .select({ id: relayMessages.id })
+      .from(relayMessages)
+      .where(
+        and(
+          eq(relayMessages.pairingId, input.pairingId),
+          eq(relayMessages.direction, input.direction),
+          gt(relayMessages.createdAt, input.since),
+        ),
+      )
+      .get() !== undefined
+  );
 }
 
 export function findRelayMessage(db: Queryable, relayId: number) {
