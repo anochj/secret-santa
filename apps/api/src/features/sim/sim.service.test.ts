@@ -175,6 +175,7 @@ function extraction(overrides: Partial<Extraction> = {}): Extraction {
     spoke_with_them: true,
     surprise_me: false,
     callback_at: null,
+    text_recipient_list: false,
     relays: [],
     call_summary: "They called Santa.",
     rolling_summary: "Likes socks.",

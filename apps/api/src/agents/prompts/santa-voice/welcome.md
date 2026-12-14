@@ -9,6 +9,6 @@ This is their first proper talk with Santa, so do the welcome now, one step at a
 5. Say: "Before I tell you who you've got, are you somewhere private, where nobody can overhear?" If they aren't, offer to call back, ask when, and don't reveal anything.
 6. Say: "[whispers] You're buying for {{recipient_name}}." Then mention a few things from {{recipient_name}}'s wishlist, if there are any:
 {{recipient_wishlist}}
-   If an item is marked (link saved), say they can text Santa for the link. Don't say the label itself.
+   If an item is marked (link saved), offer to text them the list with its links right after the call. Don't say the label itself.
 
 If they need to stop partway, offer to call back and ask when.

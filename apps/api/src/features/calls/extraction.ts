@@ -66,12 +66,18 @@ export const extractionSchema = z.object({
     .describe(
       "True only if the caller clearly said they don't want to make a wishlist and would rather be surprised. Not a passing 'surprise me' about something else.",
     ),
+  /** Santa can't text during a call, so the list goes out with the confirmation. */
+  text_recipient_list: z
+    .boolean()
+    .describe(
+      "True if the caller asked Santa to text them the wishlist of the person they're buying for, or a link or details from it, or Santa said it would. Otherwise false.",
+    ),
   /** When they asked Santa to call back: Toronto `YYYY-MM-DDTHH:MM`. */
   callback_at: z
     .string()
     .nullable()
     .describe(
-      "If the caller asked Santa to call back ('call me at 7', 'in a couple of days'), or agreed to a time Santa offered, the earliest time that fits, as Toronto local YYYY-MM-DDTHH:MM, worked out from when the call ended. A day with no time means 18:00 that day. Otherwise null.",
+      "If the caller asked Santa to call back ('call me at 7', 'in a couple of days'), or agreed to a time Santa offered, the earliest time that fits, as Toronto local YYYY-MM-DDTHH:MM, worked out from when the call ended. A day with no time means 18:00 that day. If they asked to be called later with no day or time ('call me later', 'any time'), the next day at 18:00. Otherwise null.",
     ),
   /** Anonymous messages to pass on, by line from the caller's side (decision 0021). */
   relays: z
@@ -128,6 +134,8 @@ export type ExtractionPlan = {
   answered: boolean;
   /** A callback they asked for, in the future and within a month. */
   callbackAt: Date | null;
+  /** They asked for their recipient's list by text. */
+  textRecipientList: boolean;
   relays: Extraction["relays"];
 };
 
@@ -177,6 +185,7 @@ export function planExtraction(input: {
     callSummary: extraction.call_summary.trim(),
     answered: extraction.spoke_with_them,
     callbackAt: callbackTime(extraction.callback_at, input.now),
+    textRecipientList: extraction.text_recipient_list,
     relays: extraction.relays.filter((r) => r.message.trim()),
   };
 }

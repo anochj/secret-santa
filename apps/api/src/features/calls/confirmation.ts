@@ -1,5 +1,6 @@
 import type { RelayLine } from "../../db/schema";
 import { lineLabel } from "../relay/relay";
+import { SMS_MAX_CHARS } from "../scheduler/recipient-update.service";
 import { formatTorontoLocal } from "../scheduler/toronto-time";
 import type { ExtractionPlan } from "./extraction";
 
@@ -20,6 +21,8 @@ export function confirmationSms(input: {
   removed: string[];
   /** Relays that actually went out. */
   relays: { to: RelayLine; message: string }[];
+  /** Their recipient's wishlist, when they asked for it by text. */
+  recipientList?: { description: string; url: string | null }[];
 }): string | null {
   const { plan } = input;
   const lines: string[] = [];
@@ -50,12 +53,38 @@ export function confirmationSms(input: {
   for (const relay of input.relays) {
     lines.push(`Passed on to ${lineLabel[relay.to]}: "${relay.message}"`);
   }
-  if (lines.length === 0) return null;
-  return [
-    "Ho ho ho! Here's what I noted from our call:",
-    ...lines.map((line) => `- ${line}`),
-    "Text me if I got anything wrong.",
-  ].join("\n");
+  const text = (list: string | null) => {
+    const all = list ? [...lines, list] : lines;
+    if (all.length === 0) return null;
+    return [
+      "Ho ho ho! Here's what I noted from our call:",
+      ...all.map((line) => `- ${line}`),
+      "Text me if I got anything wrong.",
+    ].join("\n");
+  };
+  const list = input.recipientList;
+  if (!list) return text(null);
+  const withLinks = text(recipientLine(list, true));
+  if (withLinks && withLinks.length <= SMS_MAX_CHARS) return withLinks;
+  // Too long for one text: the links are on their page on the website.
+  return (
+    text(`${recipientLine(list, false)} (links on the website)`)?.slice(
+      0,
+      SMS_MAX_CHARS,
+    ) ?? null
+  );
+}
+
+function recipientLine(
+  items: { description: string; url: string | null }[],
+  links: boolean,
+): string {
+  if (items.length === 0)
+    return "The wishlist of the person you're buying for is empty so far";
+  const shown = items.map((item) =>
+    links && item.url ? `${item.description} (${item.url})` : item.description,
+  );
+  return `The wishlist of the person you're buying for: ${shown.join("; ")}`;
 }
 
 /** `21:00` → `9pm`, `08:30` → `8:30am`. */

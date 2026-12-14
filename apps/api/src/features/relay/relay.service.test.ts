@@ -546,6 +546,7 @@ describe("relay calls", () => {
       spoke_with_them: true,
       surprise_me: false,
       callback_at: null,
+      text_recipient_list: false,
       relays: [],
       call_summary: "Talked about sizes.",
       rolling_summary: "",
@@ -586,6 +587,7 @@ describe("relay calls", () => {
       spoke_with_them: true,
       surprise_me: false,
       callback_at: null,
+      text_recipient_list: false,
       relays: [
         {
           to: "my_giftee",

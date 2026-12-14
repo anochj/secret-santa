@@ -413,12 +413,17 @@ export async function processPostCall(
 
   // A text listing what Santa wrote down, so they can correct a mistake.
   // The scheduler sends it on its next tick, held for quiet hours.
+  const recipientId = plan.textRecipientList
+    ? findRecipientId(db, call.participantId)
+    : undefined;
   const body = confirmationSms({
     plan,
     removed: wishlist
       .filter((item) => plan.removeIds.includes(item.id))
       .map((item) => item.description),
     relays: sent,
+    recipientList:
+      recipientId === undefined ? undefined : listWishlist(db, recipientId),
   });
   if (body) {
     insertTopic(db, {

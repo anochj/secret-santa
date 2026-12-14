@@ -120,6 +120,7 @@ function extraction(overrides: Partial<Extraction> = {}): Extraction {
     spoke_with_them: true,
     surprise_me: false,
     callback_at: null,
+    text_recipient_list: false,
     relays: [],
     call_summary: "They called Santa.",
     rolling_summary: "Likes the outdoors.",
@@ -689,6 +690,33 @@ describe("confirmation SMS", () => {
       },
       at,
     );
+
+  test("asking for their recipient's list on a call texts it, links and all", async () => {
+    const { asha, bala } = loopOfThree("active");
+    // Asha gives to Bala.
+    db.insert(wishlistItems)
+      .values({
+        participantId: bala.id,
+        description: "Wool scarf",
+        url: "https://example.com/scarf",
+      })
+      .run();
+    callStart(asha.phone);
+    llm.objects.push(extraction({ text_recipient_list: true }));
+    await receivePostCall(
+      db,
+      { llm, sms },
+      postCallBody("conv_1", [{ role: "user", message: "Text me the link" }]),
+      now,
+    );
+    await tick(now);
+
+    const text = sms.sent.find((m) => m.to === asha.phone)?.body;
+    expect(text).toContain(
+      "The wishlist of the person you're buying for: Wool scarf (https://example.com/scarf)",
+    );
+    expect(text).not.toContain("Bala");
+  });
 
   test("a call that changed things gets one text listing them, sent as Santa's", async () => {
     const { asha } = loopOfThree("active");

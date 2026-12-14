@@ -10,6 +10,7 @@ function plan(overrides: Partial<ExtractionPlan> = {}): ExtractionPlan {
     callSummary: "They called.",
     answered: true,
     callbackAt: null,
+    textRecipientList: false,
     relays: [],
     ...overrides,
   };
@@ -67,4 +68,38 @@ test("equal start and end reads as no quiet hours", () => {
     relays: [],
   });
   expect(text).toContain("- Quiet hours: none");
+});
+
+test("adds their recipient's list with links when they asked for it", () => {
+  const text = confirmationSms({
+    plan: plan({ textRecipientList: true }),
+    removed: [],
+    relays: [],
+    recipientList: [
+      { description: "Wool scarf", url: "https://example.com/scarf" },
+      { description: "Candle", url: null },
+    ],
+  });
+  expect(text).toBe(
+    [
+      "Ho ho ho! Here's what I noted from our call:",
+      "- The wishlist of the person you're buying for: Wool scarf (https://example.com/scarf); Candle",
+      "Text me if I got anything wrong.",
+    ].join("\n"),
+  );
+});
+
+test("a list too long for one text drops the links", () => {
+  const text = confirmationSms({
+    plan: plan({ textRecipientList: true }),
+    removed: [],
+    relays: [],
+    recipientList: Array.from({ length: 20 }, (_, i) => ({
+      description: `Item ${i + 1}`,
+      url: `https://example.com/${"x".repeat(100)}`,
+    })),
+  });
+  expect(text?.length).toBeLessThanOrEqual(1600);
+  expect(text).toContain("Item 20 (links on the website)");
+  expect(text).not.toContain("https://");
 });
