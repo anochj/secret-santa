@@ -48,7 +48,7 @@ export const extractionSchema = z.object({
     .object({ start: hhmm, end: hhmm })
     .nullable()
     .describe(
-      "Only if the caller said when Santa shouldn't contact them, as 24-hour Toronto HH:MM (9pm to 9am is 21:00 to 09:00). Otherwise null.",
+      "Only if the caller said when Santa shouldn't contact them, as 24-hour Toronto HH:MM (9pm to 9am is 21:00 to 09:00). If they gave only one end ('don't call after ten'), keep the other end of their current quiet hours. Otherwise null.",
     ),
   /** Santa told them who they're buying for, after the name and privacy checks. */
   revealed: z
@@ -64,7 +64,7 @@ export const extractionSchema = z.object({
   surprise_me: z
     .boolean()
     .describe(
-      "True only if the caller said they'd rather be surprised than make a wishlist.",
+      "True only if the caller clearly said they don't want to make a wishlist and would rather be surprised. Not a passing 'surprise me' about something else.",
     ),
   /** When they asked Santa to call back: Toronto `YYYY-MM-DDTHH:MM`. */
   callback_at: z
@@ -86,7 +86,7 @@ export const extractionSchema = z.object({
           .string()
           .min(1)
           .describe(
-            "Just the content, in short English, with no names ('What's your shirt size?', 'Size M, and I love blue').",
+            "Just the content, in English, with no names, clear enough to answer without hearing the call: name the item it's about ('What's your shirt size?', 'Which scarf on your list do you mean?', 'Size M, and I love blue').",
           ),
         urgency: z
           .enum(urgencies)

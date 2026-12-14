@@ -21,6 +21,10 @@ Inbound texts, as of 2026-11-10. Outbound SMS from the scheduler and relays will
 
 Link-only items: the `add_wishlist_item` description tells the model to write a short description from the link (for example the product name in the URL). It can't open the page.
 
+**The website.** Both prompts give the participant page's address, santa.anoch.vip (said "santa dot anoch dot vip" on calls), and say it shows their list, their recipient's list with links, and their contact settings, behind a texted code. Santa mentions it when it helps, such as for links.
+
+**Ambiguity rules** (December 2026): a number like "remove 2" means their own list unless they clearly mean their recipient's; only things they want for themselves go on their list, not gifts they're buying; one end of quiet hours keeps the other; "surprise me" counts only when they clearly don't want a wishlist; they can always see their recipient's list. A live check against the SMS model passed each of these.
+
 Links reach the buyer. The SMS agent gets the call context with full links (`buildCallContext(..., "full")`), so "Scarf (link: https://…)", and the prompt tells it to send an item's link whenever it mentions that item, and never to make one up. Calls keep "(link saved)", since Santa can't read a URL out, and the voice prompt tells the caller to text Santa for it or check their page. The "the person you're buying for added…" text includes each item's link too. Before this, the SMS agent only saw "(link saved)": in December 2026 a giver asked which version of an item their recipient meant, Santa said it couldn't see the link, and the question went to the recipient as a relay instead.
 
 ## Secrecy
