@@ -1,4 +1,4 @@
-import { and, eq, gte } from "drizzle-orm";
+import { and, eq, gt } from "drizzle-orm";
 import type { Queryable } from "../../db/client";
 import {
   events,
@@ -58,7 +58,7 @@ export function insertRelayMessage(
     .get().id;
 }
 
-/** The same message on the same line since `since`, if one was already sent. */
+/** The same message on the same line after `since`, if one was already sent. */
 export function findRecentRelay(
   db: Queryable,
   input: {
@@ -76,7 +76,7 @@ export function findRecentRelay(
         eq(relayMessages.pairingId, input.pairingId),
         eq(relayMessages.direction, input.direction),
         eq(relayMessages.body, input.body),
-        gte(relayMessages.createdAt, input.since.toISOString()),
+        gt(relayMessages.createdAt, input.since.toISOString()),
       ),
     )
     .get();
