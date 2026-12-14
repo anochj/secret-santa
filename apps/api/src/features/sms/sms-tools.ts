@@ -56,7 +56,7 @@ const descriptions: Record<ToolName, string> = {
   complete_welcome:
     "Record that the sender has had their welcome, so Santa stops calling them for it. Call it once, only when your reply tells them who they're buying for.",
   set_surprise_me:
-    'Record that the sender would rather be surprised than make a wishlist. Only if they clearly say they don\'t want to make a wishlist, not a passing "surprise me" about something else. Santa stops asking for ideas, and their Secret Santa is told.',
+    'Record that the sender would rather be surprised than make a wishlist. Only if they clearly say they don\'t want to make a wishlist, not a passing "surprise me" about something else. Santa stops asking for ideas, and their Secret Santa sees it on their list. It sends no message; to tell their Secret Santa something, use message_my_santa as well.',
 };
 
 export const smsToolDefinitions: LlmTool[] = Object.entries(toolSchemas).map(
@@ -159,7 +159,8 @@ export async function runSmsTool(
           : "their Secret Santa, the one buying for them";
       if (result.ok && result.duplicate)
         return `Not sent again: that exact message already went to ${who} in the last hour.`;
-      if (result.ok) return `Sent to ${who}.`;
+      // It may wait for their quiet hours, so "passed on", not "delivered".
+      if (result.ok) return `Passed on to ${who}.`;
       return result.reason === "not_active"
         ? "Not sent: pairings aren't out yet."
         : "Not sent: the message mentions the sender's name. Rewrite it without names and try again.";

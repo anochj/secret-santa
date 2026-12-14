@@ -1,3 +1,4 @@
+import { WEBSITE } from "../../website";
 import type { CallVariables } from "../calls/call-context";
 
 /** How many of their recipient's wishlist items the welcome text names. */
@@ -30,10 +31,15 @@ export function welcomeSms(vars: CallVariables): string {
     : vars.recipient_wishlist
         .split("\n")
         .slice(0, WISHLIST_ITEMS)
-        .map((line) => clip(line.replace(/^\d+\. /, "")));
+        .map((line) =>
+          clip(line.replace(/^\d+\. /, "").replace(/ \(link saved\)$/, "")),
+        );
+  const links = vars.recipient_wishlist.includes("(link saved)")
+    ? ` Their full list, with links, is on ${WEBSITE}.`
+    : "";
   const wishlist =
     items.length > 0
-      ? ` A couple of ideas from their list: ${items.join("; ")}.`
+      ? ` A couple of ideas from their list: ${items.join("; ")}.${links}`
       : "";
   return [
     `Ho ho ho! I couldn't catch you by phone, so here's your Secret Santa news for ${vars.event_name}: you're buying for ${vars.recipient_name}!${wishlist}`,

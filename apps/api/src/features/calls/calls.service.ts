@@ -408,14 +408,18 @@ export async function processPostCall(
       },
       now,
     );
-    if (result.ok) sent.push({ to: relay.to, message: message.trim() });
+    // A repeat of a message already passed on isn't news for the confirmation.
+    if (result.ok && !result.duplicate)
+      sent.push({ to: relay.to, message: message.trim() });
   }
 
   // A text listing what Santa wrote down, so they can correct a mistake.
   // The scheduler sends it on its next tick, held for quiet hours.
-  const recipientId = plan.textRecipientList
-    ? findRecipientId(db, call.participantId)
-    : undefined;
+  // Only for a call they actually took part in, not voicemail or a screener.
+  const recipientId =
+    plan.textRecipientList && plan.answered
+      ? findRecipientId(db, call.participantId)
+      : undefined;
   const body = confirmationSms({
     plan,
     removed: wishlist

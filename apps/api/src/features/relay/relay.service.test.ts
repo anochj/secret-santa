@@ -100,7 +100,7 @@ describe("sending relays", () => {
       urgency: "medium",
     });
 
-    expect(result).toBe("Sent to the person they're buying for.");
+    expect(result).toBe("Passed on to the person they're buying for.");
     expect(fakes.sms.sent).toEqual([
       expect.objectContaining({
         to: chitra.phone,
@@ -141,7 +141,9 @@ describe("sending relays", () => {
       urgency: "low",
     });
 
-    expect(result).toBe("Sent to their Secret Santa, the one buying for them.");
+    expect(result).toBe(
+      "Passed on to their Secret Santa, the one buying for them.",
+    );
     expect(result).not.toContain("Asha");
     expect(fakes.sms.sent.map((s) => s.to)).toEqual([asha.phone]);
     expect(fakes.sms.sent[0]?.body).toContain(

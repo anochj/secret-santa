@@ -25,7 +25,7 @@ export const extractionSchema = z.object({
           .string()
           .nullable()
           .describe(
-            "Only if the caller spelled out a real web address, otherwise null.",
+            "Only if the caller spelled out a real web address, or the item is one from their current wishlist being added again with a new detail: then its link from that list. Otherwise null.",
           ),
       }),
     )
@@ -36,7 +36,7 @@ export const extractionSchema = z.object({
   wishlist_remove: z
     .array(z.number().int())
     .describe(
-      "Numbers from the current wishlist of items the caller clearly asked to remove.",
+      "Numbers from the current wishlist of items the caller clearly asked to remove, or that you're adding again with a new detail such as a size.",
     ),
   contact_method: z
     .enum(contactPreferences)

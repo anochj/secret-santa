@@ -48,6 +48,16 @@ describe("welcome texts", () => {
     expect(body).not.toContain("Tea");
   });
 
+  test("items with links point to the website instead of saying 'link saved'", () => {
+    const body = welcomeSms(
+      vars({ recipient_wishlist: "1. Wool socks (link saved)\n2. A novel" }),
+    );
+    expect(body).toContain(
+      "A couple of ideas from their list: Wool socks; A novel. Their full list, with links, is on santa.anoch.vip.",
+    );
+    expect(body).not.toContain("link saved");
+  });
+
   test("long items are cut, so the longest text still fits in one Twilio message", () => {
     const long = "x".repeat(2000);
     const body = welcomeSms(

@@ -19,6 +19,7 @@ import {
   type FakeSms,
 } from "../../integrations/fakes";
 import { createTestDb } from "../../test-utils/db";
+import { sendRelay } from "../relay/relay.service";
 import { runSchedulerTick } from "../scheduler/scheduler.service";
 import { callVariableNames, UNKNOWN_CALLER_LINE } from "./call-context";
 import {
@@ -716,6 +717,51 @@ describe("confirmation SMS", () => {
       "The wishlist of the person you're buying for: Wool scarf (https://example.com/scarf)",
     );
     expect(text).not.toContain("Bala");
+  });
+
+  test("a list request from a call nobody took part in texts nothing", async () => {
+    const { asha, bala } = loopOfThree("active");
+    addItem(bala.id, "Wool scarf");
+    callStart(asha.phone);
+    llm.objects.push(
+      extraction({ text_recipient_list: true, spoke_with_them: false }),
+    );
+    await receivePostCall(
+      db,
+      { llm, sms },
+      postCallBody("conv_1", [{ role: "user", message: "Leave a message" }]),
+      now,
+    );
+    await tick(now);
+    expect(sms.sent.filter((m) => m.to === asha.phone)).toHaveLength(0);
+  });
+
+  test("a call repeating a message already passed on doesn't confirm it again", async () => {
+    const { asha, bala } = loopOfThree("active");
+    // Asha gives to Bala; she texted the same question an hour ago less a minute.
+    await sendRelay(
+      db,
+      sms,
+      { from: asha.id, to: "my_giftee", body: "What size?", urgency: "low" },
+      new Date(now.getTime() - 59 * 60_000),
+    );
+    callStart(asha.phone);
+    llm.objects.push(
+      extraction({
+        relays: [{ to: "my_giftee", message: "What size?", urgency: "low" }],
+      }),
+    );
+    await receivePostCall(
+      db,
+      { llm, sms },
+      postCallBody("conv_1", [
+        { role: "user", message: "Ask them their size" },
+      ]),
+      now,
+    );
+    await tick(now);
+    expect(sms.sent.filter((m) => m.to === bala.phone)).toHaveLength(1);
+    expect(sms.sent.find((m) => m.to === asha.phone)).toBeUndefined();
   });
 
   test("a call that changed things gets one text listing them, sent as Santa's", async () => {

@@ -100,6 +100,21 @@ test("a list too long for one text drops the links", () => {
     })),
   });
   expect(text?.length).toBeLessThanOrEqual(1600);
-  expect(text).toContain("Item 20 (links on the website)");
+  expect(text).toContain("Item 20. Links: santa.anoch.vip");
   expect(text).not.toContain("https://");
+});
+
+test("a list too long even without links keeps what fits and the website", () => {
+  const text = confirmationSms({
+    plan: plan({ textRecipientList: true }),
+    removed: [],
+    relays: [],
+    recipientList: Array.from({ length: 40 }, (_, i) => ({
+      description: `Item ${i + 1} ${"x".repeat(60)}`,
+      url: null,
+    })),
+  });
+  expect(text?.length).toBeLessThanOrEqual(1600);
+  expect(text).toMatch(/, and \d+ more\. Links: santa\.anoch\.vip/);
+  expect(text).toEndWith("Text me if I got anything wrong.");
 });

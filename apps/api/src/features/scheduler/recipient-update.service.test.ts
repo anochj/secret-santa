@@ -25,6 +25,17 @@ describe("recipientUpdateSms", () => {
     );
   });
 
+  test("a link too long to fit is left to the website, never cut", () => {
+    const url = `https://example.com/${"x".repeat(1700)}`;
+    const { body } = recipientUpdateSms([
+      { id: 1, description: "Wool scarf", url },
+    ]);
+    expect(body.length).toBeLessThanOrEqual(SMS_MAX_CHARS);
+    expect(body).toContain("Wool scarf.");
+    expect(body).toContain("Links: santa.anoch.vip.");
+    expect(body).not.toContain("https://");
+  });
+
   test("past Twilio's limit, names what fits and counts the rest", () => {
     const items = Array.from({ length: 40 }, (_, i) =>
       item(i + 1, `Item ${i + 1} ${"x".repeat(60)}`),

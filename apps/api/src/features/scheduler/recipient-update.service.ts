@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Queryable } from "../../db/client";
+import { WEBSITE } from "../../website";
 import { findRecipientId } from "../pairing/pairing.queries";
 import { findParticipantProfile } from "../participants/participants.queries";
 import {
@@ -124,23 +125,33 @@ export const SMS_MAX_CHARS = 1600;
  * The update by text, naming every new item that fits in one Twilio message.
  * Says "the person you're buying for", never a name (decision 0014). `named` are the items it
  * names, the only ones it tells them about; the rest stay new. It always
- * names the first, cut short if it alone is too long.
+ * names the first, cut short if it alone is too long. Links come with their
+ * items; if even the first doesn't fit with its link, the links are left to
+ * the website rather than cut in half.
  */
 export function recipientUpdateSms(items: WishlistItem[]): {
   body: string;
   named: WishlistItem[];
 } {
-  const text = (shown: string, rest: number) =>
-    `Santa here! The person you're buying for added to their wishlist: ${shown}${rest > 0 ? `, and ${rest} more (ask me about them)` : ""}. Text me if you'd like to ask them anything.`;
-  const list = (n: number) =>
+  const text = (shown: string, rest: number, links: boolean) =>
+    `Santa here! The person you're buying for added to their wishlist: ${shown}${rest > 0 ? `, and ${rest} more (ask me about them)` : ""}.${links ? "" : ` Links: ${WEBSITE}.`} Text me if you'd like to ask them anything.`;
+  const list = (n: number, links: boolean) =>
     items
       .slice(0, n)
-      .map((i) => (i.url ? `${i.description} (${i.url})` : i.description))
+      .map((i) =>
+        links && i.url ? `${i.description} (${i.url})` : i.description,
+      )
       .join("; ");
+  const fits = (n: number, links: boolean) =>
+    text(list(n, links), items.length - n, links).length <= SMS_MAX_CHARS;
+  const links = fits(1, true);
   let n = items.length;
-  while (n > 1 && text(list(n), items.length - n).length > SMS_MAX_CHARS) n--;
-  let shown = list(n);
-  const room = SMS_MAX_CHARS - text("", items.length - n).length;
+  while (n > 1 && !fits(n, links)) n--;
+  let shown = list(n, links);
+  const room = SMS_MAX_CHARS - text("", items.length - n, links).length;
   if (shown.length > room) shown = `${shown.slice(0, room - 1)}…`;
-  return { body: text(shown, items.length - n), named: items.slice(0, n) };
+  return {
+    body: text(shown, items.length - n, links),
+    named: items.slice(0, n),
+  };
 }

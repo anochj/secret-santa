@@ -1,4 +1,5 @@
 import type { RelayLine } from "../../db/schema";
+import { WEBSITE } from "../../website";
 import { lineLabel } from "../relay/relay";
 import { SMS_MAX_CHARS } from "../scheduler/recipient-update.service";
 import { formatTorontoLocal } from "../scheduler/toronto-time";
@@ -66,13 +67,16 @@ export function confirmationSms(input: {
   if (!list) return text(null);
   const withLinks = text(recipientLine(list, true));
   if (withLinks && withLinks.length <= SMS_MAX_CHARS) return withLinks;
-  // Too long for one text: the links are on their page on the website.
-  return (
-    text(`${recipientLine(list, false)} (links on the website)`)?.slice(
-      0,
-      SMS_MAX_CHARS,
-    ) ?? null
-  );
+  // Too long for one text: as many items as fit, and the full list with its
+  // links is on their page on the website.
+  for (let n = list.length; n >= 0; n--) {
+    const more = n < list.length ? `, and ${list.length - n} more` : "";
+    const short = text(
+      `${recipientLine(list.slice(0, n), false)}${more}. Links: ${WEBSITE}`,
+    );
+    if (short && short.length <= SMS_MAX_CHARS) return short;
+  }
+  return text(null);
 }
 
 function recipientLine(
