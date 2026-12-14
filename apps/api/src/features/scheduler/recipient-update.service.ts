@@ -76,11 +76,34 @@ export function removedRecipientItems(
   if (seen === null || seen === undefined) return [];
   const recipientId = findRecipientId(db, giverId);
   if (recipientId === undefined) return [];
+  const live = listWishlist(db, recipientId);
   return listRemovedItems(
     db,
     recipientId,
     seen,
     profile?.recipientHeardAt ?? "",
+  ).filter((gone) => !live.some((item) => replaces(item, gone)));
+}
+
+/**
+ * An item added after one was removed, with its link or starting with its
+ * description, is that item edited (a size added, say), not a removal.
+ */
+function replaces(item: WishlistItem, gone: WishlistItem): boolean {
+  if (item.id < gone.id) return false;
+  if (gone.url && item.url === gone.url) return true;
+  return item.description
+    .toLowerCase()
+    .startsWith(gone.description.toLowerCase());
+}
+
+/** The latest removal among them, by time, or "" for none. */
+export function latestRemoval(removed: { deletedAt: string }[]): string {
+  return (
+    removed
+      .map((item) => item.deletedAt)
+      .sort()
+      .at(-1) ?? ""
   );
 }
 
@@ -98,24 +121,20 @@ export function queueRecipientUpdates(db: Queryable, now: Date): void {
     const reached = Math.max(0, ...earlier.map(throughItemId));
     const reachedRemoval = earlier.map(removedThrough).sort().at(-1) ?? "";
     const newest = newRecipientItems(db, giverId).at(-1);
-    const latestRemoval = removedRecipientItems(db, giverId)
-      .map((item) => item.deletedAt)
-      .sort()
-      .at(-1);
+    const lastRemoval = latestRemoval(removedRecipientItems(db, giverId));
     const added = newest !== undefined && newest.id > reached;
-    const removed =
-      latestRemoval !== undefined && latestRemoval > reachedRemoval;
+    const removed = lastRemoval > reachedRemoval;
     if (!added && !removed) continue;
     const through = added ? newest.id : reached;
     insertTopic(db, {
       participantId: giverId,
       kind: "recipient_update",
-      dedupeKey: `recipient_update:participant:${giverId}:item:${through}${removed ? `:removed:${latestRemoval}` : ""}`,
+      dedupeKey: `recipient_update:participant:${giverId}:item:${through}${removed ? `:removed:${lastRemoval}` : ""}`,
       dueAt: new Date(now.getTime() + RECIPIENT_UPDATE_WAIT_MS),
       urgency: "medium",
       payload: {
         throughItemId: through,
-        ...(removed ? { removedThrough: latestRemoval } : {}),
+        ...(removed ? { removedThrough: lastRemoval } : {}),
       },
       now,
     });
@@ -140,17 +159,23 @@ export function isRecipientUpdateCovered(
   return additionsHeard && removedRecipientItems(db, giverId).length === 0;
 }
 
-/** Closes an update that a call or text just went out for, up to `through`. */
+/**
+ * Closes an update that a call or text just went out for, up to item
+ * `through` and the removals up to `removedUpTo`, so a missed call isn't
+ * followed by another about the same changes.
+ */
 export function finishRecipientUpdate(
   db: Queryable,
   update: Topic,
   through: number,
+  removedUpTo: string,
 ): void {
+  const removed = [removedThrough(update), removedUpTo].sort().at(-1);
   updateTopic(db, update.id, {
     status: "done",
     payload: {
-      ...(update.payload as object),
       throughItemId: Math.max(throughItemId(update), through),
+      ...(removed ? { removedThrough: removed } : {}),
     },
   });
 }
@@ -165,6 +190,16 @@ function removedThrough(update: Topic): string {
 
 /** Twilio refuses a text longer than this. */
 export const SMS_MAX_CHARS = 1600;
+
+/**
+ * Removals named in one text, each cut to 100 characters, so they take at
+ * most about 550 and leave room for the new items.
+ */
+const REMOVED_SHOWN = 5;
+
+function clip(text: string): string {
+  return text.length > 100 ? `${text.slice(0, 99)}…` : text;
+}
 
 /**
  * The update by text, naming every new item that fits in one Twilio message.
@@ -182,7 +217,12 @@ export function recipientUpdateSms(
   body: string;
   named: WishlistItem[];
 } {
-  const gone = removed.map((i) => i.description).join("; ");
+  const gone = [
+    ...removed.slice(0, REMOVED_SHOWN).map((i) => clip(i.description)),
+    ...(removed.length > REMOVED_SHOWN
+      ? [`and ${removed.length - REMOVED_SHOWN} more`]
+      : []),
+  ].join("; ");
   if (items.length === 0) {
     return {
       body: `Santa here! The person you're buying for took this off their wishlist: ${gone}. Text me if you'd like to ask them anything.`.slice(

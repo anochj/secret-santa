@@ -64,19 +64,23 @@ export function confirmationSms(input: {
     ].join("\n");
   };
   const list = input.recipientList;
-  if (!list) return text(null);
+  if (!list) return text(null)?.slice(0, SMS_MAX_CHARS) ?? null;
   const withLinks = text(recipientLine(list, true));
   if (withLinks && withLinks.length <= SMS_MAX_CHARS) return withLinks;
   // Too long for one text: as many items as fit, and the full list with its
   // links is on their page on the website.
-  for (let n = list.length; n >= 0; n--) {
+  for (let n = list.length; n >= 1; n--) {
     const more = n < list.length ? `, and ${list.length - n} more` : "";
     const short = text(
       `${recipientLine(list.slice(0, n), false)}${more}. Links: ${WEBSITE}`,
     );
     if (short && short.length <= SMS_MAX_CHARS) return short;
   }
-  return text(null);
+  return (
+    text(
+      `The wishlist of the person you're buying for is on ${WEBSITE}`,
+    )?.slice(0, SMS_MAX_CHARS) ?? null
+  );
 }
 
 function recipientLine(

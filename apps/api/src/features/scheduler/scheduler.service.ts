@@ -20,6 +20,7 @@ import { isQuiet, nextAllowed, type QuietHours } from "./quiet-hours";
 import {
   finishRecipientUpdate,
   isRecipientUpdateCovered,
+  latestRemoval,
   newRecipientItems,
   queueRecipientUpdates,
   recipientSnapshot,
@@ -408,7 +409,12 @@ async function contactParticipant(
       // Santa brings up the new items: one try, like a relay. If they miss
       // it, the items stay new until they talk (post-call) or text.
       if (pendingUpdate) {
-        finishRecipientUpdate(tx, pendingUpdate, recipientSeenItemId ?? 0);
+        finishRecipientUpdate(
+          tx,
+          pendingUpdate,
+          recipientSeenItemId ?? 0,
+          latestRemoval(removedRecipientItems(tx, participantId)),
+        );
       }
       // A heads-up or goodbye on this call waits for its outcome, then
       // texts if they didn't talk.
@@ -447,7 +453,12 @@ async function contactParticipant(
     }
     db.transaction((tx) => {
       // The whole batch had its one try; only the named items were heard.
-      finishRecipientUpdate(tx, pendingUpdate, items.at(-1)?.id ?? 0);
+      finishRecipientUpdate(
+        tx,
+        pendingUpdate,
+        items.at(-1)?.id ?? 0,
+        latestRemoval(removed),
+      );
       const lastNamed = text.named.at(-1);
       if (lastNamed || removed.length > 0) {
         markRecipientSeen(tx, participantId, lastNamed?.id ?? 0, now);

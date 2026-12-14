@@ -127,7 +127,7 @@ describe("sending relays", () => {
     const again = await tool(bala.id, "message_my_giftee", ask);
 
     expect(again).toBe(
-      "Not sent again: that exact message already went to the person they're buying for in the last hour.",
+      "Not sent again: that exact message was already passed on to the person they're buying for in the last hour.",
     );
     expect(fakes.sms.sent).toHaveLength(1);
     expect(db.select().from(relayMessages).all()).toHaveLength(1);

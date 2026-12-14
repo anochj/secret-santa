@@ -25,6 +25,21 @@ describe("recipientUpdateSms", () => {
     );
   });
 
+  test("many long removals still leave a text within Twilio's limit", () => {
+    const removed = Array.from({ length: 8 }, (_, i) => ({
+      id: i + 1,
+      description: `Removed ${i} ${"x".repeat(300)}`,
+      url: null,
+    }));
+    const { body } = recipientUpdateSms(
+      [{ id: 20, description: "Hat", url: null }],
+      removed,
+    );
+    expect(body.length).toBeLessThanOrEqual(SMS_MAX_CHARS);
+    expect(body).toContain("Hat.");
+    expect(body).toContain("; and 3 more.");
+  });
+
   test("items taken off come after the new ones", () => {
     const { body } = recipientUpdateSms(
       [{ id: 2, description: "Scarf", url: null }],

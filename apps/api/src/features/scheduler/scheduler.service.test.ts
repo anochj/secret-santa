@@ -915,6 +915,35 @@ describe("recipient updates", () => {
     expect(updates(asha.id)).toHaveLength(1);
   });
 
+  test("editing an item (removed and added back with a size) isn't a removal", async () => {
+    const { asha, bala } = welcomedAsha("sms");
+    const sweater = addItem(bala.id, "Grey sweater");
+    markRecipientSeen(db, asha.id, sweater.id, afternoon);
+    removeWishlistItems(db, bala.id, [sweater.id], later(HOUR));
+    addItem(bala.id, "Grey sweater, size M");
+    await tick(later(HOUR));
+    await tick(later(3 * HOUR));
+    expect(fakes.sms.sent.map((m) => m.body)).toEqual([
+      "Santa here! The person you're buying for added to their wishlist: Grey sweater, size M. Text me if you'd like to ask them anything.",
+    ]);
+  });
+
+  test("a missed call about a removal isn't followed by another", async () => {
+    const { asha, bala } = welcomedAsha();
+    const socks = addItem(bala.id, "Socks");
+    markRecipientSeen(db, asha.id, socks.id, afternoon);
+    addItem(bala.id, "Scarf");
+    await tick(later(HOUR));
+    // Socks go while the update for the scarf waits.
+    removeWishlistItems(db, bala.id, [socks.id], later(2 * HOUR));
+    await tick(later(3 * HOUR));
+    expect(fakes.voice.calls).toHaveLength(1);
+    // Nobody picked up.
+    await tick(later(4 * DAY));
+    expect(fakes.voice.calls).toHaveLength(1);
+    expect(updates(asha.id)).toHaveLength(1);
+  });
+
   test("a call names what was taken off", async () => {
     const { asha, bala } = welcomedAsha();
     const socks = addItem(bala.id, "Socks");
