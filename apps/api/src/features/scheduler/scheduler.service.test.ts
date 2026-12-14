@@ -920,12 +920,45 @@ describe("recipient updates", () => {
     const sweater = addItem(bala.id, "Grey sweater");
     markRecipientSeen(db, asha.id, sweater.id, afternoon);
     removeWishlistItems(db, bala.id, [sweater.id], later(HOUR));
-    addItem(bala.id, "Grey sweater, size M");
+    db.insert(wishlistItems)
+      .values({
+        participantId: bala.id,
+        description: "Grey sweater, size M",
+        createdAt: later(HOUR).toISOString(),
+      })
+      .run();
     await tick(later(HOUR));
     await tick(later(3 * HOUR));
     expect(fakes.sms.sent.map((m) => m.body)).toEqual([
       "Santa here! The person you're buying for added to their wishlist: Grey sweater, size M. Text me if you'd like to ask them anything.",
     ]);
+  });
+
+  test("two different items with the same name aren't an edit", async () => {
+    const { asha, bala } = welcomedAsha("sms");
+    const first = db
+      .insert(wishlistItems)
+      .values({
+        participantId: bala.id,
+        description: "Amazon item",
+        url: "https://a.co/1",
+      })
+      .returning()
+      .get();
+    db.insert(wishlistItems)
+      .values({
+        participantId: bala.id,
+        description: "Amazon item",
+        url: "https://a.co/2",
+      })
+      .run();
+    markRecipientSeen(db, asha.id, first.id + 1, afternoon);
+    removeWishlistItems(db, bala.id, [first.id], later(HOUR));
+    await tick(later(HOUR));
+    await tick(later(3 * HOUR));
+    expect(fakes.sms.sent[0]?.body).toContain(
+      "took this off their wishlist: Amazon item",
+    );
   });
 
   test("a missed call about a removal isn't followed by another", async () => {

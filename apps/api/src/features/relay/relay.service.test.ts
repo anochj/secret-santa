@@ -133,6 +133,48 @@ describe("sending relays", () => {
     expect(db.select().from(relayMessages).all()).toHaveLength(1);
   });
 
+  test("the same answer to a new question goes through", async () => {
+    const { bala, chitra } = loop();
+    const at = (min: number) => new Date(afternoon.getTime() + min * 60_000);
+    const yes = { message: "Yes please!", urgency: "low" };
+    await tool(chitra.id, "message_my_santa", yes, at(0));
+    await tool(
+      bala.id,
+      "message_my_giftee",
+      { message: "Would you like the blue one too?", urgency: "low" },
+      at(5),
+    );
+    const again = await tool(chitra.id, "message_my_santa", yes, at(10));
+    expect(again).toBe(
+      "Passed on to their Secret Santa, the one buying for them.",
+    );
+    expect(fakes.sms.sent.filter((m) => m.to === bala.phone)).toHaveLength(2);
+  });
+
+  test("a message with the sender's phone number isn't sent, in any format", async () => {
+    const { bala } = loop();
+    const p = bala.phone;
+    const local = `(${p.slice(2, 5)}) ${p.slice(5, 8)}-${p.slice(8)}`;
+    const result = await tool(bala.id, "message_my_giftee", {
+      message: `Text me at ${local} if you need anything`,
+      urgency: "low",
+    });
+    expect(result).toContain(
+      "Not sent: the message has the sender's phone number",
+    );
+    expect(fakes.sms.sent).toHaveLength(0);
+  });
+
+  test("a message too long for one text isn't sent", async () => {
+    const { bala } = loop();
+    const result = await tool(bala.id, "message_my_giftee", {
+      message: "x".repeat(1401),
+      urgency: "low",
+    });
+    expect(result).toContain("Not sent: the message is too long");
+    expect(fakes.sms.sent).toHaveLength(0);
+  });
+
   test("a reply to my Secret Santa reaches the giver and reveals nothing to me", async () => {
     const { asha, bala } = loop();
     // Asha gives to Bala. Bala replies to his Secret Santa without knowing who.

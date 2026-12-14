@@ -86,13 +86,13 @@ export const extractionSchema = z.object({
         to: z
           .enum(relayLines)
           .describe(
-            "my_giftee for the person they're buying for, my_santa for their own Secret Santa (the one buying for them). Go by what the message is about, not the name the caller used: many say 'my Secret Santa' for the person they're buying for. Anything that helps the caller pick a gift (asking them to add to their wishlist, their size, what they'd like) is my_giftee. Anything that helps someone pick a gift for the caller (what they'd like, their own size, thanks for a gift) is my_santa. An answer goes back to whoever sent the message. Otherwise follow who Santa said it would go to.",
+            "my_giftee for the person they're buying for, my_santa for their own Secret Santa (the one buying for them). Go by what the message is about, not the name the caller used: many say 'my Secret Santa' for the person they're buying for. Anything that helps the caller pick a gift (asking them to add to their wishlist, their size, what they'd like) is my_giftee. Anything that helps someone pick a gift for the caller (what they'd like, their own size, thanks for a gift) is my_santa. An answer goes back to whoever sent the message. If the caller said plainly by role who it's for ('the person I'm buying for', 'whoever's buying for me'), or corrected Santa, follow that over the content; the bare words 'my Secret Santa' don't count. Otherwise follow who Santa said it would go to.",
           ),
         message: z
           .string()
           .min(1)
           .describe(
-            "Just the content, in English, with no names, clear enough to answer without hearing the call: name the item it's about ('What's your shirt size?', 'Which scarf on your list do you mean?', 'Size M, and I love blue').",
+            "Just the content, in English, with no names or phone numbers, clear enough to answer without hearing the call: name the item it's about ('What's your shirt size?', 'Which scarf on your list do you mean?', 'Size M, and I love blue').",
           ),
         urgency: z
           .enum(urgencies)

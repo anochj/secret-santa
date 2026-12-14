@@ -368,6 +368,11 @@ async function contactParticipant(
       goodbye: pendingGoodbye !== undefined && due.includes(pendingGoodbye),
     });
     const recipientSeenItemId = recipientSnapshot(db, participantId);
+    // The removals this call's context holds; one made while it dials
+    // isn't covered by it.
+    const removedInCall = latestRemoval(
+      removedRecipientItems(db, participantId),
+    );
     let started: { conversationId: string; callSid: string };
     try {
       started = await deps.voice.startCall({
@@ -413,7 +418,7 @@ async function contactParticipant(
           tx,
           pendingUpdate,
           recipientSeenItemId ?? 0,
-          latestRemoval(removedRecipientItems(tx, participantId)),
+          removedInCall,
         );
       }
       // A heads-up or goodbye on this call waits for its outcome, then

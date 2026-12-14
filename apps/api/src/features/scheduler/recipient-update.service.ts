@@ -7,6 +7,7 @@ import {
   findNewestItemId,
   listRemovedItems,
   listWishlist,
+  listWishlistWithTimes,
   type WishlistItem,
 } from "../wishlist/wishlist.queries";
 import {
@@ -76,7 +77,7 @@ export function removedRecipientItems(
   if (seen === null || seen === undefined) return [];
   const recipientId = findRecipientId(db, giverId);
   if (recipientId === undefined) return [];
-  const live = listWishlist(db, recipientId);
+  const live = listWishlistWithTimes(db, recipientId);
   return listRemovedItems(
     db,
     recipientId,
@@ -86,16 +87,27 @@ export function removedRecipientItems(
 }
 
 /**
- * An item added after one was removed, with its link or starting with its
- * description, is that item edited (a size added, say), not a removal.
+ * An item added within minutes of one being removed, with its link or
+ * starting with its description, is that item edited (a size added, say),
+ * not a removal. Two different links are two different things.
  */
-function replaces(item: WishlistItem, gone: WishlistItem): boolean {
+function replaces(
+  item: WishlistItem & { createdAt: string },
+  gone: WishlistItem & { deletedAt: string },
+): boolean {
   if (item.id < gone.id) return false;
-  if (gone.url && item.url === gone.url) return true;
+  const apart = Math.abs(
+    Date.parse(item.createdAt) - Date.parse(gone.deletedAt),
+  );
+  if (apart > EDIT_WINDOW_MS) return false;
+  if (gone.url && item.url) return item.url === gone.url;
   return item.description
     .toLowerCase()
     .startsWith(gone.description.toLowerCase());
 }
+
+/** How close together a removal and an addition must be to be one edit. */
+const EDIT_WINDOW_MS = 10 * 60 * 1000;
 
 /** The latest removal among them, by time, or "" for none. */
 export function latestRemoval(removed: { deletedAt: string }[]): string {

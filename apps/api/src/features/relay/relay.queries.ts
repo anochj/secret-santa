@@ -1,4 +1,4 @@
-import { and, eq, gt } from "drizzle-orm";
+import { and, desc, eq, gt } from "drizzle-orm";
 import type { Queryable } from "../../db/client";
 import {
   events,
@@ -69,7 +69,7 @@ export function findRecentRelay(
   },
 ) {
   return db
-    .select({ id: relayMessages.id })
+    .select({ id: relayMessages.id, createdAt: relayMessages.createdAt })
     .from(relayMessages)
     .where(
       and(
@@ -79,7 +79,32 @@ export function findRecentRelay(
         gt(relayMessages.createdAt, input.since.toISOString()),
       ),
     )
+    .orderBy(desc(relayMessages.createdAt))
     .get();
+}
+
+/** Whether a message went along the pairing in `direction` after `since`. */
+export function hasRelaySince(
+  db: Queryable,
+  input: {
+    pairingId: number;
+    direction: (typeof relayDirections)[number];
+    since: string;
+  },
+): boolean {
+  return (
+    db
+      .select({ id: relayMessages.id })
+      .from(relayMessages)
+      .where(
+        and(
+          eq(relayMessages.pairingId, input.pairingId),
+          eq(relayMessages.direction, input.direction),
+          gt(relayMessages.createdAt, input.since),
+        ),
+      )
+      .get() !== undefined
+  );
 }
 
 export function findRelayMessage(db: Queryable, relayId: number) {

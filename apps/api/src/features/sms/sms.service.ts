@@ -13,13 +13,17 @@ import {
   markRecipientSeen,
 } from "../participants/participants.queries";
 import { cancelRelayCalls } from "../relay/relay.service";
-import { recipientSnapshot } from "../scheduler/recipient-update.service";
+import {
+  recipientSnapshot,
+  removedRecipientItems,
+} from "../scheduler/recipient-update.service";
 import {
   markWebhookFailed,
   markWebhookProcessed,
   saveWebhook,
 } from "../webhooks/webhooks.queries";
 import { listWishlist, type WishlistItem } from "../wishlist/wishlist.queries";
+import { fitSms, withRemovals } from "./fit-sms";
 import {
   countIncomingSms,
   countIncomingSmsCapped,
@@ -166,6 +170,9 @@ async function answerSms(
     "full",
   );
   const recipientSeen = recipientSnapshot(db, participantId);
+  const removed = removedRecipientItems(db, participantId).map(
+    (item) => item.description,
+  );
   const context = renderSmsContext(vars);
   // Texting before the welcome call gets the welcome by text (decision 0026).
   const welcome = vars.needs_welcome === "yes" ? `\n\n${smsWelcomePrompt}` : "";
@@ -187,11 +194,12 @@ async function answerSms(
   });
 
   const reply = async (text: string) => {
-    const { sid } = await deps.sms.send({ to: message.From, body: text });
+    const body = fitSms(text);
+    const { sid } = await deps.sms.send({ to: message.From, body });
     insertSms(db, {
       participantId,
       sender: "santa",
-      body: text,
+      body,
       smsSid: sid,
       now,
     });
@@ -244,7 +252,9 @@ async function answerSms(
     await reply(FALLBACK_REPLY);
     throw error;
   }
-  await reply(text ?? FALLBACK_REPLY);
+  // A removal on their recipient's list is in every reply until they've had
+  // it, so they don't buy it (decision 0026).
+  await reply(text ? withRemovals(text, removed) : FALLBACK_REPLY);
   // Santa's reply covers the new items on their recipient's list that its
   // context showed (decision 0026).
   if (text && recipientSeen !== undefined) {

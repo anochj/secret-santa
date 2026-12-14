@@ -37,3 +37,10 @@ Only those two lines exist, so a message for anyone else by name can't be sent. 
 
 - A sender can still give themselves away by what they ask, not their name ("it's your brother, what size?"). The prompts tell the model to strip that; code only checks names.
 - Relays aren't limited ([decision 0021](../decisions/0021-relays-in-mvp.md)).
+
+## Guards (December 2026)
+
+- A relay holding the last seven digits of the sender's phone number, in any format, isn't sent (`containsPhone`): a number gives the sender away like a name. On calls it's dropped and left out of the confirmation.
+- A relay over 1,400 characters isn't sent, so the text with its framing stays within one SMS; the SMS agent is told to shorten it.
+- The one-hour duplicate guard stands down once the other side has sent anything since: "Yes please!" to a new question is a new answer.
+- Routing order, the same in SMS, voice and extraction: a plain role ("the person I'm buying for") or a correction wins; then what the message is about; then ask. The bare words "my Secret Santa" don't count, since people mix them up.

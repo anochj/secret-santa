@@ -50,9 +50,9 @@ const descriptions: Record<ToolName, string> = {
   set_quiet_hours:
     'Set when Santa must not contact the sender, as 24-hour Toronto times, e.g. 9pm to 9am is 21:00 to 09:00. If they give only one end ("no texts after 10"), keep the other end of their current quiet hours.',
   message_my_giftee:
-    'Anonymously pass a question or answer to the person the sender is buying for (their giftee). Use this for anything that helps the sender pick their gift, like asking them to fill in their wishlist, even if the sender calls that person their "Secret Santa". message is just the content, with no names, clear enough to answer without seeing the chat: name the item it\'s about ("What\'s your shirt size?", "Which scarf on your list do you mean?"). urgency: high if they need an answer within hours ("I\'m at the mall right now"), low if there\'s no rush, otherwise medium.',
+    'Anonymously pass a question or answer to the person the sender is buying for (their giftee). Use this for anything that helps the sender pick their gift, like asking them to fill in their wishlist, even if the sender calls that person their "Secret Santa". message is just the content, with no names or phone numbers, clear enough to answer without seeing the chat: name the item it\'s about ("What\'s your shirt size?", "Which scarf on your list do you mean?"). urgency: high if they need an answer within hours ("I\'m at the mall right now"), low if there\'s no rush, otherwise medium.',
   message_my_santa:
-    'Anonymously pass a question or answer to the sender\'s own Secret Santa, the secret person buying for them. Use this for anything that helps someone pick a gift for the sender, like their size or what they meant by an item on their own list. message is just the content, with no names, clear enough to answer without seeing the chat ("Size M", "The scarf I meant is the blue one"). urgency: high if they need an answer within hours, low if there\'s no rush, otherwise medium.',
+    'Anonymously pass a question or answer to the sender\'s own Secret Santa, the secret person buying for them. Use this for anything that helps someone pick a gift for the sender, like their size or what they meant by an item on their own list. message is just the content, with no names or phone numbers, clear enough to answer without seeing the chat ("Size M for the shirt", "The scarf I meant is the blue one"). urgency: high if they need an answer within hours, low if there\'s no rush, otherwise medium.',
   complete_welcome:
     "Record that the sender has had their welcome, so Santa stops calling them for it. Call it once, only when your reply tells them who they're buying for.",
   set_surprise_me:
@@ -161,9 +161,13 @@ export async function runSmsTool(
         return `Not sent again: that exact message was already passed on to ${who} in the last hour.`;
       // It may wait for their quiet hours, so "passed on", not "delivered".
       if (result.ok) return `Passed on to ${who}.`;
-      return result.reason === "not_active"
-        ? "Not sent: pairings aren't out yet."
-        : "Not sent: the message mentions the sender's name. Rewrite it without names and try again.";
+      if (result.reason === "not_active")
+        return "Not sent: pairings aren't out yet.";
+      if (result.reason === "contains_phone")
+        return "Not sent: the message has the sender's phone number, which would give them away. Rewrite it without it and try again.";
+      if (result.reason === "too_long")
+        return "Not sent: the message is too long for one text. Shorten it and try again.";
+      return "Not sent: the message mentions the sender's name. Rewrite it without names and try again.";
     }
     case "set_surprise_me": {
       updatePreferences(db, participantId, { surpriseMeAt: now.toISOString() });

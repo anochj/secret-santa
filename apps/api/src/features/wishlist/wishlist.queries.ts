@@ -115,3 +115,25 @@ export function listRemovedItems(
     .all()
     .map((item) => ({ ...item, deletedAt: item.deletedAt as string }));
 }
+
+/** Live items with when each was added, for telling edits from removals. */
+export function listWishlistWithTimes(
+  db: Queryable,
+  participantId: number,
+): (WishlistItem & { createdAt: string })[] {
+  return db
+    .select({
+      id: wishlistItems.id,
+      description: wishlistItems.description,
+      url: wishlistItems.url,
+      createdAt: wishlistItems.createdAt,
+    })
+    .from(wishlistItems)
+    .where(
+      and(
+        eq(wishlistItems.participantId, participantId),
+        isNull(wishlistItems.deletedAt),
+      ),
+    )
+    .all();
+}

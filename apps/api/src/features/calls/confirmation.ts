@@ -76,11 +76,15 @@ export function confirmationSms(input: {
     );
     if (short && short.length <= SMS_MAX_CHARS) return short;
   }
-  return (
-    text(
-      `The wishlist of the person you're buying for is on ${WEBSITE}`,
-    )?.slice(0, SMS_MAX_CHARS) ?? null
-  );
+  // Not even one item fits: the website line comes first and the rest is
+  // cut, so the promised list is never lost.
+  const head = "Ho ho ho! Here's what I noted from our call:";
+  const web = `- The wishlist of the person you're buying for is on ${WEBSITE}`;
+  const tail = "Text me if I got anything wrong.";
+  const rest = lines.map((line) => `- ${line}`).join("\n");
+  const room = SMS_MAX_CHARS - head.length - web.length - tail.length - 3;
+  const cut = rest.length > room ? `${rest.slice(0, room - 1)}…` : rest;
+  return [head, web, cut, tail].filter(Boolean).join("\n");
 }
 
 function recipientLine(

@@ -323,6 +323,32 @@ describe("receiveInboundSms", () => {
     expect(seen()).toBe(scarf?.id);
   });
 
+  test("a reply about something else still names a removal they haven't had", async () => {
+    const { asha, bala } = loopOfThree("active");
+    const socks = db
+      .insert(wishlistItems)
+      .values({ participantId: bala.id, description: "Socks" })
+      .returning()
+      .get();
+    db.update(participants)
+      .set({
+        onboardedAt: new Date(now.getTime() - 86_400_000).toISOString(),
+        recipientSeenItemId: socks.id,
+        recipientHeardAt: new Date(now.getTime() - 3_600_000).toISOString(),
+      })
+      .where(eq(participants.id, asha.id))
+      .run();
+    db.update(wishlistItems)
+      .set({ deletedAt: new Date(now.getTime() - 60_000).toISOString() })
+      .where(eq(wishlistItems.id, socks.id))
+      .run();
+    fakes.llm.turns.push(replyTurn("The budget is $50."));
+    await text(asha.phone, "What's the budget?");
+    expect(fakes.sms.sent.at(-1)?.body).toBe(
+      "The budget is $50.\n\nAlso, the person you're buying for took this off their wishlist: Socks.",
+    );
+  });
+
   test("an unknown number gets the fixed reply, no LLM and no stored messages", async () => {
     await text("+19995550000", "Who has me?");
     expect(fakes.sms.sent.map((m) => m.body)).toEqual([UNKNOWN_SENDER_REPLY]);

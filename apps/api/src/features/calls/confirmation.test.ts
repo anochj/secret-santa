@@ -104,6 +104,21 @@ test("a list too long for one text drops the links", () => {
   expect(text).not.toContain("https://");
 });
 
+test("long changes never push the website line out", () => {
+  const text = confirmationSms({
+    plan: plan({ textRecipientList: true }),
+    removed: Array.from(
+      { length: 6 },
+      (_, i) => `Removed ${i} ${"x".repeat(300)}`,
+    ),
+    relays: [],
+    recipientList: [{ description: "y".repeat(1700), url: null }],
+  });
+  expect(text?.length).toBeLessThanOrEqual(1600);
+  expect(text).toContain("is on santa.anoch.vip");
+  expect(text).toEndWith("Text me if I got anything wrong.");
+});
+
 test("when no item fits, it points to the website instead", () => {
   const text = confirmationSms({
     plan: plan({ textRecipientList: true }),
