@@ -248,7 +248,7 @@ async function answerSms(
   // Santa's reply covers the new items on their recipient's list that its
   // context showed (decision 0026).
   if (text && recipientSeen !== undefined) {
-    markRecipientSeen(db, participantId, recipientSeen);
+    markRecipientSeen(db, participantId, recipientSeen, now);
   }
   // Only now has the reveal reached them; a failed model run or send leaves
   // the welcome to do (decision 0026).

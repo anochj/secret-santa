@@ -5,6 +5,7 @@ import { findRecipientId } from "../pairing/pairing.queries";
 import { findParticipantProfile } from "../participants/participants.queries";
 import {
   findNewestItemId,
+  listRemovedItems,
   listWishlist,
   type WishlistItem,
 } from "../wishlist/wishlist.queries";
@@ -22,8 +23,12 @@ export const RECIPIENT_UPDATE_WAIT_MS = 2 * 60 * 60 * 1000;
 /**
  * The newest item an update covers: queued for, then what its call or text
  * reached for. Items up to it aren't brought up again by a new update.
+ * `removedThrough`: the latest removal it covers, by time.
  */
-const updatePayload = z.object({ throughItemId: z.number() });
+const updatePayload = z.object({
+  throughItemId: z.number(),
+  removedThrough: z.string().optional(),
+});
 
 /**
  * Where their recipient's list stands, by item ID, for recording what a
@@ -58,8 +63,30 @@ export function newRecipientItems(
 }
 
 /**
+ * Items they heard about on their own recipient's list that were removed
+ * since they last heard the list, oldest first. From the giver's side only
+ * (decision 0001). None before the welcome.
+ */
+export function removedRecipientItems(
+  db: Queryable,
+  giverId: number,
+): (WishlistItem & { deletedAt: string })[] {
+  const profile = findParticipantProfile(db, giverId);
+  const seen = profile?.onboardedAt ? profile.recipientSeenItemId : null;
+  if (seen === null || seen === undefined) return [];
+  const recipientId = findRecipientId(db, giverId);
+  if (recipientId === undefined) return [];
+  return listRemovedItems(
+    db,
+    recipientId,
+    seen,
+    profile?.recipientHeardAt ?? "",
+  );
+}
+
+/**
  * Run each scheduler tick: queues one update for each giver whose recipient
- * added items they haven't heard about, due two hours on so a burst of
+ * added items they haven't heard about, or removed ones they had, due two hours on so a burst of
  * additions is one contact. Pull-based, so adding an item never asks who has
  * that person. One try per batch: only items newer than every earlier
  * update's reach queue another, so a missed call isn't retried.
@@ -69,15 +96,27 @@ export function queueRecipientUpdates(db: Queryable, now: Date): void {
     const earlier = listTopicsOfKind(db, giverId, "recipient_update");
     if (earlier.some((t) => t.status === "pending")) continue;
     const reached = Math.max(0, ...earlier.map(throughItemId));
+    const reachedRemoval = earlier.map(removedThrough).sort().at(-1) ?? "";
     const newest = newRecipientItems(db, giverId).at(-1);
-    if (!newest || newest.id <= reached) continue;
+    const latestRemoval = removedRecipientItems(db, giverId)
+      .map((item) => item.deletedAt)
+      .sort()
+      .at(-1);
+    const added = newest !== undefined && newest.id > reached;
+    const removed =
+      latestRemoval !== undefined && latestRemoval > reachedRemoval;
+    if (!added && !removed) continue;
+    const through = added ? newest.id : reached;
     insertTopic(db, {
       participantId: giverId,
       kind: "recipient_update",
-      dedupeKey: `recipient_update:participant:${giverId}:item:${newest.id}`,
+      dedupeKey: `recipient_update:participant:${giverId}:item:${through}${removed ? `:removed:${latestRemoval}` : ""}`,
       dueAt: new Date(now.getTime() + RECIPIENT_UPDATE_WAIT_MS),
       urgency: "medium",
-      payload: { throughItemId: newest.id },
+      payload: {
+        throughItemId: through,
+        ...(removed ? { removedThrough: latestRemoval } : {}),
+      },
       now,
     });
   }
@@ -85,7 +124,8 @@ export function queueRecipientUpdates(db: Queryable, now: Date): void {
 
 /**
  * An update is covered once they've heard about the items it was queued
- * for (a talk or a text), or when the new items were removed again.
+ * for (a talk or a text), or when the new items were removed again, and
+ * they've heard the list since the removals it was queued for.
  */
 export function isRecipientUpdateCovered(
   db: Queryable,
@@ -93,13 +133,11 @@ export function isRecipientUpdateCovered(
   update: Topic,
   recipientSeenItemId: number | null,
 ): boolean {
-  if (
-    recipientSeenItemId !== null &&
-    recipientSeenItemId >= throughItemId(update)
-  ) {
-    return true;
-  }
-  return newRecipientItems(db, giverId).length === 0;
+  const additionsHeard =
+    (recipientSeenItemId !== null &&
+      recipientSeenItemId >= throughItemId(update)) ||
+    newRecipientItems(db, giverId).length === 0;
+  return additionsHeard && removedRecipientItems(db, giverId).length === 0;
 }
 
 /** Closes an update that a call or text just went out for, up to `through`. */
@@ -110,12 +148,19 @@ export function finishRecipientUpdate(
 ): void {
   updateTopic(db, update.id, {
     status: "done",
-    payload: { throughItemId: Math.max(throughItemId(update), through) },
+    payload: {
+      ...(update.payload as object),
+      throughItemId: Math.max(throughItemId(update), through),
+    },
   });
 }
 
 function throughItemId(update: Topic): number {
   return updatePayload.safeParse(update.payload).data?.throughItemId ?? 0;
+}
+
+function removedThrough(update: Topic): string {
+  return updatePayload.safeParse(update.payload).data?.removedThrough ?? "";
 }
 
 /** Twilio refuses a text longer than this. */
@@ -127,14 +172,29 @@ export const SMS_MAX_CHARS = 1600;
  * names, the only ones it tells them about; the rest stay new. It always
  * names the first, cut short if it alone is too long. Links come with their
  * items; if even the first doesn't fit with its link, the links are left to
- * the website rather than cut in half.
+ * the website rather than cut in half. `removed` are items they'd heard
+ * about that were taken off, named first so a buyer doesn't buy one.
  */
-export function recipientUpdateSms(items: WishlistItem[]): {
+export function recipientUpdateSms(
+  items: WishlistItem[],
+  removed: WishlistItem[] = [],
+): {
   body: string;
   named: WishlistItem[];
 } {
+  const gone = removed.map((i) => i.description).join("; ");
+  if (items.length === 0) {
+    return {
+      body: `Santa here! The person you're buying for took this off their wishlist: ${gone}. Text me if you'd like to ask them anything.`.slice(
+        0,
+        SMS_MAX_CHARS,
+      ),
+      named: [],
+    };
+  }
+  const tookOff = gone ? ` They took this off it: ${gone}.` : "";
   const text = (shown: string, rest: number, links: boolean) =>
-    `Santa here! The person you're buying for added to their wishlist: ${shown}${rest > 0 ? `, and ${rest} more (ask me about them)` : ""}.${links ? "" : ` Links: ${WEBSITE}.`} Text me if you'd like to ask them anything.`;
+    `Santa here! The person you're buying for added to their wishlist: ${shown}${rest > 0 ? `, and ${rest} more (ask me about them)` : ""}.${tookOff}${links ? "" : ` Links: ${WEBSITE}.`} Text me if you'd like to ask them anything.`;
   const list = (n: number, links: boolean) =>
     items
       .slice(0, n)

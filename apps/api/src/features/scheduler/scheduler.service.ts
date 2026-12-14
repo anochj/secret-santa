@@ -24,6 +24,7 @@ import {
   queueRecipientUpdates,
   recipientSnapshot,
   recipientUpdateSms,
+  removedRecipientItems,
 } from "./recipient-update.service";
 import {
   countLiveCalls,
@@ -436,7 +437,8 @@ async function contactParticipant(
 
   if (pendingUpdate && updateChannel === "sms") {
     const items = newRecipientItems(db, participantId);
-    const text = recipientUpdateSms(items);
+    const removed = removedRecipientItems(db, participantId);
+    const text = recipientUpdateSms(items, removed);
     try {
       await sendText(deps.sms, db, participantId, target.phone, text.body, now);
     } catch (error) {
@@ -447,7 +449,9 @@ async function contactParticipant(
       // The whole batch had its one try; only the named items were heard.
       finishRecipientUpdate(tx, pendingUpdate, items.at(-1)?.id ?? 0);
       const lastNamed = text.named.at(-1);
-      if (lastNamed) markRecipientSeen(tx, participantId, lastNamed.id);
+      if (lastNamed || removed.length > 0) {
+        markRecipientSeen(tx, participantId, lastNamed?.id ?? 0, now);
+      }
     });
   }
 
@@ -544,7 +548,7 @@ async function textWelcomeStep(
   await sendText(sms, db, participantId, target.phone, body, now);
   recordSmsWelcome(db, participantId, now);
   updateTopic(db, welcome.id, { payload: WELCOMED_BY_TEXT });
-  if (seen !== undefined) markRecipientSeen(db, participantId, seen);
+  if (seen !== undefined) markRecipientSeen(db, participantId, seen, now);
 }
 
 /**

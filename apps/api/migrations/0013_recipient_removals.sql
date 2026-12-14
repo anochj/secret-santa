@@ -1,0 +1,1 @@
+ALTER TABLE `participants` ADD `recipient_heard_at` text;

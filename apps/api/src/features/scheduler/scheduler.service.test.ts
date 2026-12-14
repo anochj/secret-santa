@@ -19,6 +19,7 @@ import { createTestDb } from "../../test-utils/db";
 import { buildCallContext } from "../calls/calls.service";
 import { startEvent } from "../events/events.service";
 import { markRecipientSeen } from "../participants/participants.queries";
+import { removeWishlistItems } from "../wishlist/wishlist.queries";
 import { insertTopic } from "./scheduler.queries";
 import {
   type CallLimits,
@@ -800,7 +801,7 @@ describe("recipient updates", () => {
   test("a burst of new items becomes one call two hours on", async () => {
     const { asha, bala } = welcomedAsha();
     const book = addItem(bala.id, "Old book");
-    markRecipientSeen(db, asha.id, book.id);
+    markRecipientSeen(db, asha.id, book.id, afternoon);
     addItem(bala.id, "Socks");
     await tick(afternoon);
     const scarf = addItem(bala.id, "Scarf");
@@ -811,7 +812,7 @@ describe("recipient updates", () => {
     await tick(later(2 * HOUR));
     expect(fakes.voice.calls).toHaveLength(1);
     const vars = fakes.voice.calls[0]?.dynamicVariables;
-    expect(vars?.call_reasons).toContain("added to their wishlist");
+    expect(vars?.call_reasons).toContain("changed their wishlist");
     expect(vars?.recipient_wishlist).toBe(
       "1. Old book\n2. Socks (new)\n3. Scarf (new)",
     );
@@ -898,11 +899,58 @@ describe("recipient updates", () => {
     }
   });
 
+  test("taking off an item they'd heard about texts them once", async () => {
+    const { asha, bala } = welcomedAsha("sms");
+    const socks = addItem(bala.id, "Socks");
+    markRecipientSeen(db, asha.id, socks.id, afternoon);
+    removeWishlistItems(db, bala.id, [socks.id], later(HOUR));
+    await tick(later(HOUR));
+    expect(fakes.sms.sent).toHaveLength(0);
+    await tick(later(3 * HOUR));
+    expect(fakes.sms.sent.map((m) => m.body)).toEqual([
+      "Santa here! The person you're buying for took this off their wishlist: Socks. Text me if you'd like to ask them anything.",
+    ]);
+    await tick(later(6 * HOUR));
+    expect(fakes.sms.sent).toHaveLength(1);
+    expect(updates(asha.id)).toHaveLength(1);
+  });
+
+  test("a call names what was taken off", async () => {
+    const { asha, bala } = welcomedAsha();
+    const socks = addItem(bala.id, "Socks");
+    addItem(bala.id, "Scarf");
+    markRecipientSeen(db, asha.id, socks.id + 1, afternoon);
+    removeWishlistItems(db, bala.id, [socks.id], later(HOUR));
+    await tick(later(HOUR));
+    await tick(later(3 * HOUR));
+    const vars = fakes.voice.calls[0]?.dynamicVariables;
+    expect(vars?.call_reasons).toContain("anything taken off their list");
+    expect(vars?.recipient_wishlist).toBe(
+      "1. Scarf\nTaken off their list since you last heard: Socks",
+    );
+  });
+
+  test("nothing about an item they never heard of, or one gone before they last heard", async () => {
+    const { asha, bala } = welcomedAsha("sms");
+    // Added and taken off before Asha heard about it.
+    const socks = addItem(bala.id, "Socks");
+    removeWishlistItems(db, bala.id, [socks.id], afternoon);
+    // Heard about, then taken off, then Asha texted and saw the list.
+    const scarf = addItem(bala.id, "Scarf");
+    markRecipientSeen(db, asha.id, scarf.id, later(HOUR));
+    removeWishlistItems(db, bala.id, [scarf.id], later(2 * HOUR));
+    markRecipientSeen(db, asha.id, scarf.id, later(3 * HOUR));
+    await tick(later(3 * HOUR));
+    await tick(later(6 * HOUR));
+    expect(updates(asha.id)).toHaveLength(0);
+    expect(fakes.sms.sent).toHaveLength(0);
+  });
+
   test("talking or texting before it's due covers it", async () => {
     const { asha, bala } = welcomedAsha();
     const socks = addItem(bala.id, "Socks");
     await tick(afternoon);
-    markRecipientSeen(db, asha.id, socks.id);
+    markRecipientSeen(db, asha.id, socks.id, afternoon);
     await tick(later(2 * HOUR));
     expect(fakes.voice.calls).toHaveLength(0);
     expect(fakes.sms.sent).toHaveLength(0);
@@ -953,7 +1001,7 @@ describe("recipient updates", () => {
       .set({ onboardedAt: later(HOUR).toISOString() })
       .where(eq(participants.id, asha.id))
       .run();
-    markRecipientSeen(db, asha.id, socks.id);
+    markRecipientSeen(db, asha.id, socks.id, later(HOUR));
     await tick(later(HOUR));
     expect(updates(asha.id)).toHaveLength(0);
 

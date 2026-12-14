@@ -1,4 +1,14 @@
-import { and, asc, eq, inArray, isNull, max } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  max,
+} from "drizzle-orm";
 import type { Queryable } from "../../db/client";
 import { wishlistItems } from "../../db/schema";
 
@@ -73,4 +83,35 @@ export function findNewestItemId(db: Queryable, participantId: number): number {
       .where(eq(wishlistItems.participantId, participantId))
       .get()?.id ?? 0
   );
+}
+
+/**
+ * Items removed after `after` (an ISO time; "" for any), up to item
+ * `upToId`, oldest first.
+ */
+export function listRemovedItems(
+  db: Queryable,
+  participantId: number,
+  upToId: number,
+  after: string,
+): (WishlistItem & { deletedAt: string })[] {
+  return db
+    .select({
+      id: wishlistItems.id,
+      description: wishlistItems.description,
+      url: wishlistItems.url,
+      deletedAt: wishlistItems.deletedAt,
+    })
+    .from(wishlistItems)
+    .where(
+      and(
+        eq(wishlistItems.participantId, participantId),
+        isNotNull(wishlistItems.deletedAt),
+        gt(wishlistItems.deletedAt, after),
+        lte(wishlistItems.id, upToId),
+      ),
+    )
+    .orderBy(asc(wishlistItems.id))
+    .all()
+    .map((item) => ({ ...item, deletedAt: item.deletedAt as string }));
 }

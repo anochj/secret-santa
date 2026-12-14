@@ -24,7 +24,10 @@ import {
   pendingRelayCalls,
   sendRelay,
 } from "../relay/relay.service";
-import { recipientSnapshot } from "../scheduler/recipient-update.service";
+import {
+  recipientSnapshot,
+  removedRecipientItems,
+} from "../scheduler/recipient-update.service";
 import { insertTopic } from "../scheduler/scheduler.queries";
 import { queueWishlistNudge } from "../scheduler/wishlist-nudge.service";
 import {
@@ -90,6 +93,9 @@ export function buildCallContext(
             isNew: seen !== null && item.id > seen,
           })),
           surpriseMe: wantsSurprise(db, recipientId),
+          removed: removedRecipientItems(db, participantId).map(
+            (item) => item.description,
+          ),
         }
       : null;
 
@@ -375,7 +381,12 @@ export async function processPostCall(
     }
     // They heard their recipient's list as it was when the call started.
     if (plan.answered && call.recipientSeenItemId !== null) {
-      markRecipientSeen(tx, call.participantId, call.recipientSeenItemId);
+      markRecipientSeen(
+        tx,
+        call.participantId,
+        call.recipientSeenItemId,
+        new Date(call.startedAt ?? now),
+      );
     }
     if (plan.preferences.onboardedAt)
       queueWishlistNudge(tx, call.participantId);

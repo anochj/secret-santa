@@ -25,6 +25,16 @@ describe("recipientUpdateSms", () => {
     );
   });
 
+  test("items taken off come after the new ones", () => {
+    const { body } = recipientUpdateSms(
+      [{ id: 2, description: "Scarf", url: null }],
+      [{ id: 1, description: "Socks", url: null }],
+    );
+    expect(body).toBe(
+      "Santa here! The person you're buying for added to their wishlist: Scarf. They took this off it: Socks. Text me if you'd like to ask them anything.",
+    );
+  });
+
   test("a link too long to fit is left to the website, never cut", () => {
     const url = `https://example.com/${"x".repeat(1700)}`;
     const { body } = recipientUpdateSms([

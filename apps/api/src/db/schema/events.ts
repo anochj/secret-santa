@@ -70,6 +70,11 @@ export const participants = sqliteTable(
      * before the welcome; 0 when the list was empty (decision 0026).
      */
     recipientSeenItemId: integer(),
+    /**
+     * When they last heard their recipient's list: removals after it are news
+     * for them (decision 0026). Null when never recorded.
+     */
+    recipientHeardAt: text(),
     createdAt: createdAt(),
   },
   (t) => [
